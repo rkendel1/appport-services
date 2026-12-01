@@ -15,6 +15,8 @@ Additive. Released with `@appport/runtime` 0.22.0 and `create-appport` 0.1.35.
   SDK and holds no state; Intelligence still only configures the selection, and the caller resolves the credential.
   The code moved here from FeltKit so that a standalone application runtime and a host that runs generations for its
   guests (AppBoundry `model@1`) use one implementation. Tests: `tests/generation.test.ts`.
+- Development and test dependency `@feltdb/core` moved to `^0.26.0`; the full suite passes against it. The peer range
+  (`>=0.16.1 <1.0.0`) is unchanged.
 
 ## 0.22.0
 
