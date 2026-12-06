@@ -25,3 +25,21 @@ jobs:
         run: npx playwright-core install --with-deps chromium
       # The management pages in a real browser against the standalone host: axe, keyboard, ConfirmAction.
       - run: npm run test:browser
+
+  # @appport/stripe (providers/stripe): unit, surface, credential, conformance and simulator suites from a clean
+  # checkout. Its unpublished @appport dependencies come from providers/stripe/vendor via the committed lockfile.
+  # The real Stripe test-mode suite is opt-in (APPPORT_STRIPE_TEST_MODE=1) and is skipped here.
+  stripe-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/stripe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: providers/stripe/package-lock.json
+      - run: npm ci
+      - run: npm test

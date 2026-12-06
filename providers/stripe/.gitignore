@@ -1,0 +1,2 @@
+# The unpublished @appport tarballs the lockfile resolves to (README "Development"); remove when published.
+!vendor/*.tgz

@@ -1,0 +1,54 @@
+{
+  "name": "@appport/stripe",
+  "version": "0.1.0",
+  "description": "Stripe as an AppPort provider (appport.provider/2): typed operations through the host's connection, Stripe-signed webhooks, and a simulator for tests",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./client": {
+      "types": "./dist/src/client.d.ts",
+      "import": "./dist/src/client.js"
+    },
+    "./testing": {
+      "types": "./dist/src/testing/index.d.ts",
+      "import": "./dist/src/testing/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\"",
+    "test:stripe": "npm run build && node --test --test-concurrency=1 dist/test/stripe-test-mode.test.js",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "appport",
+    "provider",
+    "stripe",
+    "payments"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "@appport/authorization": "1.4.0",
+    "@appport/core": "^1.14.0",
+    "@appport/protocol": "1.8.0",
+    "@appport/schema": "1.2.2"
+  },
+  "devDependencies": {
+    "@appport/server": "^1.5.1",
+    "@appport/testing": "^1.7.0",
+    "@types/node": "22.10.2",
+    "typescript": "5.6.3"
+  }
+}
