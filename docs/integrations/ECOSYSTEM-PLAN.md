@@ -100,3 +100,51 @@ existing settlement function (conformance also accepts `integration.verify`); pr
 `{ kind: "custom", name }` with one strategy per kind; `WebhookRefusal` carries a reason
 (`missing_header | bad_signature | stale_timestamp | malformed`); conformance check 3 allows safe reads before
 `effect.begin()`; retry rule (c) is documented in core and applied by hosts.
+
+## 8. Owner decisions (2026-12-06)
+
+- **DEC-3, approved: AppPort Services jobs are the authoritative scheduler for integration workflow steps.**
+  - **One of each:** durable job identity and lifecycle, retry policy and attempt history, and authoritative record
+    of execution state.
+  - **FeltKit's role:** it may submit, observe and present integration jobs. It must not independently schedule the
+    same integration workflow step.
+  - **FeltKit's work queue** remains for genuinely local application work that is not an AppPort-managed
+    integration job.
+  - **No dual-scheduler arrangement.** S10 starts only after this job model is implemented and tested.
+- **DEC-5, approved: a dedicated sandbox environment for provider test credentials.** Requirements:
+  - explicit isolation from other environments;
+  - provider-specific secret attachment through the proxy only;
+  - restricted test accounts and permissions;
+  - auditable rotation and ownership;
+  - no credential exposure to application code, logs or test artifacts;
+  - no fallback to production credentials.
+
+  Real-provider suites stay opt-in. **No Stripe key means no Stripe real-mode execution;** the key is not a
+  dependency for completing the package architecture.
+- **Core publishing, approved.** Publish the merged, compatible set `@appport/core`, `@appport/testing`,
+  `@appport/sdk`, `@appport/server` and `@appport/mcp` before any provider depends on them from npm. Before
+  recording the exact published versions, verify:
+  - package contents;
+  - dependency versions;
+  - exports and TypeScript declarations;
+  - clean-install behavior.
+
+  Providers must never depend on unpublished workspace artifacts. Publishing is independent of the Stripe key.
+
+### Additional requirements (apply to every slice)
+- **R1. Independently reproducible conformance.** A clean checkout of a provider installs from the registry, runs
+  its deterministic suite, and produces the same conformance result, without access to another provider's
+  repository or any local development environment.
+- **R2. Upgrades without consumer rewrites.** Consumers depend on capabilities and the stable contract, never on
+  provider internals. Tests show a provider can be upgraded or removed independently, within its declared
+  compatibility contract.
+- **R3. Credential safety is tested, not only documented.** Negative tests prove credentials cannot appear in
+  provider inputs, process arguments, logs, generated evidence or package artifacts. A live credential is rejected by
+  every real-mode suite, including attempts to bypass the normal selection path.
+
+### The acceptance criterion for the platform
+**After GitHub, Stripe and Slack, adding another provider is predominantly provider-specific work.**
+- No new credential architecture, authorization client, evidence store or scheduler.
+- The fourth provider is measurably easier to implement than the first (metrics in §6).
+
+If not, the integration platform is not finished.
