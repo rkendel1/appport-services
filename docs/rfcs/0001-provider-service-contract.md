@@ -313,3 +313,19 @@ recorded; simulator suites stay for determinism.
 
 **Open questions for review:** GitHub App strategy in phase 7 or later; whether `ConnectorService` is deprecated or
 kept for raw application HTTP; npm provenance requirement for third-party providers.
+
+---
+
+## As built: Phase 2 (2026-12-06, rkendel1/appport#303, merged)
+
+Recorded after implementation; the proposal above is unchanged.
+- Capabilities remain an array of `providerCapability({ name: "<provider>.<operation>" })`, not a keyed record.
+- `idempotency` accepts the existing `"supported" | "unsupported"` or `{ required, header? }`; a required key
+  missing at call time is refused before the handler (`IDEMPOTENCY_KEY_REQUIRED`).
+- `verify` remains the existing settlement function `(call, { runtime, signal }) => EffectVerification`;
+  conformance also accepts a declared `integration.verify` state method.
+- Provider-specific strategies are `{ kind: "custom", name, rawCredential? }` (e.g. GitHub App); one strategy per kind.
+- `WebhookRefusal` carries `reason: missing_header | bad_signature | stale_timestamp | malformed`; `verify` may be async.
+- Conformance check 3 allows safe reads (GET, HEAD, OPTIONS) before `effect.begin()`.
+- Retry rule (c) (§9) is documented in core and applied by hosts; core still records every unknown outcome.
+- `providerConformance` is exported from `@appport/testing/providers` (the package root imports vitest).
