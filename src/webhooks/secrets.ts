@@ -23,3 +23,19 @@ export function signingSecretValue(value: unknown): string {
   }
   throw new Error('Resolved credential does not contain a signing secret');
 }
+
+/**
+ * Every signing secret a resolved inbound credential carries, current first. A credential holds
+ * more than one during a rotation without downtime: a string array, or an object whose
+ * `signingSecrets` is one (`{ signingSecrets: [next, previous] }`). Any of them verifies a delivery.
+ * A single secret (string, `signingSecret`, `secret`) is a one-element list.
+ */
+export function signingSecretValues(value: unknown): readonly string[] {
+  const list = Array.isArray(value) ? value : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).signingSecrets) ? (value as { signingSecrets: unknown[] }).signingSecrets : undefined;
+  if (list) {
+    const secrets = list.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
+    if (!secrets.length || secrets.length !== list.length) throw new Error('Resolved credential\'s signing secrets must be non-empty strings');
+    return secrets;
+  }
+  return [signingSecretValue(value)];
+}

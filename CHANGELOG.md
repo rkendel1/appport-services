@@ -22,6 +22,18 @@ RFC 0001 phase 4 (part 1). Fixes found in the baseline; no public API removed or
   `style-src` as SHA-256 hashes of exactly the inline scripts and stylesheet it carries (no `'unsafe-inline'`),
   `connect-src 'self'` (plus the `basePath` origin), `img-src 'self' data:`, `base-uri 'none'`, `form-action 'self'`,
   `frame-ancestors 'none'`, `object-src 'none'`. `renderManagementPageWithPolicy` returns the page and its policy.
+- **Inbound provider verifiers** (RFC 0001 §8). `WebhookService.registerInboundVerifier(provider, verifier)` and
+  `appport({ inboundVerifiers })` verify a provider's deliveries in its own signature format. The verifier has
+  `@appport/core`'s `webhooks.verify` shape (`verify(raw, headers, secrets, now) → { id, type, occurredAt, payload } |
+  { refused, reason, message }`). The durable intake is unchanged around it; dedupe is on `<provider>:<event id>`;
+  refusals are recorded as gateway evidence and `webhook.inbound.rejected` audit events. AppPort's scheme stays the
+  default. A signing credential may hold several secrets (a string array or `{ signingSecrets }`) for rotation without
+  downtime; any of them verifies, under either scheme. `InboundWebhookRequest.rawBody` also accepts bytes, and
+  `InboundWebhookEvent` gains optional `providerEventId` and `type`. Tests: `tests/provider-webhook-verifiers.test.ts`
+  (Stripe-style and GitHub-style fixtures in `tests/support/provider-verifiers.ts`).
+- **Inbound webhooks over the HTTP runtime.** `POST /_appport/webhooks/inbound/:integrationId` was routed through the
+  management router first, whose JSON parser consumed the body of an `application/json` delivery, so its signature
+  could never verify. Inbound deliveries now bypass the management router, and the body is passed as the exact bytes.
 - Development dependency `cross-spawn` (via `@appport/sdk` → `@appport/mcp` → `@modelcontextprotocol/sdk`) moved
   from 7.0.6 to 7.1.2 (`npm audit fix`, lockfile only), fixing the critical Windows command-injection advisories.
 

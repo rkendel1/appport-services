@@ -39,6 +39,7 @@ export { invokeService } from './runtime/invoke.js';
 export type { InvokableServices, InvokeOptions } from './runtime/invoke.js';
 export type { JobExecution } from './jobs/service.js';
 export type { InboundWebhookHandler, InboundWebhookHandlerInput } from './webhooks/service.js';
+export type { InboundWebhookVerifier, InboundWebhookRefusal, InboundWebhookRefusalReason, VerifiedInboundWebhookEvent } from './webhooks/models.js';
 export { ApiKeyScopesNotSupportedError } from './api-keys/service.js';
 
 // Agent Feedback Protocol: durable FeedbackStore for @appport/sdk createFeedbackProvider (>= 1.7.0)

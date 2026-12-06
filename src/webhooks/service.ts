@@ -10,7 +10,9 @@ import type {
   InboundWebhookEvent,
   InboundWebhookRequest,
   InboundWebhookResult,
+  InboundWebhookVerifier,
   RegisterWebhookIntegrationInput,
+  VerifiedInboundWebhookEvent,
   WebhookDelivery,
   WebhookDeliveryResult,
   WebhookEndpoint,
@@ -27,7 +29,7 @@ import type {
   WebhookEndpointStore,
   WebhookIntegrationStore,
 } from '../storage/webhooks.js';
-import { signWebhookPayload, signingSecretValue, verifyWebhookSignature } from './secrets.js';
+import { signWebhookPayload, signingSecretValue, signingSecretValues, verifyWebhookSignature } from './secrets.js';
 import type { ServiceExecutionContext } from '../authority/context.js';
 import { requireCredentialRef } from '../authority/credentials.js';
 import { validateDestination, type ValidatedDestination, type WebhookDestinationPolicy } from '../authority/destination.js';
@@ -82,6 +84,7 @@ export class WebhookService {
   private readonly requestTimeoutMs: number;
   private readonly allowedEvents?: ReadonlySet<string>;
   private readonly inboundHandlers = new Map<string, InboundWebhookHandler>();
+  private readonly inboundVerifiers = new Map<string, InboundWebhookVerifier>();
 
   constructor(private readonly options: WebhookServiceOptions) {
     if (options.secretStore !== undefined) {
@@ -517,10 +520,24 @@ export class WebhookService {
   }
 
   /**
+   * Verify a provider's inbound deliveries in its own signature format (Stripe's `Stripe-Signature`,
+   * GitHub's `X-Hub-Signature-256`, …) instead of AppPort's. Integrations of `provider` are then
+   * verified only by `verifier`; every other provider keeps AppPort's scheme (the default). The
+   * verifier has `@appport/core`'s `webhooks.verify` shape, so a provider package's `webhooks`
+   * declaration can be passed as is.
+   */
+  registerInboundVerifier(provider: string, verifier: InboundWebhookVerifier): void {
+    if (!PROVIDER.test(provider)) throw new Error('provider must be a lowercase identifier');
+    if (!verifier || typeof verifier.verify !== 'function') throw new Error('verifier must have verify(raw, headers, secrets, now)');
+    this.inboundVerifiers.set(provider, verifier);
+  }
+
+  /**
    * Accept an inbound webhook. Flow: resolve the durable integration, derive
    * its principal, authorize webhooks.receive, resolve the signing credential
-   * through AuthBoundry, verify the signature, durably reject replays, then
-   * hand the event to the application as the integration principal.
+   * through AuthBoundry, verify the signature (AppPort's scheme, or the
+   * provider's registered verifier), durably reject replays, then hand the
+   * event to the application as the integration principal.
    */
   async receiveWebhook(request: InboundWebhookRequest): Promise<InboundWebhookResult> {
     const store = this.requireIntegrationStore();
@@ -529,19 +546,28 @@ export class WebhookService {
     const integration = typeof request.integrationId === 'string' ? await store.get(request.integrationId) : null;
     if (!integration || integration.disabledAt) throw new ServiceAuthorityError('NOT_FOUND', 'Webhook integration not found');
 
-    const eventId = header(request.headers, 'x-appport-event-id');
-    const timestamp = header(request.headers, 'x-appport-timestamp');
-    // An AppPort Services delivery carries both signatures: prefer the timestamped one (V2). A sender
-    // that signs only "<timestamp>.<body>" sends it as X-AppPort-Signature, verified the same way.
-    const signature = header(request.headers, 'x-appport-signature-v2') ?? header(request.headers, 'x-appport-signature');
-    if (!eventId || !timestamp || !signature || typeof request.rawBody !== 'string') {
-      throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook requires event id, timestamp, signature, and body');
-    }
-    const sentAt = Date.parse(timestamp);
-    const tolerance = this.options.inboundToleranceMs ?? DEFAULT_INBOUND_TOLERANCE_MS;
-    if (!Number.isFinite(sentAt) || Math.abs(this.now().getTime() - sentAt) > tolerance) {
-      await this.audit({ type: 'webhook.inbound.rejected', integrationId: integration.id, tenantId: integration.tenantId, principalId: integration.principalId, result: 'failure', reason: 'stale_timestamp' });
-      throw new ServiceAuthorityError('DENIED', 'Inbound webhook timestamp is outside the accepted window', { reason: 'stale_timestamp' });
+    const verifier = this.inboundVerifiers.get(integration.provider);
+    const rawBody = typeof request.rawBody === 'string' || request.rawBody instanceof Uint8Array ? request.rawBody : undefined;
+    // AppPort's own scheme: its headers and timestamp window are checked before anything is authorized.
+    let appport: { readonly eventId: string; readonly timestamp: string; readonly signature: string; readonly sentAt: number; readonly body: string } | undefined;
+    if (!verifier) {
+      const eventId = header(request.headers, 'x-appport-event-id');
+      const timestamp = header(request.headers, 'x-appport-timestamp');
+      // An AppPort Services delivery carries both signatures: prefer the timestamped one (V2). A sender
+      // that signs only "<timestamp>.<body>" sends it as X-AppPort-Signature, verified the same way.
+      const signature = header(request.headers, 'x-appport-signature-v2') ?? header(request.headers, 'x-appport-signature');
+      if (!eventId || !timestamp || !signature || rawBody === undefined) {
+        throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook requires event id, timestamp, signature, and body');
+      }
+      const sentAt = Date.parse(timestamp);
+      const tolerance = this.options.inboundToleranceMs ?? DEFAULT_INBOUND_TOLERANCE_MS;
+      if (!Number.isFinite(sentAt) || Math.abs(this.now().getTime() - sentAt) > tolerance) {
+        await this.audit({ type: 'webhook.inbound.rejected', integrationId: integration.id, tenantId: integration.tenantId, principalId: integration.principalId, result: 'failure', reason: 'stale_timestamp' });
+        throw new ServiceAuthorityError('DENIED', 'Inbound webhook timestamp is outside the accepted window', { reason: 'stale_timestamp' });
+      }
+      appport = { eventId, timestamp, signature, sentAt, body: typeof rawBody === 'string' ? rawBody : Buffer.from(rawBody).toString('utf8') };
+    } else if (rawBody === undefined) {
+      throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook requires a body');
     }
 
     // Identity comes from the integration record only; nothing in the payload is consulted.
@@ -554,31 +580,46 @@ export class WebhookService {
 
     try {
       const result = await this.gateway().execute('webhooks.receive', principal,
-        { type: 'webhook_integration', tenantId: integration.tenantId, id: integration.id, attributes: { provider: integration.provider, eventId, credentialRef: integration.signingCredentialRef } },
+        // A provider's event id is known only after its signature is verified, so it is not part of the authorized resource.
+        { type: 'webhook_integration', tenantId: integration.tenantId, id: integration.id, attributes: { provider: integration.provider, ...(appport ? { eventId: appport.eventId } : {}), credentialRef: integration.signingCredentialRef } },
         { service: 'webhooks', provider: integration.provider, credentialRef: integration.signingCredentialRef },
         async (context, tools) => {
-          const valid = await tools.withCredential(integration.signingCredentialRef, 'webhook.verify',
-            (secret) => verifyWebhookSignature(signingSecretValue(secret.value), `${timestamp}.${request.rawBody}`, signature));
-          if (!valid) throw new ServiceAuthorityError('DENIED', 'Inbound webhook signature is invalid', { reason: 'invalid_signature' });
-          // A body that is not JSON is the sender's error, every time: refused before the event is recorded.
-          let payload: unknown;
-          try {
-            payload = JSON.parse(request.rawBody);
-          } catch {
-            throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook body must be JSON');
+          let event: { readonly eventId: string; readonly timestamp: string; readonly payload: unknown; readonly providerEventId?: string; readonly type?: string };
+          if (appport) {
+            const { timestamp, signature, body } = appport;
+            // Any of the credential's current secrets verifies (more than one during a rotation).
+            const valid = await tools.withCredential(integration.signingCredentialRef, 'webhook.verify',
+              (secret) => signingSecretValues(secret.value).some((value) => verifyWebhookSignature(value, `${timestamp}.${body}`, signature)));
+            if (!valid) throw new ServiceAuthorityError('DENIED', 'Inbound webhook signature is invalid', { reason: 'invalid_signature' });
+            // A body that is not JSON is the sender's error, every time: refused before the event is recorded.
+            let payload: unknown;
+            try {
+              payload = JSON.parse(body);
+            } catch {
+              throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook body must be JSON');
+            }
+            event = { eventId: appport.eventId, timestamp: new Date(appport.sentAt).toISOString(), payload };
+          } else {
+            const raw = typeof rawBody === 'string' ? new Uint8Array(Buffer.from(rawBody, 'utf8')) : new Uint8Array(rawBody!);
+            // The secrets exist only inside this callback; the verifier sees them, nothing keeps them.
+            const verified = await tools.withCredential(integration.signingCredentialRef, 'webhook.verify',
+              (secret) => verifier!.verify(raw, lowerCaseHeaders(request.headers), signingSecretValues(secret.value), this.now()));
+            const accepted = acceptVerifiedEvent(verified);
+            event = { eventId: `${integration.provider}:${accepted.id}`, timestamp: accepted.occurredAt, payload: accepted.payload, providerEventId: accepted.id, type: accepted.type };
           }
+          const eventId = event.eventId;
           const identity = {
             id: createHash('sha256').update(`${integration.id}:${eventId}`).digest('hex'),
             integrationId: integration.id,
             provider: integration.provider,
             eventId,
-            eventTimestamp: new Date(sentAt).toISOString(),
+            eventTimestamp: event.timestamp,
             acceptedAt: this.now().toISOString(),
             tenantId: integration.tenantId,
           };
           const handler = this.inboundHandlers.get(integration.provider);
           const run = () => handler
-            ? handler({ event: { integrationId: integration.id, provider: integration.provider, eventId, timestamp: new Date(sentAt).toISOString(), payload }, principal, context })
+            ? handler({ event: { integrationId: integration.id, provider: integration.provider, ...event }, principal, context })
             : Promise.resolve(undefined);
 
           // A store without the processing lifecycle: the event is recorded once, before the handler (as before).
@@ -748,6 +789,38 @@ function failureResult(error: unknown): WebhookDeliveryResult {
     return { success: false, error: error.message, code };
   }
   return { success: false, error: error instanceof Error ? error.message : String(error), code: 'PROVIDER_ERROR' };
+}
+
+/** Header names lower-cased, repeated headers as their first value (the verifier contract's `headers`). */
+function lowerCaseHeaders(headers: InboundWebhookRequest['headers']): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === 'string' && !(key.toLowerCase() in out)) out[key.toLowerCase()] = first;
+  }
+  return out;
+}
+
+/**
+ * A verifier's answer as the host acts on it. A refusal becomes the same error AppPort's own scheme
+ * raises for the same cause (a bad signature or stale timestamp is DENIED; a missing header or
+ * malformed body is the sender's INVALID_REQUEST), so it is recorded and audited identically. An
+ * answer that is neither a refusal nor a well-formed event is refused as malformed.
+ */
+function acceptVerifiedEvent(answer: unknown): VerifiedInboundWebhookEvent {
+  if (answer && typeof answer === 'object' && (answer as { refused?: unknown }).refused === true) {
+    const reason = String((answer as { reason?: unknown }).reason);
+    const message = typeof (answer as { message?: unknown }).message === 'string' ? (answer as { message: string }).message : 'Inbound webhook refused';
+    if (reason === 'bad_signature') throw new ServiceAuthorityError('DENIED', `Inbound webhook signature is invalid: ${message}`, { reason: 'invalid_signature' });
+    if (reason === 'stale_timestamp') throw new ServiceAuthorityError('DENIED', `Inbound webhook timestamp is outside the accepted window: ${message}`, { reason: 'stale_timestamp' });
+    throw new ServiceAuthorityError('INVALID_REQUEST', `Inbound webhook refused: ${message}`, { reason: reason === 'missing_header' ? 'missing_header' : 'malformed' });
+  }
+  const event = answer as Partial<VerifiedInboundWebhookEvent> | null;
+  if (!event || typeof event !== 'object' || typeof event.id !== 'string' || !event.id || typeof event.type !== 'string'
+    || typeof event.occurredAt !== 'string' || !Number.isFinite(Date.parse(event.occurredAt))) {
+    throw new ServiceAuthorityError('INVALID_REQUEST', 'Inbound webhook verifier returned neither an event nor a refusal', { reason: 'malformed' });
+  }
+  return { id: event.id, type: event.type, occurredAt: new Date(event.occurredAt).toISOString(), payload: event.payload };
 }
 
 function header(headers: InboundWebhookRequest['headers'], name: string): string | undefined {

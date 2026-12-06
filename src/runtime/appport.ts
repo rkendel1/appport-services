@@ -10,7 +10,7 @@ import { FeltDbJobAuditSink, FeltDbJobScheduleStore, FeltDbJobStore } from '../j
 import { FeltDbApiKeyStore, FeltDbAuditSink, createFeltDbRuntime } from '../storage/api-keys.js';
 import { FeltDbInboundWebhookReplayStore, FeltDbWebhookAuditSink, FeltDbWebhookDeliveryStore, FeltDbWebhookEndpointStore, FeltDbWebhookIntegrationStore } from '../storage/webhooks.js';
 import { WebhookService, type InboundWebhookHandler } from '../webhooks/service.js';
-import type { InboundWebhookRequest, InboundWebhookResult } from '../webhooks/models.js';
+import type { InboundWebhookRequest, InboundWebhookResult, InboundWebhookVerifier } from '../webhooks/models.js';
 import { ServiceGateway } from '../authority/gateway.js';
 import { FeltDbEffectEvidenceStore } from '../authority/evidence.js';
 import type { ServiceAuthorizer } from '../authority/authorizer.js';
@@ -53,6 +53,11 @@ export interface AppPortOptions extends FeltDBOptions {
   readonly webhooks?: Readonly<Record<string, (event: import('./platform.js').AppPortEvent<Record<string, unknown>>) => void | Promise<void>>>;
   /** Inbound webhook handlers by integration provider. They run as integration:<provider>. */
   readonly inbound?: Readonly<Record<string, InboundWebhookHandler>>;
+  /**
+   * Inbound webhook verifiers by integration provider, for providers that sign in their own format
+   * (`@appport/core`'s `webhooks.verify` shape). Providers without one use AppPort's scheme.
+   */
+  readonly inboundVerifiers?: Readonly<Record<string, InboundWebhookVerifier>>;
   /** @deprecated Use jobs. */
   readonly jobHandlers?: Readonly<Record<string, AppPortJobHandler>>;
   /** AuthBoundry client. Every service effect is authorized through it; without it effects fail closed. */
@@ -266,7 +271,7 @@ export async function appport(options: AppPortOptions = {}): Promise<AppPortAppl
   const flow = await loadAuthoritativeFlow(flowPath, config);
   const plan = createCapabilityPlan(config, flow);
   const {
-    config: _config, flow: _flow, routes = {}, jobs = {}, jobHandlers = {}, webhooks: webhookHandlers = {}, inbound = {},
+    config: _config, flow: _flow, routes = {}, jobs = {}, jobHandlers = {}, webhooks: webhookHandlers = {}, inbound = {}, inboundVerifiers = {},
     authorizer, credentials, identify, authorizationTimeoutMs, webhookDestinationPolicy, apiKeyVerifierKey,
     ...explicitFeltDbOptions
   } = options;
@@ -291,6 +296,7 @@ export async function appport(options: AppPortOptions = {}): Promise<AppPortAppl
   await runtime.db.deployFlowSpec(flow);
   for (const [type, handler] of Object.entries({ ...jobHandlers, ...jobs })) services.jobs?.register(type, handler);
   for (const [provider, handler] of Object.entries(inbound)) services.webhooks?.registerInboundHandler(provider, handler);
+  for (const [provider, verifier] of Object.entries(inboundVerifiers)) services.webhooks?.registerInboundVerifier(provider, verifier);
   const invokable = { gateway, ...services };
 
   const tenant = new AppPortTenantContext(config.tenant.default);

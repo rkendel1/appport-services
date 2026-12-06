@@ -157,16 +157,69 @@ export interface RegisterWebhookIntegrationInput {
 export interface InboundWebhookRequest {
   readonly integrationId: string;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  /** Exact bytes received; the signature covers these. */
-  readonly rawBody: string;
+  /**
+   * Exact bytes received; the signature covers these. Pass the bytes (`Uint8Array`, e.g. a `Buffer`)
+   * when you have them: a provider verifier is given them unchanged. A string is UTF-8 encoded.
+   */
+  readonly rawBody: string | Uint8Array;
 }
 
 export interface InboundWebhookEvent {
   readonly integrationId: string;
   readonly provider: string;
+  /**
+   * What the event is deduplicated on. AppPort's own scheme: `X-AppPort-Event-Id`. A provider
+   * verifier: `<provider>:<the provider's event id>` (e.g. `stripe:evt_123`), as listed by
+   * `listInboundEvents` and released by `retryInboundEvent`.
+   */
   readonly eventId: string;
+  /** ISO 8601: the signed timestamp (AppPort scheme), or the verifier's `occurredAt`. */
   readonly timestamp: string;
   readonly payload: unknown;
+  /** Provider verifier only: the provider's own event id (`evt_123`). */
+  readonly providerEventId?: string;
+  /** Provider verifier only: the provider's own event type (`payment_intent.succeeded`). */
+  readonly type?: string;
+}
+
+/**
+ * An inbound delivery a provider verifier accepted. Mirrors `ProviderWebhookEvent` from
+ * `@appport/core`'s `appport.provider/2` contract (RFC 0001 §8; rkendel1/appport branch
+ * `claude/provider-contract-v2`), so a provider's `webhooks` declaration is a verifier here as is.
+ */
+export interface VerifiedInboundWebhookEvent {
+  /** The provider's event id; the host deduplicates on `<provider>:<id>`. */
+  readonly id: string;
+  /** The provider's own event type, e.g. `payment_intent.succeeded`. */
+  readonly type: string;
+  /** ISO 8601. */
+  readonly occurredAt: string;
+  readonly payload: unknown;
+}
+
+/** Mirrors `@appport/core`'s `WebhookRefusalReason`. */
+export type InboundWebhookRefusalReason = 'missing_header' | 'bad_signature' | 'stale_timestamp' | 'malformed';
+
+/** Why a provider verifier did not accept a delivery (mirrors `@appport/core`'s `WebhookRefusal`). Nothing from the delivery is trusted. */
+export interface InboundWebhookRefusal {
+  readonly refused: true;
+  readonly reason: InboundWebhookRefusalReason;
+  readonly message: string;
+}
+
+/**
+ * Verifies one provider's inbound deliveries in that provider's own signature format. The same
+ * shape as `@appport/core`'s `ProviderWebhooks.verify` (an `appport.provider/2` provider's
+ * `webhooks` object is accepted as is): `raw` is the body exactly as received, `headers` have
+ * lower-case names, `secrets` is every signing secret the integration's credential currently holds
+ * (more than one during a rotation; any of them is accepted), `now` is the host's clock. It answers
+ * the event, or a refusal for a missing header, a bad signature, a timestamp outside the
+ * provider's tolerance, or a malformed body; it never throws for a bad delivery. The host keeps the
+ * durable intake around it: authorization, credential resolution, dedupe, claim/lease, poison and
+ * operator retry.
+ */
+export interface InboundWebhookVerifier {
+  verify(raw: Uint8Array, headers: Readonly<Record<string, string>>, secrets: readonly string[], now: Date): VerifiedInboundWebhookEvent | InboundWebhookRefusal | Promise<VerifiedInboundWebhookEvent | InboundWebhookRefusal>;
 }
 
 export interface InboundWebhookResult {
