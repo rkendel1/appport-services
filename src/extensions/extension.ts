@@ -12,8 +12,9 @@
  *   AuthBoundry authorizer and recorded as effect evidence exactly like the built-in services'.
  *   Their names are namespaced by the extension id and may not reuse a built-in name.
  * - **Routes** are mounted under `/v1/extensions/<id>` on the management router, behind the host's
- *   authentication adapter. They receive the host's FeltDB instance and gateway; an extension
- *   never opens a database or creates services of its own.
+ *   authentication adapter. They receive the host's FeltDB instance (guarded: service-owned
+ *   collections and evidence are refused) and gateway; an extension never opens a database or
+ *   creates services of its own.
  * - **Pages** join the packaged management UI: a navigation entry, the `AppPort/ui/1`
  *   contribution, and a renderer script that draws into the same shell with the same helpers the
  *   built-in pages use. A page is served only to a caller the gateway allows every capability the
@@ -27,6 +28,7 @@ import type { StateFirstDB } from '@feltdb/core';
 import type { ServiceCapability, ServiceEffect } from '../authority/manifest.js';
 import { SERVICE_CAPABILITY_MANIFEST, getServiceCapability } from '../authority/manifest.js';
 import type { ServiceGateway } from '../authority/gateway.js';
+import { guardApplicationDb } from '../authority/reserved.js';
 
 /** One operation an extension performs, authorized through the host's gateway. */
 export interface ServicesExtensionCapability {
@@ -63,7 +65,12 @@ export interface ServicesExtensionPage {
 
 /** What the host gives an extension: its existing instances, nothing new. */
 export interface ServicesExtensionContext {
-  /** The host's FeltDB instance, the one every service uses. */
+  /**
+   * The host's FeltDB instance, the one every service uses, behind a guard (`guardApplicationDb`):
+   * collections owned by AppPort Services and effect evidence are refused (`DENIED` /
+   * `reserved_collection`) on every path that names a collection, and raw operation replay is
+   * refused outright. Service state is changed through the gateway's capabilities, never directly.
+   */
   readonly db: StateFirstDB;
   /** The host's Policy Enforcement Point: `authorize` and `execute` with the extension's capabilities. */
   readonly gateway: ServiceGateway;
@@ -198,7 +205,8 @@ const registrations = new WeakSet<RegisteredServicesExtension>();
 
 /** @internal Called by `createServices` only: binds a validated extension to that instance's db and gateway. */
 export function registerServicesExtension(extension: ServicesExtension, context: ServicesExtensionContext): RegisteredServicesExtension {
-  const registered = Object.freeze({ extension, context: Object.freeze({ ...context }) });
+  // The extension gets the host instance behind the reserved-collection guard; the gateway keeps the raw one.
+  const registered = Object.freeze({ extension, context: Object.freeze({ ...context, db: guardApplicationDb(context.db) }) });
   registrations.add(registered);
   return registered;
 }

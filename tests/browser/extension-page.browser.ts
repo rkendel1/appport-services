@@ -51,6 +51,7 @@ test('an extension page renders in the host shell, is in the navigation, writes 
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) errors.push(message.text()); });
       await page.goto(`${base}/notes`);
       await page.waitForSelector('.stack-shell__main [data-extension-page="notes"]');
 
@@ -67,13 +68,14 @@ test('an extension page renders in the host shell, is in the navigation, writes 
       const stored = await db.collection<{ text: string; tenantId: string; createdBy: string }>(NOTES_COLLECTION).find({ text });
       assert.deepEqual(stored.map((n) => [n.tenantId, n.createdBy]), [['tenant-a', 'operator@example.com']], 'written to the host FeltDB as the host identity');
 
-      await page.addScriptTag({ content: axeSource });
+      // Injected through the DevTools protocol: the page's CSP admits only its own inline scripts.
+      await page.evaluate(axeSource);
       const violations = await page.evaluate(async () => {
         const result = await (window as unknown as { axe: { run(d: Document, o: object): Promise<{ violations: Array<{ id: string; impact: string }> }> } }).axe.run(document, { resultTypes: ['violations'] });
         return result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
       });
       assert.deepEqual(violations, [], `axe (${colorScheme})`);
-      assert.deepEqual(errors, [], 'no script errors');
+      assert.deepEqual(errors, [], 'no script errors and no CSP violations');
       await context.close();
     }
     const context = await browser.newContext();

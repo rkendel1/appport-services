@@ -36,7 +36,8 @@ async function deployment(): Promise<string> {
 }
 
 async function axe(page: Page): Promise<string[]> {
-  await page.addScriptTag({ content: axeSource });
+  // Injected through the DevTools protocol: the page's CSP admits only its own inline scripts.
+  await page.evaluate(axeSource);
   const result = await page.evaluate(async () => (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ target: string[]; any: Array<{ data?: { fgColor?: string; bgColor?: string; contrastRatio?: number } }> }> }> }> } }).axe.run(document, { resultTypes: ['violations'] }));
   return result.violations
     .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
@@ -82,6 +83,8 @@ async function open(path: string, options: { width?: number; colorScheme?: 'ligh
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // A Content-Security-Policy violation (a blocked script, style or request) is a page error too.
+  page.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) errors.push(message.text()); });
   await page.goto(`${host.url}${path}`);
   await settled(page);
   return { page, errors, close: () => context.close() };
@@ -120,6 +123,33 @@ test('every page: the shell lists exactly the mounted pages, marks this one, lab
       })));
       for (const shape of shapes) for (const cells of shape.rows) assert.equal(cells, shape.headers, `${route}: one cell per header`);
       assert.deepEqual(errors, [], `${route}: no script errors`);
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('every page is served with a Content-Security-Policy the browser enforces: its own scripts run, an injected one does not', async () => {
+  for (const route of host.routes) {
+    const { page, errors, close } = await open(route);
+    try {
+      const response = await page.request.get(`${host.url}${route}`);
+      const policy = response.headers()['content-security-policy'] ?? '';
+      assert.match(policy, /script-src 'sha256-/, `${route}: hashed script-src`);
+      assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/, `${route}: no unsafe sources`);
+      // The page rendered (its scripts ran) without a violation.
+      assert.equal(await page.locator('h1').count(), 1, `${route}: rendered`);
+      assert.deepEqual(errors, [], `${route}: no script errors or CSP violations`);
+      // A script element added to the page (as injected markup would be) is blocked.
+      const blocked = await page.evaluate(() => new Promise<boolean>((resolve) => {
+        document.addEventListener('securitypolicyviolation', (event) => resolve(event.violatedDirective.startsWith('script-src')), { once: true });
+        const script = document.createElement('script');
+        script.textContent = '(window).__injected = true;';
+        document.body.append(script);
+        setTimeout(() => resolve(false), 2000);
+      }));
+      assert.equal(blocked, true, `${route}: an injected inline script is reported as a violation`);
+      assert.equal(await page.evaluate(() => (window as unknown as { __injected?: boolean }).__injected), undefined, `${route}: and does not run`);
     } finally {
       await close();
     }
