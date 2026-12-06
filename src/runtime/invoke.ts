@@ -106,6 +106,16 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   'webhooks.emit': (s, input, p) => need(s.webhooks, 'webhooks').emitWebhookEvent(input as never, p),
   'webhooks.replay': (s, input, p) => need(s.webhooks, 'webhooks').replayWebhookDelivery(resolveTenant(input, p), id(input), p),
   'webhooks.integrations.register': (s, input, p) => need(s.webhooks, 'webhooks').registerIntegration(input as never, p),
+  // The same service methods the management routes call (management.ts, inbound integrations): each
+  // authorizes its own capability through the gateway. With `integrationId`, read lists that
+  // integration's inbound events (GET …/integrations/:id/events); without, the integrations.
+  'webhooks.integrations.read': (s, input, p) => {
+    const hooks = need(s.webhooks, 'webhooks');
+    return input.integrationId === undefined ? hooks.listIntegrations(input as never, p) : hooks.listInboundEvents({ ...input, integrationId: text(input, 'integrationId') } as never, p);
+  },
+  'webhooks.integrations.remove': (s, input, p) => need(s.webhooks, 'webhooks').disableIntegration({ ...input, id: id(input) } as never, p),
+  'webhooks.integrations.rotate': (s, input, p) => need(s.webhooks, 'webhooks').rotateIntegrationCredential({ ...input, id: id(input), signingCredentialRef: text(input, 'signingCredentialRef') } as never, p),
+  'webhooks.inbound.retry': (s, input, p) => need(s.webhooks, 'webhooks').retryInboundEvent({ ...input, integrationId: text(input, 'integrationId'), eventId: text(input, 'eventId') } as never, p),
 
   'jobs.read': (s, input, p) => { const jobs = need(s.jobs, 'jobs'); return observe(s, 'jobs.read', 'job', input, p, (t) => typeof input.id === 'string' ? jobs.getJob(t, input.id) : jobs.listJobs(t)); },
   'jobs.create': (s, input, p) => need(s.jobs, 'jobs').enqueue(input as never, p),

@@ -113,7 +113,9 @@ test('4: the extension uses the host FeltDB instance and identity; tenants stay 
   const h = await host();
   try {
     assert.equal(h.services.extensions.length, 1);
-    assert.equal(h.services.extensions[0]!.context.db, h.db, 'the host instance, not a new one');
+    // The host instance behind the reserved-collection guard (tests/baseline-fixes.test.ts): what it writes lands in h.db (below).
+    assert.notEqual(h.services.extensions[0]!.context.db, h.db, 'a guarded view, not the raw instance');
+    assert.throws(() => h.services.extensions[0]!.context.db.collection('service_effect_evidence'), /owned by AppPort Services/);
     assert.equal(h.services.extensions[0]!.context.gateway, h.services.gateway);
     assert.ok(h.services.usesInstance(h.db) && !h.services.ownsDb);
     const created = await h.call('/v1/extensions/notes', 'alice', { method: 'POST', body: JSON.stringify({ text: 'first' }) });

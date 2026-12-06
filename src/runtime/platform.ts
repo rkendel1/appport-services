@@ -75,6 +75,9 @@ function managementServices(application: AppPortApplication): ManagementServices
 }
 
 function isManagementServicePath(path: string): boolean {
+  // Inbound deliveries are not management calls: they carry no caller identity, and their signature
+  // covers the raw body, which the management router's JSON parser would consume first.
+  if (/^\/_appport\/webhooks\/inbound\/[^/]+$/.test(path)) return false;
   return ['/_appport/api/keys', '/_appport/webhooks', '/_appport/jobs', '/_appport/schedules', '/_appport/files', '/_appport/notifications']
     .some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
@@ -86,7 +89,7 @@ async function dispatch(application: AppPortApplication, routes: Readonly<Record
     const inbound = /^\/_appport\/webhooks\/inbound\/([^/]+)$/.exec(url.pathname);
     if (inbound && request.method === 'POST') {
       // Inbound webhooks carry no caller identity; the registered integration is the principal.
-      const result = await application.receiveWebhook({ integrationId: decodeURIComponent(inbound[1]), headers: request.headers, rawBody: await readRaw(request) });
+      const result = await application.receiveWebhook({ integrationId: decodeURIComponent(inbound[1]), headers: request.headers, rawBody: await readRawBytes(request) });
       json(response, 202, result);
       return;
     }
@@ -135,7 +138,8 @@ function streamEvents(application: AppPortApplication, request: IncomingMessage,
 }
 function applyCors(application: AppPortApplication, request: IncomingMessage, response: ServerResponse): void { if (!application.contract.cors.enabled) return; const origin = header(request, 'origin'); const origins = application.contract.cors.origins; if (origins.includes('*')) response.setHeader('access-control-allow-origin', '*'); else if (origin && origins.includes(origin)) response.setHeader('access-control-allow-origin', origin); response.setHeader('access-control-allow-headers', 'authorization, content-type, x-appport-tenant'); response.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS'); }
 function header(request: IncomingMessage, name: string): string | undefined { const value = request.headers[name]; return Array.isArray(value) ? value[0] : value; }
-async function readRaw(request: IncomingMessage): Promise<string> { const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); return Buffer.concat(chunks).toString('utf8'); }
+/** The body exactly as received: a provider's signature covers these bytes. */
+async function readRawBytes(request: IncomingMessage): Promise<Buffer> { const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); return Buffer.concat(chunks); }
 async function readJson(request: IncomingMessage): Promise<unknown> { const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); if (!chunks.length) return undefined; try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw httpError(400, 'INVALID_JSON', 'Request body must be valid JSON'); } }
 function json(response: ServerResponse, status: number, value: unknown): void { response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); response.end(JSON.stringify(value)); }
 function httpError(status: number, code: string, message: string): Error & { status: number; code: string } { return Object.assign(new Error(message), { status, code }); }

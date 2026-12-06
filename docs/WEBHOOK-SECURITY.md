@@ -90,7 +90,8 @@ AuthBoundry: webhooks.receive
    ↓
 resolve signing credential through AuthBoundry custody
    ↓
-verify signature (HMAC-SHA256 over "<timestamp>.<raw body>", constant time)
+verify signature: AppPort's scheme (HMAC-SHA256 over "<timestamp>.<raw body>",
+constant time), or the provider's registered verifier
    ↓
 durable replay check (FeltDB)
    ↓
@@ -114,10 +115,49 @@ handler runs as the integration principal; every effect it causes → AuthBoundr
   Fields such as `principal`, `actor`, `tenantId`, or
   `signingCredentialRef` in the body are plain data.
 
+### Provider verifiers
+
+A provider that signs in its own format (Stripe's `Stripe-Signature`, GitHub's
+`X-Hub-Signature-256`, …) registers a verifier for its integrations:
+`webhooks.registerInboundVerifier('stripe', verifier)` or
+`appport({ inboundVerifiers: { stripe: verifier } })`. A verifier has the shape of
+`@appport/core`'s `webhooks.verify` (`appport.provider/2`, RFC 0001 §8), so a
+provider package's `webhooks` declaration is accepted as is:
+
+```ts
+verify(raw: Uint8Array, headers: Record<string, string> /* lower-case names */,
+       secrets: readonly string[], now: Date)
+  → { id, type, occurredAt, payload } | { refused: true, reason, message }
+// reason: 'missing_header' | 'bad_signature' | 'stale_timestamp' | 'malformed'
+```
+
+- Providers without a verifier keep AppPort's scheme (the default).
+- Everything around the verifier is unchanged: the integration principal,
+  `webhooks.receive` authorization, the credential resolved through custody
+  only inside the verify call, durable dedupe, claim/lease, poison and operator
+  retry.
+- The verifier is given the body bytes exactly as received (the HTTP runtime
+  passes them through unparsed) and the host's clock. It enforces the provider's
+  own signed-timestamp tolerance (Stripe's `t`); a provider that signs no
+  timestamp (GitHub) relies on dedupe alone, as it does at the provider.
+- Dedupe is on `<provider>:<event id>` (e.g. `stripe:evt_123`,
+  `github:<X-GitHub-Delivery>`); that is the `eventId` listed and released by the
+  routes below. Handlers also receive `providerEventId` and `type`.
+- A refusal is mapped to the error AppPort's scheme raises for the same cause
+  (`bad_signature` → `DENIED`/`invalid_signature`, `stale_timestamp` →
+  `DENIED`/`stale_timestamp`, `missing_header`/`malformed` → `INVALID_REQUEST`) and
+  recorded the same way: `webhooks.receive` evidence and a
+  `webhook.inbound.rejected` audit event. Nothing is stored for a refused delivery.
+- **Rotation without downtime.** A signing credential may hold several secrets:
+  a string array or `{ signingSecrets: [next, current] }`. Any of them verifies a
+  delivery, under a provider verifier or AppPort's scheme. Store both while the
+  provider rolls its secret, then the new one alone. Switching the integration to
+  another credential reference (`rotate` below) remains an immediate cut-over.
+
 ### Durable replay protection
 
 Events are stored in the FeltDB collection `inbound_webhook_events`, keyed by
-`sha256(integrationId:eventId)`. Receiving and processing are distinct, and
+`sha256(integrationId:eventId)` (`eventId` is `<provider>:<id>` under a provider verifier). Receiving and processing are distinct, and
 each step is a compare-and-set on that record, so nothing outside FeltDB (no
 second queue or broker) is involved:
 

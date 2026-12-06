@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { Router } from 'express';
@@ -92,6 +93,20 @@ const escapeText = (value: string) => value.replace(/[&<>"]/g, (c) => ({ '&': '&
 
 /** One management page. Exported for tests. */
 export function renderManagementPage(page: UiPage, pages: readonly UiPage[], options: { readonly basePath?: string } = {}): string {
+  return renderManagementPageWithPolicy(page, pages, options).html;
+}
+
+const sha256Source = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+
+/**
+ * One management page and the Content-Security-Policy it is served with. The policy admits exactly
+ * the inline scripts and stylesheet this document carries, by SHA-256 hash (no `'unsafe-inline'`,
+ * no `'unsafe-eval'`): the design system, the extension renderer (on its page only) and the page
+ * script. The JSON page description is data (`type="application/json"`), never executed, so it
+ * needs no hash. Requests go to this origin and, when `basePath` is an origin, to that origin only;
+ * nothing else is loaded, and the pages cannot be framed.
+ */
+export function renderManagementPageWithPolicy(page: UiPage, pages: readonly UiPage[], options: { readonly basePath?: string } = {}): { readonly html: string; readonly contentSecurityPolicy: string } {
   const { style, designSystem, page: pageScript } = loadAssets();
   const title = page.id === 'overview' ? 'AppPort Services' : `AppPort Services · ${page.title}`;
   const basePath = normalizeBasePath(options.basePath);
@@ -105,14 +120,27 @@ export function renderManagementPage(page: UiPage, pages: readonly UiPage[], opt
   };
   // An extension page's renderer registers itself (window.AppPortServicesPages) before the shared
   // page script draws the shell; only the page being served has its script included.
-  const extensionScript = page.extension ? `<script>${page.extension.script}</script>` : '';
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+  const scripts = [designSystem, ...(page.extension ? [page.extension.script] : []), pageScript];
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + `<title>${escapeText(title)}</title><style>${style}</style></head><body>`
     + `<noscript><p class="appport-noscript">The ${escapeText(page.title)} page needs JavaScript.</p></noscript>`
     + `<script type="application/json" id="appport-page">${scriptJson(description)}</script>`
-    + `<script>${designSystem}</script>${extensionScript}<script>${pageScript}</script>`
+    + scripts.map((script) => `<script>${script}</script>`).join('')
     + '</body></html>';
+  const apiOrigin = /^https?:\/\//.test(basePath) ? ` ${new URL(basePath).origin}` : '';
+  const contentSecurityPolicy = [
+    "default-src 'none'",
+    `script-src ${[...new Set(scripts.map(sha256Source))].join(' ')}`,
+    `style-src ${sha256Source(style)}`,
+    `connect-src 'self'${apiOrigin}`,
+    "img-src 'self' data:",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+  ].join('; ');
+  return { html, contentSecurityPolicy };
 }
 
 export function createConfigurationUiRouter(options: ConfigurationUiOptions = {}): Router {
@@ -121,7 +149,8 @@ export function createConfigurationUiRouter(options: ConfigurationUiOptions = {}
   const router = Router();
   for (const page of pages) {
     router.get(page.route, (_req, res) => {
-      res.type('html').send(renderManagementPage(page, pages, { basePath }));
+      const { html, contentSecurityPolicy } = renderManagementPageWithPolicy(page, pages, { basePath });
+      res.set('Content-Security-Policy', contentSecurityPolicy).type('html').send(html);
     });
   }
   return router;
