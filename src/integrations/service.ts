@@ -46,6 +46,7 @@ import { secretText } from '../connectors/service.js';
 import type { WebhookService } from '../webhooks/service.js';
 import type { JobService } from '../jobs/service.js';
 import { IntegrationSync, type CalendarEventListener, type CreateSubscriptionInput } from './sync.js';
+import { InboundEvents, type InboundEventListener, type InteractionHandler } from './inbound-events.js';
 import { isUsable, nextState, type ConnectionEvent, type ConnectionState } from './lifecycle.js';
 import {
   connectionView,
@@ -90,6 +91,8 @@ const DEFAULT_AUTHORIZATION_TTL_MS = 10 * 60_000;
 const DEFAULT_REFRESH_SKEW_MS = 60_000;
 const DEFAULT_REFRESH_LEASE_MS = 30_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** `lastUsedAt` / `lastEventAt` are written at most this often per connection (they are health signals, not logs). */
+const LAST_SEEN_RESOLUTION_MS = 60_000;
 const MAX_CREDENTIAL_BYTES = 64 * 1024;
 /** Headers a provider may never set: the host attaches the credential. */
 const HOST_OWNED_HEADERS = /^(authorization|proxy-authorization|cookie|host|content-length|connection|transfer-encoding)$/i;
@@ -183,6 +186,7 @@ export class IntegrationService {
   private gatewayRef?: ServiceGateway;
   /** The calendar sync engine; present when a provider registration declares a sync adapter. */
   readonly sync?: IntegrationSync;
+  readonly inbound?: InboundEvents;
 
   constructor(private readonly options: Omit<IntegrationServiceOptions, 'gateway'> & { readonly gateway?: ServiceGateway }) {
     const providers = new Map<string, RegisteredProvider>();
@@ -193,7 +197,8 @@ export class IntegrationService {
     }
     this.providers = providers;
     const syncing = [...providers.values()].some((provider) => provider.registration.sync);
-    this.capabilities = Object.freeze([...integrationManagementCapabilities(syncing), ...[...providers.values()].flatMap(providerServiceCapabilities)]);
+    const eventing = [...providers.values()].some((provider) => provider.registration.events);
+    this.capabilities = Object.freeze([...integrationManagementCapabilities(syncing, eventing), ...[...providers.values()].flatMap(providerServiceCapabilities)]);
     this.connections = new IntegrationConnectionStore(options.db);
     this.authorizations = new IntegrationAuthorizationStore(options.db);
     this.recorder = new IntegrationCallRecorder(options.db);
@@ -211,7 +216,39 @@ export class IntegrationService {
         call: (capability, input, principal) => this.call(capability, input, principal),
       }, options.sync);
     }
+    if (eventing) {
+      this.inbound = new InboundEvents({
+        db: options.db,
+        now: this.now,
+        gateway: () => this.gateway,
+        provider: (id) => this.providers.get(id),
+        connections: (tenantId, applicationId, provider) => this.connections.list(tenantId, applicationId, { provider }),
+        connection: (tenantId, id) => this.connections.get(tenantId, this.gateway.application, id),
+        assertOwnerUse: (connection, principal) => this.assertOwnerUse(connection, principal),
+        resource: (connection, extra) => this.connectionResource(connection, extra),
+        credentialWithdrawn: async (connection, code) => { await this.tryMove(connection, 'credential_rejected', { lastError: { code, at: this.now().toISOString() } }); },
+        touched: async (connection, at) => {
+          const current = await this.connections.get(connection.tenantId, connection.applicationId, connection.id);
+          if (current && (!current.lastEventAt || Date.parse(at) - Date.parse(current.lastEventAt) >= LAST_SEEN_RESOLUTION_MS)) await this.tryUpdate(current, { lastEventAt: at });
+        },
+      });
+    }
     if (options.webhooks) this.attachWebhooks(options.webhooks);
+  }
+
+  /** Inbound provider events (recorded, authorized), in process, after they are durable. `integrations.inbound_events.read` is the record. */
+  onInboundEvent(listener: InboundEventListener): () => void {
+    return this.requireInbound().onEvent(listener);
+  }
+
+  /** The application's synchronous answer to a provider's interactions (Slack block actions, modal submissions). */
+  onInteraction(provider: string, handler: InteractionHandler): () => void {
+    return this.requireInbound().onInteraction(provider, handler);
+  }
+
+  private requireInbound(): InboundEvents {
+    if (!this.inbound) throw new ServiceAuthorityError('INVALID_REQUEST', 'No installed provider declares inbound events', { reason: 'events_unsupported' });
+    return this.inbound;
   }
 
   /** Registers each provider's webhook verifier with inbound webhooks (durable intake, replay protection, dedupe). */
@@ -220,6 +257,7 @@ export class IntegrationService {
       if (provider.definition.webhooks) webhooks.registerInboundVerifier(provider.id, provider.definition.webhooks);
     }
     this.sync?.attachWebhooks(webhooks, this.providers.values());
+    this.inbound?.attachWebhooks(webhooks, this.providers.values());
   }
 
   /** @internal createServices: sync runs its background work (sync after a notification, renewal, reconciliation) as system jobs. */
@@ -284,6 +322,8 @@ export class IntegrationService {
       case 'integrations.subscriptions.delete': return this.requireSync().delete(input as never, principal);
       case 'integrations.sync.run': return this.requireSync().runNow(input as never, principal);
       case 'integrations.events.read': return this.requireSync().readEvents(input as never, principal);
+      case 'integrations.inbound_events.read': return this.requireInbound().read(input as never, principal);
+      case 'integrations.inbound_events.deliver': throw new ServiceAuthorityError('INVALID_REQUEST', 'integrations.inbound_events.deliver is decided for inbound deliveries, not invoked');
       case 'integrations.subscriptions.maintain': throw new ServiceAuthorityError('INVALID_REQUEST', 'integrations.subscriptions.maintain runs as a system job, not on request');
       default:
         if (this.isProviderCapability(capability)) return this.call(capability, input as unknown as ProviderInvokeInput, principal);
@@ -415,7 +455,8 @@ export class IntegrationService {
   private async beginAuthorization(provider: RegisteredProvider, strategy: OAuth2Strategy, client: NonNullable<RegisteredProvider['registration']['oauth']>, connection: IntegrationConnection, tools: EffectTools, principal: VerifiedPrincipal, scopes = connection.requestedScopes) {
     const state = randomToken();
     const codeVerifier = randomToken();
-    const url = authorizationUrl(strategy, client, { state, codeVerifier, scopes });
+    const scopeParameters = provider.registration.oauthProfile?.scopeParameters?.(scopes, { ownerKind: connection.ownerKind });
+    const url = authorizationUrl(strategy, client, { state, codeVerifier, scopes, ...(scopeParameters ? { scopeParameters } : {}) });
     // The verifier lives in custody until the callback; FeltDB holds only sha256(state).
     const stored = await tools.storeCredential(connection.credentialRef, encodeMaterial({ v: 1, kind: 'oauth2-pending', codeVerifier }), { purpose: 'integration.connect', provider: provider.id, kind: 'oauth2' });
     const createdAt = this.now();
@@ -479,7 +520,7 @@ export class IntegrationService {
         const clientSecret = await this.clientSecret(tools, strategy, client);
         const result = await this.tokenEndpoint(tokenEndpointRequest(strategy.tokenUrl, strategy, client, clientSecret, {
           grant_type: 'authorization_code', code: input.code, redirect_uri: pending.redirectUri, code_verifier: pendingMaterial.codeVerifier,
-        }));
+        }), provider, { ownerKind: connection.ownerKind, grant: 'authorization_code' });
         if (!result.ok) {
           await fail(`token_${result.kind}`);
           throw new ServiceAuthorityError('PROVIDER_ERROR', `The provider refused the authorization code (${result.error})`, { reason: `token_${result.kind}` });
@@ -490,15 +531,33 @@ export class IntegrationService {
         const recorded = client.unrequestedScopePolicy === 'record' && extra.length > 0;
         const granted = recorded ? reportedScopes.filter((scope) => !extra.includes(scope)) : reportedScopes;
         if (extra.length && !recorded) {
-          // Refused, and the grant is handed back where the provider supports revocation.
-          await this.revokeAtProvider(strategy, client, clientSecret, result.tokens.refreshToken ?? result.tokens.accessToken, result.tokens.refreshToken ? 'refresh_token' : 'access_token');
+          // Refused, and the grant is handed back where the provider supports revocation (never a possibly shared one).
+          if (!provider.registration.oauthProfile?.sharedGrants) await this.revokeTokens(provider, strategy, client, clientSecret, result.tokens);
           await tools.storeCredential(connection.credentialRef, encodeMaterial({ v: 1, kind: 'oauth2-pending', codeVerifier: randomToken() }), { purpose: 'integration.callback', provider: provider.id, kind: 'oauth2' });
           await fail('scope_expansion');
           throw new ServiceAuthorityError('DENIED', `The provider granted scopes that were not requested: ${extra.join(' ')}`, { reason: 'scope_expansion' });
         }
+        // The account is what the provider's token endpoint says the grant belongs to. A reauthorization must come back
+        // for the same account; a second connection to an account this application already holds is refused, so an
+        // inbound event names at most one connection per owner.
+        const account = result.account;
+        // The tokens are discarded, not revoked: a provider may answer a reinstall with the token another connection
+        // already holds, and revoking it would break that connection.
+        const handBack = async (code: string, message: string): Promise<never> => {
+          await tools.storeCredential(connection.credentialRef, encodeMaterial({ v: 1, kind: 'oauth2-pending', codeVerifier: randomToken() }), { purpose: 'integration.callback', provider: provider.id, kind: 'oauth2' });
+          await fail(code);
+          throw new ServiceAuthorityError('CONFLICT', message, { reason: code });
+        };
+        if (connection.account && account?.id !== connection.account.id) await handBack('account_mismatch', 'The authorization was granted for a different account than this connection\'s');
+        if (account) {
+          const holders = (await this.connections.list(tenantId, this.gateway.application, { provider: provider.id }))
+            .filter((other) => other.id !== connection.id && other.account?.id === account.id && other.ownerKind === connection.ownerKind && other.personId === connection.personId && other.state !== 'revoked' && other.state !== 'failed');
+          if (holders.length) await handBack('account_already_connected', `This ${provider.id} account is already connected (${holders[0]!.id}); reauthorize that connection instead`);
+        }
         const material: ConnectionMaterial = { v: 1, kind: 'oauth2', accessToken: result.tokens.accessToken, ...(result.tokens.refreshToken ? { refreshToken: result.tokens.refreshToken } : {}), ...(result.tokens.expiresAt ? { expiresAt: result.tokens.expiresAt } : {}) };
         const stored = await tools.storeCredential(connection.credentialRef, encodeMaterial(material), { purpose: 'integration.callback', provider: provider.id, kind: 'oauth2' });
         const updated = await this.move(connection, 'authorization_completed', {
+          ...(account ? { account } : {}),
           grantedScopes: granted, unrequestedScopes: recorded ? extra : undefined, credentialVersion: stored.version, refreshable: Boolean(result.tokens.refreshToken),
           ...(result.tokens.expiresAt ? { accessExpiresAt: result.tokens.expiresAt } : { accessExpiresAt: undefined }), lastError: undefined,
         });
@@ -552,8 +611,17 @@ export class IntegrationService {
         });
         if (state.rawCredentialUsed) await this.markRawCredential(requestId);
         if (response.ok) {
-          if (state.connection.state === 'connected') await this.tryMove(state.connection, 'call_succeeded');
+          const at = this.now();
+          const stale = !state.connection.lastUsedAt || at.getTime() - Date.parse(state.connection.lastUsedAt) >= LAST_SEEN_RESOLUTION_MS;
+          if (state.connection.state === 'connected') await this.tryMove(state.connection, 'call_succeeded', { lastUsedAt: at.toISOString() });
+          else if (stale) await this.tryUpdate(state.connection, { lastUsedAt: at.toISOString() });
           return response.output;
+        }
+        // A provider whose API reports a rejected credential without HTTP 401 (Slack answers 200 with ok:false)
+        // says so as UNAUTHORIZED / credential_rejected: the connection then needs reauthorization, as after a 401.
+        const reason = (response.error as { details?: { reason?: unknown } }).details?.reason;
+        if (response.error.code === 'UNAUTHORIZED' && reason === 'credential_rejected') {
+          await this.tryMove(state.connection, 'credential_rejected', { lastError: { code: 'provider_credential_rejected', at: this.now().toISOString() } });
         }
         throw toIntegrationError(capability, response.error, requestId);
       });
@@ -685,7 +753,7 @@ export class IntegrationService {
     let result: TokenEndpointResult;
     try {
       const clientSecret = await this.clientSecret(state.tools, strategy, client);
-      result = await this.tokenEndpoint(tokenEndpointRequest(strategy.tokenUrl, strategy, client, clientSecret, { grant_type: 'refresh_token', refresh_token: material.refreshToken! }));
+      result = await this.tokenEndpoint(tokenEndpointRequest(strategy.tokenUrl, strategy, client, clientSecret, { grant_type: 'refresh_token', refresh_token: material.refreshToken! }), provider, { ownerKind: state.connection.ownerKind, grant: 'refresh_token' });
     } catch (error) {
       await this.tryUpdate(state.connection, { ...release, lastError: { code: 'refresh_unavailable', at: this.now().toISOString() } });
       throw providerError('The provider\'s token endpoint could not be reached', { code: 'UNAVAILABLE', retryable: true, outcome: 'failed', cause: error });
@@ -781,13 +849,13 @@ export class IntegrationService {
         const revoked = await this.move(connection, 'revoked', { revokedAt: this.now().toISOString(), revokedBy: principal.principalId, providerRevocation: 'not_attempted' });
         let outcome: NonNullable<IntegrationConnection['providerRevocation']> = 'not_attempted';
         if (strategy?.kind === 'oauth2') {
-          if (!strategy.revokeUrl) outcome = 'not_supported';
+          if (!strategy.revokeUrl && !provider.registration.oauthProfile?.revocation) outcome = 'not_supported';
           else {
             try {
               const material = await this.readMaterial(tools, connection.credentialRef);
               if (material.kind === 'oauth2' && client) {
                 const secret = await this.clientSecret(tools, strategy, client);
-                outcome = await this.revokeAtProvider(strategy, client, secret, material.refreshToken ?? material.accessToken, material.refreshToken ? 'refresh_token' : 'access_token');
+                outcome = await this.revokeTokens(provider, strategy, client, secret, material);
               }
             } catch {
               outcome = 'failed';
@@ -882,14 +950,33 @@ export class IntegrationService {
     return tools.withCredential(client.clientSecretRef!, 'integration.oauth_client', (secret) => secretText(secret.value));
   }
 
-  private async tokenEndpoint(request: OAuthHttpRequest): Promise<TokenEndpointResult> {
+  private async tokenEndpoint(request: OAuthHttpRequest, provider: RegisteredProvider, context: { readonly ownerKind: 'application' | 'person'; readonly grant: 'authorization_code' | 'refresh_token' }): Promise<TokenEndpointResult> {
     let response;
     try {
       response = await sendOutboundRequest({ ...request, timeoutMs: this.options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, maxResponseBytes: 256 * 1024 }, this.options.destinationPolicy);
     } catch {
       return { ok: false, kind: 'temporary', error: 'unreachable' };
     }
-    return parseTokenResponse(response, this.now());
+    const profile = provider.registration.oauthProfile;
+    if (!profile?.parseTokenResponse) return parseTokenResponse(response, this.now());
+    try {
+      return profile.parseTokenResponse(response, context, this.now());
+    } catch {
+      return { ok: false, kind: 'malformed', error: 'unreadable_token_response' };
+    }
+  }
+
+  /** Revokes a grant: RFC 7009 at `revokeUrl`, else the provider profile's revocation, else not supported. */
+  private async revokeTokens(provider: RegisteredProvider, strategy: OAuth2Strategy, client: NonNullable<RegisteredProvider['registration']['oauth']>, clientSecret: string | undefined, tokens: { readonly accessToken: string; readonly refreshToken?: string }): Promise<'revoked' | 'not_supported' | 'failed'> {
+    if (strategy.revokeUrl) return this.revokeAtProvider(strategy, client, clientSecret, tokens.refreshToken ?? tokens.accessToken, tokens.refreshToken ? 'refresh_token' : 'access_token');
+    const revocation = provider.registration.oauthProfile?.revocation;
+    if (!revocation) return 'not_supported';
+    try {
+      const response = await sendOutboundRequest({ ...revocation.request(tokens), timeoutMs: this.options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, maxResponseBytes: 64 * 1024 }, this.options.destinationPolicy);
+      return revocation.succeeded(response) ? 'revoked' : 'failed';
+    } catch {
+      return 'failed';
+    }
   }
 
   private async revokeAtProvider(strategy: OAuth2Strategy, client: NonNullable<RegisteredProvider['registration']['oauth']>, clientSecret: string | undefined, token: string, hint: 'refresh_token' | 'access_token'): Promise<'revoked' | 'not_supported' | 'failed'> {

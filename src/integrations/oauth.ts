@@ -13,7 +13,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import type { OAuth2Strategy } from '@appport/core';
 
-import type { OAuthClientConfiguration } from './models.js';
+import type { ConnectionAccount, OAuthClientConfiguration } from './models.js';
 
 export interface OAuthHttpRequest {
   readonly url: string;
@@ -49,8 +49,39 @@ export function stateDigest(state: string): string {
   return createHash('sha256').update(state, 'utf8').digest('hex');
 }
 
+/**
+ * What a provider's OAuth does differently from RFC 6749 / RFC 7009. A provider package exports it (it is protocol
+ * fact, not application configuration) and the host registration passes it as `oauthProfile`. Every member is
+ * optional; absent members mean the RFC behavior. The profile never sees the client secret: it shapes requests and
+ * reads answers, and the host keeps every credential in custody.
+ */
+export interface OAuthProtocolProfile {
+  /**
+   * The authorization-request parameters that carry `scopes` for a connection of `ownerKind`. Default
+   * `{ scope: scopes.join(' ') }`. (Slack: bot scopes in `scope`, user scopes in `user_scope`, comma-separated.)
+   */
+  scopeParameters?(scopes: readonly string[], context: { readonly ownerKind: 'application' | 'person' }): Readonly<Record<string, string>>;
+  /** Reads a token-endpoint answer (authorization code or refresh). Default `parseTokenResponse`. Must never echo the body. */
+  parseTokenResponse?(response: OAuthHttpResponse, context: { readonly ownerKind: 'application' | 'person'; readonly grant: 'authorization_code' | 'refresh_token' }, now: Date): TokenEndpointResult;
+  /**
+   * Revocation for a provider without an RFC 7009 endpoint: the request that revokes this connection's grant. The host
+   * attaches nothing; the token travels only in this request, to the profile's own URL. Absent (and no `revokeUrl`):
+   * revocation is `not_supported`.
+   */
+  revocation?: {
+    request(tokens: { readonly accessToken: string; readonly refreshToken?: string }): OAuthHttpRequest;
+    succeeded(response: OAuthHttpResponse): boolean;
+  };
+  /**
+   * The provider may answer a new authorization with a token another connection already holds (Slack reissues a
+   * workspace's bot token on reinstall). A grant the host refuses (scope expansion) is then discarded, never revoked:
+   * revoking it would break the other connection.
+   */
+  readonly sharedGrants?: boolean;
+}
+
 /** The URL the person's browser is sent to. */
-export function authorizationUrl(strategy: OAuth2Strategy, client: OAuthClientConfiguration, input: { readonly state: string; readonly codeVerifier: string; readonly scopes: readonly string[] }): string {
+export function authorizationUrl(strategy: OAuth2Strategy, client: OAuthClientConfiguration, input: { readonly state: string; readonly codeVerifier: string; readonly scopes: readonly string[]; readonly scopeParameters?: Readonly<Record<string, string>> }): string {
   const url = new URL(strategy.authorizeUrl);
   for (const [name, value] of Object.entries(client.authorizationParameters ?? {})) {
     if (RESERVED_AUTHORIZE_PARAMS.has(name)) throw new TypeError(`authorizationParameters may not set ${name}: the host sets it`);
@@ -59,7 +90,12 @@ export function authorizationUrl(strategy: OAuth2Strategy, client: OAuthClientCo
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', client.clientId);
   url.searchParams.set('redirect_uri', client.redirectUri);
-  if (input.scopes.length) url.searchParams.set('scope', input.scopes.join(' '));
+  if (input.scopeParameters) {
+    for (const [name, value] of Object.entries(input.scopeParameters)) {
+      if (RESERVED_AUTHORIZE_PARAMS.has(name) && name !== 'scope') throw new TypeError(`scopeParameters may not set ${name}`);
+      if (value) url.searchParams.set(name, value);
+    }
+  } else if (input.scopes.length) url.searchParams.set('scope', input.scopes.join(' '));
   url.searchParams.set('state', input.state);
   url.searchParams.set('code_challenge', pkceChallenge(input.codeVerifier));
   url.searchParams.set('code_challenge_method', 'S256');
@@ -101,7 +137,7 @@ export interface OAuthTokens {
 }
 
 export type TokenEndpointResult =
-  | { readonly ok: true; readonly tokens: OAuthTokens }
+  | { readonly ok: true; readonly tokens: OAuthTokens; readonly account?: ConnectionAccount }
   /**
    * `rejected`: the grant is no longer valid (`invalid_grant`); only the person can fix it.
    * `client`: the application's client configuration is wrong (`invalid_client`, `unauthorized_client`, ...).

@@ -25,6 +25,9 @@ lists what the Services host additionally requires or interprets, with the code 
 | `integration.verify` / `unverifiable` | published in the manifest; an unknown outcome answers `CONFLICT effect_outcome_unknown` with a `callId` |
 | `webhooks.verify` | registered as the inbound verifier for provider id; host keeps dedupe, replay, leases |
 | `webhooks.normalize` | **not applied by the host yet** |
+| registration `oauthProfile` (host-side, not part of the provider contract) | scope parameters per owner kind, token response parsing (with `account`), revocation for providers without RFC 7009, `sharedGrants` (never revoke a refused grant) |
+| registration `events` (host-side adapter) | classification of verified inbound requests: challenge, event, interaction or ignore, with routing candidates and reported revocations; the host routes, authorizes and records |
+| `ProviderError` `UNAUTHORIZED` with `details.reason: "credential_rejected"` | the provider says the token was rejected although the API answered no 401 (Slack): the connection moves to `reauthorization_required` |
 
 ## Provider author checklist
 
@@ -49,3 +52,8 @@ signature header and no signed timestamp. Four check-5 cases fail by constructio
 body reported as `malformed`, stale timestamp, missing header); they are pinned exactly in the package test, and the
 verifier's own tests cover rotation, forgery and staleness (subscription expiry) the Graph way. Proposed revision: let
 a provider declare its authentication model (`signed-body`, `header-token`, `body-token`) and run the cases that apply.
+
+Slack's v0 signature is the case check 5 was written for: all webhook sub-checks pass. Slack's one deviation is in
+setup: the conformance harness runs every capability on an application-owned connection when the provider allows one,
+and `slack.messages.search` is person-only by design (Slack offers no search to bot tokens), so it is refused there.
+The package test pins exactly that one failure. Proposed revision: let a capability declare the owner kinds it serves.

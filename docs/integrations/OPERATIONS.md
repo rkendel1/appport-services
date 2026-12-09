@@ -23,6 +23,7 @@ Timing options: `authorizationTtlMs` (10 min), `refreshSkewMs` (60 s), `refreshL
 | `integration_idempotency` | namespaced key digest, stored response | — |
 | `integration_subscriptions` | calendar subscription state, external id, expiry, sha256(clientState), cursor, counters, last error | secrets, clientState |
 | `integration_events` | normalized calendar events with per-subscription sequence | tokens |
+| `integration_inbound_events` | inbound provider events (Slack) per connection: envelope, routing/delivery state, decision id, attempts | verification tokens, `response_url`s, signing secrets |
 | custody | access/refresh tokens, API keys, PKCE verifier, inbound signing secrets | — |
 
 These collections are service-owned (reserved): applications cannot write them.
@@ -39,6 +40,10 @@ These collections are service-owned (reserved): applications cannot write them.
 | Inbound signing secret rotation (Google push, Graph clientState) | keep the previous secret valid until every subscription made with it has been renewed by resubscription or expired (Google ≤ ~1 week; Graph subscriptions renewed by PATCH keep their clientState: delete and recreate them, or keep the previous secret) |
 | Subscription `renewal_failed` / `expired` | maintenance retries every 5 min; check the connection state and the subscription's `lastError`; `integrations.sync.run` reconciles on demand |
 | Events possibly missed | `integrations.sync.run`; reconciliation also runs every `sync.reconcileIntervalMs` (6 h) |
+| Slack connection `reauthorization_required` | Slack rejected the token, the app was uninstalled, or `tokens_revoked` named it: reinstall with `integrations.connect { connectionId }` (same workspace required) |
+| Slack signing secret rotation | regenerate in Slack, then store the new value in custody under the same reference at once; requests in between are refused and Slack retries them (up to 3 times) |
+| Slack inbound event `delivery_failed` | the listener threw; Slack's retry redelivers it. After Slack's retries are exhausted the record stays `delivery_failed`: read it with `integrations.inbound_events.read` and act on it |
+| Slack events `unrouted` | no connection of this tenant/application holds that workspace (or app id differs): check installations; unrouted events are kept, never delivered |
 | Investigate a call | `integrations.calls.read`, then the gateway evidence by request id |
 | Unknown outcome (`effect_outcome_unknown`) | do not retry blindly; run the capability's declared verification (e.g. `googlecalendar.events.get` by `reference`) |
 
@@ -53,8 +58,18 @@ Enable by adding `sync: googleCalendarSync` / `sync: microsoftCalendarSync` to t
 `handshakeWindowMs` (2 min). For Graph, the host's inbound route must call `services.integrations.handshake` before
 `receiveWebhook` (MICROSOFT_CALENDAR.md). Details: CALENDAR_SYNC.md.
 
+## Slack
+
+Register with `oauthProfile: slackOAuthProfile()`, `events: slackEvents`, `unrequestedScopePolicy: 'record'`. Grant the
+inbound integration principal (`integration:slack`) `webhooks.receive` and `integrations.inbound_events.deliver`;
+grant readers `integrations.inbound_events.read`. The host's public route must pass the raw body to
+`receiveWebhook`, write `result.result.response` when present, answer 200 for `replayed`, and answer within 3 seconds.
+Health per connection: `state`, `grantedScopes`, `accessExpiresAt`, `lastUsedAt` (last successful call), `lastEventAt`
+(last delivered event), `lastError`. Details: SLACK.md.
+
 ## Not yet operable
 
 - No UI page for connections or subscriptions (capabilities only).
-- Generic normalized webhook delivery for providers without a sync adapter (they receive the verified provider event).
-- No live run against Google or Microsoft.
+- `webhooks.normalize` for providers with neither a sync nor an events adapter (they receive the verified provider event).
+- One Slack app serving several tenants (events route to the inbound integration's tenant only).
+- No live run against Google, Microsoft or Slack.

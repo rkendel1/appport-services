@@ -28,6 +28,8 @@ repository, not from their code. They are marked "per RFC 0001".
 | Inbound webhooks: durable intake, replay store, claim/lease, poison, provider verifiers | `src/webhooks/service.ts` | tested (pre-existing) |
 | Jobs with service principal and `enqueuedBy` | `src/jobs/*` | tested (pre-existing) |
 | **Integration host**: provider registry, connection lifecycle, OAuth 2.0 + PKCE, renewal, revocation, provider calls through the gateway | `src/integrations/*` | **new**, tested with a loopback OAuth server (`tests/integration-host.test.ts`, 20 tests) |
+| **OAuth protocol profiles** (non-RFC token endpoints, scope parameters, revocation methods), connection **account identity**, `credential_rejected` for APIs without HTTP 401, `lastUsedAt` / `lastEventAt` | `src/integrations/oauth.ts`, `service.ts`, `models.ts` | **new (Slice 4)**, tested through Slack |
+| **Inbound provider events** for providers without a sync adapter: account routing, delivery authorization, durable envelope, listeners, synchronous interactions | `src/integrations/inbound-events.ts` | **new (Slice 4)**, tested through Slack (`tests/slack-host.test.ts`) |
 
 ## Providers
 
@@ -36,8 +38,9 @@ repository, not from their code. They are marked "per RFC 0001".
 | Stripe | `providers/stripe` (`@appport/stripe` 0.1.0) | application | API key | simulated (pre-existing, 59 tests); hosted by FeltKit per RFC 0001, not yet by the Services integration host |
 | **Google Calendar** | `providers/google-calendar` (`@appport/google-calendar` 0.1.0) | person | OAuth 2.0 + PKCE | **new**, simulated (14 package tests + 7 host + 2 sync host tests) |
 | **Microsoft Outlook Calendar** | `providers/microsoft-calendar` (`@appport/microsoft-calendar` 0.1.0) | person | OAuth 2.0 + PKCE, Entra tenant-specific, delegated permissions | **new**, simulated (15 package tests + 10 host tests) |
+| **Slack** | `providers/slack` (`@appport/slack` 0.1.0) | application (workspace installation, bot token) and person (user token) | OAuth 2.0 v2 via the Slack OAuth profile | **new**, simulated (17 package tests + 17 host tests) |
 | GitHub | `@appport/github` 1.0.2 (other repo) | — | — | exists per RFC 0001; not inspected, unchanged |
-| Microsoft Graph beyond calendar, Slack, Teams, Gmail, Drive, OneDrive, Notion | — | — | — | **not started** |
+| Microsoft Graph beyond calendar, Teams, Gmail, Drive, OneDrive, Notion | — | — | — | **not started** |
 | GitLab, Bitbucket, Linear, Jira, Sentry | — | — | — | **not started** |
 | Shopify, QuickBooks, Salesforce, HubSpot | — | — | — | **not started** (deliberately deferred) |
 
@@ -45,7 +48,10 @@ repository, not from their code. They are marked "per RFC 0001".
 
 | Provider | Status |
 |---|---|
-| Google Sign-In, Apple Sign-In, Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | **not implemented here.** Authentication belongs to AuthBoundry (see SECURITY_MODEL.md "Authentication vs delegated authorization"). AuthBoundry's code was not available, so whether it already supports these could not be checked. |
+| Google Sign-In, Apple Sign-In | **provider adapters built** in `packages/identity-providers` (simulator-verified, not live, not yet integrated into AuthBoundry). See IDENTITY_ARCHITECTURE.md |
+| AuthBoundry 1.20.0 (published package, inspected) | Google connector via userinfo (no ID-token verification), no Apple connector. The README says Google/Apple/Microsoft/SAML are not production. Connectors are compiled into its runtime; no external extension point |
+| FeltKit 0.6.1 | its own Google/GitHub/OIDC sign-in; reads userinfo; **selects the account by verified e-mail** (conflicts with the identity model) |
+| Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | not implemented here; AuthBoundry's to own |
 
 ## Overlaps found
 

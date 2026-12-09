@@ -3,6 +3,20 @@ import type { ProviderDefinition } from '@appport/core';
 import type { CredentialRef } from '../authority/credentials.js';
 import type { ConnectionState } from './lifecycle.js';
 import type { CalendarSyncAdapter } from './sync-contract.js';
+import type { ProviderEventAdapter } from './inbound-events.js';
+import type { OAuthProtocolProfile } from './oauth.js';
+
+/**
+ * The external account a connection is bound to, as the provider's token endpoint reported it at authorization
+ * (never as a caller or an inbound event claims it). For Slack: the workspace (team) id and name, with the app, bot
+ * user and installing user as attributes. Reauthorization must return the same account.
+ */
+export interface ConnectionAccount {
+  readonly id: string;
+  readonly name?: string | null;
+  /** Non-secret identifiers (e.g. `appId`, `botUserId`, `userId`, `enterpriseId`). */
+  readonly attributes?: Readonly<Record<string, string>>;
+}
 
 /** Who a connection belongs to. A person's connection is used only for that person. */
 export type IntegrationOwner =
@@ -41,6 +55,8 @@ export interface IntegrationConnection {
   readonly accessExpiresAt?: string;
   /** Whether custody holds a refresh token for this connection. */
   readonly refreshable: boolean;
+  /** The external account the grant belongs to, when the provider's token endpoint identifies it. */
+  readonly account?: ConnectionAccount;
   /** Optional, non-secret label (e.g. the account e-mail the person chose), set by the host or caller. */
   readonly label?: string;
   readonly createdAt: string;
@@ -50,7 +66,10 @@ export interface IntegrationConnection {
   readonly updatedAt: string;
   readonly stateChangedAt: string;
   readonly lastRefreshAt?: string;
+  /** The last provider call that succeeded on this connection (recorded at most once a minute). */
   readonly lastUsedAt?: string;
+  /** The last inbound provider event delivered for this connection (recorded at most once a minute). */
+  readonly lastEventAt?: string;
   /** The most recent failure, as a code and time (never provider text that could carry data). */
   readonly lastError?: { readonly code: string; readonly at: string };
   readonly revokedAt?: string;
@@ -137,6 +156,18 @@ export interface IntegrationProviderRegistration {
    * unsubscribe and read notifications with the provider's own capabilities. Enables `integrations.subscriptions.*`.
    */
   readonly sync?: CalendarSyncAdapter;
+  /**
+   * How this provider's OAuth differs from RFC 6749/7009 (e.g. Slack: scopes in `user_scope` for user tokens, a token
+   * answer of `ok`/`token_type: bot`, revocation through `auth.revoke`). Protocol facts exported by the provider
+   * package; absent, the host speaks the RFCs.
+   */
+  readonly oauthProfile?: OAuthProtocolProfile;
+  /**
+   * The provider package's inbound event adapter (e.g. `slackEvents`): how a verified inbound event names the accounts
+   * it concerns, what it is, and what the sender must be answered. Enables `integrations.inbound_events.read` and the
+   * host-owned inbound handler for this provider. Not for calendar providers (they use `sync`).
+   */
+  readonly events?: ProviderEventAdapter;
 }
 
 export interface IntegrationsOptions {

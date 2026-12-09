@@ -21,6 +21,13 @@ Each property names the code that enforces it and the test that shows it. Tests 
 | Signing secret stays in custody | subscription tokens (Google channel token, Graph clientState) computed inside `withCredential`; adapters get a signing function; only sha256(clientState) is stored | `microsoft-calendar-host` "sync" (view has no digest or secret) |
 | Background work is authorized | sync and renewal run as the service principal with `enqueuedBy` = the subscriber, through AuthBoundry on every step | both sync host suites (grants required for the service principal) |
 | Unknown outcomes | never retried automatically; verification probe declared | package + host tests |
+| Bot vs user tokens are distinct connections | owner `application` = bot token (`scope`), owner `person` = user token (`user_scope`); the profile reads only the matching token and refuses the other kind (`not_a_bot_token`) | `slack-host` "bot vs user"; Slack package "OAuth" |
+| One connection per provider account and owner; reauthorization keeps the account | callback refuses `account_already_connected` / `account_mismatch`, discarding (not revoking) the tokens | `slack-host` "one connection per workspace" |
+| Inbound identifiers are not authority | events route only to connections whose recorded account (and app id) match; unmatched are recorded `unrouted`; tenant boundary from the inbound integration | `slack-host` "never trusted" |
+| Inbound delivery is authorized | `integrations.inbound_events.deliver` decided per connection for the integration principal; refusal recorded `denied` | `slack-host` "delivery authorization" |
+| Slack request authenticity | v0 HMAC over timestamp and raw body, constant time, all current secrets, ±5 min, before the body is parsed; dedupe on event id | Slack package "webhooks"; `slack-host` "bad signature and stale timestamp" |
+| Bearer data not stored | Slack's verification `token` and `response_url`s are stripped before anything is recorded | Slack package "interactions"; `slack-host` "interactions" |
+| Provider-reported revocation | `app_uninstalled`, `tokens_revoked`, and `credential_rejected` answers move connections to `reauthorization_required` | `slack-host` "withdrawn credentials", "credential lifecycle" |
 
 ## Authentication vs delegated authorization
 
@@ -28,8 +35,10 @@ Connecting a Google account to read a calendar is **delegated authorization** (O
 act at Google on the person's behalf. Signing a person in with Google is **authentication** (OIDC): it establishes who
 the principal is. The integration host deliberately does not produce principals: an `id_token` from a connection is
 never used as identity. Sign-in with Google/Apple/Entra/GitHub/OIDC/SAML belongs to AuthBoundry, which mints the
-principals Services verifies. Slice 5 (Google and Apple identity "via AuthBoundry") could not be done here because
-AuthBoundry's code is outside this session's access.
+principals Services verifies. Slice 5 built the Google and Apple provider layer as a separate package
+(`packages/identity-providers`), which Services does not import. Services remains no identity authority. That
+package is not yet wired into AuthBoundry: AuthBoundry 1.20.0 has no published connector extension point. See
+IDENTITY_ARCHITECTURE.md and IDENTITY_SECURITY_MODEL.md.
 
 ## Cryptography
 
@@ -49,5 +58,10 @@ digest to the subscription's own.
   they or an admin remove it (tokens are deleted from custody, so Services can no longer use it).
 - Behavior is proven against simulators. Real providers can differ (e.g. Google's handling of partial scopes, refresh
   token reissue). First live runs must be in a sandbox account (DEC-5).
+- Slack issues one bot token per app per workspace: two tenants installing the same Slack app into one workspace hold
+  the same token, and revoking it in one ends it for the other. Mitigation: one Slack app per tenant (SLACK.md).
+- Slack PKCE behavior is unverified; Slack's flow is protected by single-use state and the client secret.
+- Slack signing-secret rotation has no overlap (Slack switches immediately): requests in the gap are refused and
+  depend on Slack's retries.
 - Push channel tokens are only as secret as the inbound integration's signing secret; rotating it invalidates open
   channels' tokens unless the previous secret is kept until they expire.
