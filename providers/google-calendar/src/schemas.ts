@@ -27,9 +27,15 @@ export const attendeeIn = s.object({
 
 export const attendeeOut = s.object({
   email: s.string(),
+  displayName: nstr(),
   responseStatus: nstr(),
-  optional: s.boolean()
+  optional: s.boolean(),
+  /** A room or other resource. */
+  resource: s.boolean()
 });
+
+/** RRULE, EXRULE, RDATE and EXDATE lines (RFC 5545), as Google stores them on a recurring event. */
+const recurrenceLines = () => s.array(s.string({ minLength: 1, maxLength: 2048 }), { maxItems: 100 });
 
 export const eventObject = s.object({
   id: s.string(),
@@ -45,6 +51,10 @@ export const eventObject = s.object({
   etag: nstr(),
   organizerEmail: nstr(),
   recurringEventId: nstr(),
+  /** The series' recurrence lines (on a recurring event itself; null on single events and instances). */
+  recurrence: s.nullable(recurrenceLines()),
+  /** The RFC 5545 UID, shared by every instance of a series and across calendars. */
+  iCalUID: nstr(),
   attendees: s.array(attendeeOut)
 });
 export type GoogleCalendarEvent = Infer<typeof eventObject>;
@@ -106,6 +116,7 @@ export const eventCreateInput = s.object({
   start: eventTime,
   end: eventTime,
   attendees: s.optional(s.array(attendeeIn)),
+  recurrence: s.optional(recurrenceLines()),
   sendUpdates: s.optional(s.enum(["all", "externalOnly", "none"] as const))
 });
 

@@ -21,7 +21,9 @@ Timing options: `authorizationTtlMs` (10 min), `refreshSkewMs` (60 s), `refreshL
 | `integration_authorizations` | sha256(state), redirect, expiry, consumed time | state value, PKCE verifier |
 | `integration_calls` | request id, connection, decision id, outcome | request/response bodies |
 | `integration_idempotency` | namespaced key digest, stored response | — |
-| custody | access/refresh tokens, API keys, PKCE verifier | — |
+| `integration_subscriptions` | calendar subscription state, external id, expiry, sha256(clientState), cursor, counters, last error | secrets, clientState |
+| `integration_events` | normalized calendar events with per-subscription sequence | tokens |
+| custody | access/refresh tokens, API keys, PKCE verifier, inbound signing secrets | — |
 
 These collections are service-owned (reserved): applications cannot write them.
 
@@ -34,12 +36,25 @@ These collections are service-owned (reserved): applications cannot write them.
 | Temporarily stop use | `integrations.disable` / `integrations.enable` (credential kept) |
 | Provider revocation `failed` on revoke | connection is revoked locally regardless; revoke the grant in the provider's console |
 | OAuth client secret rotation | store the new secret under the same reference; no connection change |
-| Inbound signing secret rotation (Google push) | keep the previous secret valid until every channel watched with it expires (≤ ~1 week) |
+| Inbound signing secret rotation (Google push, Graph clientState) | keep the previous secret valid until every subscription made with it has been renewed by resubscription or expired (Google ≤ ~1 week; Graph subscriptions renewed by PATCH keep their clientState: delete and recreate them, or keep the previous secret) |
+| Subscription `renewal_failed` / `expired` | maintenance retries every 5 min; check the connection state and the subscription's `lastError`; `integrations.sync.run` reconciles on demand |
+| Events possibly missed | `integrations.sync.run`; reconciliation also runs every `sync.reconcileIntervalMs` (6 h) |
 | Investigate a call | `integrations.calls.read`, then the gateway evidence by request id |
 | Unknown outcome (`effect_outcome_unknown`) | do not retry blindly; run the capability's declared verification (e.g. `googlecalendar.events.get` by `reference`) |
 
+## Calendar sync
+
+Enable by adding `sync: googleCalendarSync` / `sync: microsoftCalendarSync` to the provider registration and a
+`servicePrincipal` to `createServices`. Grant the service principal `integrations.sync.run`,
+`integrations.subscriptions.maintain` and the provider read/subscription capabilities; grant people
+`integrations.subscriptions.*`, `integrations.events.read`. Jobs run on the existing jobs system (system job types
+`appport.integrations.sync` and `appport.integrations.maintain`): a worker must be running. Options under
+`integrations.sync`: `reconcileIntervalMs` (6 h), `renewFraction` (0.2), `maxPagesPerRun` (50), `syncLeaseMs` (2 min),
+`handshakeWindowMs` (2 min). For Graph, the host's inbound route must call `services.integrations.handshake` before
+`receiveWebhook` (MICROSOFT_CALENDAR.md). Details: CALENDAR_SYNC.md.
+
 ## Not yet operable
 
-- No UI page for connections (capabilities only).
-- Google push channels are not re-watched automatically; schedule your own before `expiration`.
-- Normalized provider events are not yet delivered; inbound handlers receive the verified provider event.
+- No UI page for connections or subscriptions (capabilities only).
+- Generic normalized webhook delivery for providers without a sync adapter (they receive the verified provider event).
+- No live run against Google or Microsoft.

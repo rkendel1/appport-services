@@ -550,7 +550,9 @@ export class ServiceGateway {
 
 function authorizedRef(context: ServiceExecutionContext, ref: CredentialRef): boolean {
   const attributes = context.resource.attributes;
-  return attributes?.credentialRef === ref || (attributes?.clientCredentialRef !== undefined && attributes.clientCredentialRef === ref);
+  return attributes?.credentialRef === ref
+    || (attributes?.clientCredentialRef !== undefined && attributes.clientCredentialRef === ref)
+    || (attributes?.signingCredentialRef !== undefined && attributes.signingCredentialRef === ref);
 }
 
 /** Delegation bound by an authorized request: an explicit resource attribute, else the principal's own. */

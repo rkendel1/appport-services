@@ -9,7 +9,7 @@ import { providerConformance } from "@appport/testing/providers";
 import { getIntegration, lintIntegration } from "@appport/protocol";
 import { providerIdempotencyOf, type ProviderCapabilityOptions } from "@appport/core";
 
-import googleCalendar, { channelToken, eventIdFor, normalizePushNotification, SCOPES, verifyPushNotification } from "../src/index.js";
+import googleCalendar, { channelIdFor, channelToken, eventIdFor, googleCalendarSync, normalizePushNotification, SCOPES, verifyPushNotification } from "../src/index.js";
 import { createGoogleCalendarHarness, GoogleCalendarCallError, GoogleSimulator, simulatorAccessToken, simulatorConnection } from "../src/testing/index.js";
 
 const SECRET = "whsec-googlecalendar-current-0123456789";
@@ -126,7 +126,7 @@ test("create is idempotent by reference: the event id is derived from it, so a r
   const second = await h.invoke("events.create", input, { idempotencyKey: "k2" });
   assert.equal(second.id, first.id);
   assert.equal(simulator.events(simulator.account).length, 1);
-  assert.deepEqual(first.attendees, [{ email: "guest@example.com", responseStatus: null, optional: false }]);
+  assert.deepEqual(first.attendees, [{ email: "guest@example.com", displayName: null, responseStatus: null, optional: false, resource: false }]);
 });
 
 test("an idempotency key is required for every write, before any request", async () => {
@@ -247,6 +247,36 @@ test("push channel: watch with an HMAC channel token; the notification verifies,
   assert.equal((verifyPushNotification(new Uint8Array(), { ...headers, "x-goog-resource-state": "bogus" }, [SECRET], now) as { reason: string }).reason, "malformed");
   assert.deepEqual(await h.invoke("channels.stop", { channelId, resourceId: watch.resourceId }, { idempotencyKey: "stop-1" }), { stopped: true });
   assert.equal(simulator.channel(channelId)?.stopped, true);
+});
+
+test("sync adapter: full then incremental rounds through events.list (cancelled = removed), timed/all-day/recurring normalization, watch token = channelToken", async () => {
+  const { simulator, h } = await harness();
+  const timedEvent = await h.invoke("events.create", { calendarId: "primary", reference: "t", summary: "Timed", start: { dateTime: "2026-12-10T10:00:00+01:00", timeZone: "Europe/Zurich" }, end: { dateTime: "2026-12-10T11:00:00+01:00", timeZone: "Europe/Zurich" } }, { idempotencyKey: "t" });
+  await h.invoke("events.create", { calendarId: "primary", reference: "a", summary: "Holiday", start: { date: "2026-12-24" }, end: { date: "2026-12-25" } }, { idempotencyKey: "a" });
+  await h.invoke("events.create", { calendarId: "primary", reference: "w", summary: "Standup", start: timed(9), end: timed(10), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO"] }, { idempotencyKey: "w" });
+  const window = { start: "2026-12-01T00:00:00Z", end: "2026-12-31T00:00:00Z" };
+  const full = googleCalendarSync.readChanges(await h.invoke(googleCalendarSync.changes({ calendarId: "primary", window }).capability.slice("googlecalendar.".length), googleCalendarSync.changes({ calendarId: "primary", window }).input), "primary");
+  assert.ok(full.cursor);
+  const byTitle = new Map(full.events.map((e) => [e.title, e]));
+  assert.deepEqual(byTitle.get("Timed")!.start, { kind: "instant", instant: "2026-12-10T09:00:00.000Z", timeZone: "Europe/Zurich" });
+  assert.deepEqual([byTitle.get("Holiday")!.start, byTitle.get("Holiday")!.allDay], [{ kind: "date", date: "2026-12-24" }, true]);
+  assert.deepEqual([byTitle.get("Standup")!.instanceKind, byTitle.get("Standup")!.recurrence], ["series", { format: "rrule", rules: ["RRULE:FREQ=WEEKLY;BYDAY=MO"] }]);
+  assert.ok(byTitle.get("Standup")!.iCalUid);
+  await h.invoke("events.delete", { calendarId: "primary", eventId: timedEvent.id }, { idempotencyKey: "del" });
+  const next = googleCalendarSync.changes({ calendarId: "primary", cursor: full.cursor!, window });
+  assert.equal((next.input as { syncToken: string }).syncToken, full.cursor);
+  const incremental = googleCalendarSync.readChanges(await h.invoke(next.capability, next.input), "primary");
+  assert.deepEqual(incremental.events.map((e) => [e.externalId, e.removed]), [[timedEvent.id, true]]);
+  const { createHmac } = await import("node:crypto");
+  const spec = googleCalendarSync.subscribe({ calendarId: "primary", address: "https://hooks.example/g", ttlSeconds: 3600, key: "sub-key", sign: (m) => createHmac("sha256", SECRET).update(m).digest("base64url") });
+  assert.equal(spec.clientState, channelToken(SECRET, channelIdFor("primary", "sub-key")));
+  const watch = await h.invoke(spec.capability, spec.input, { idempotencyKey: spec.idempotencyKey! });
+  const handle = googleCalendarSync.readSubscription(watch, { expiresAt: "x" });
+  assert.equal(handle.externalId, channelIdFor("primary", "sub-key"));
+  assert.ok(simulator.channel(handle.externalId));
+  assert.deepEqual(googleCalendarSync.notifications({ payload: { channelId: handle.externalId, resourceState: "exists" } }), [{ externalId: handle.externalId, signal: "changed" }]);
+  assert.deepEqual(googleCalendarSync.notifications({ payload: { channelId: handle.externalId, resourceState: "sync" } }), [{ externalId: handle.externalId, signal: "sync" }]);
+  assert.equal("renew" in googleCalendarSync, false, "Google channels cannot be renewed: the host re-watches");
 });
 
 test("the main entry never imports the simulator", () => {

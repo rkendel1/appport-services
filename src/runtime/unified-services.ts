@@ -297,6 +297,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     ...(jobAuthority ? { authority: jobAuthority } : {}),
   });
   const scheduleService = new ScheduleService({ jobs: jobService, ...(jobAuthority ? { authority: jobAuthority } : {}) });
+  integrationService?.attachJobs(jobService);
   const configurationStore = new FeltDbConfigurationStore(db);
   const configurationService = new ConfigurationService({
     store: configurationStore,

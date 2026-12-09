@@ -76,6 +76,20 @@ export function registerProvider(registration: IntegrationProviderRegistration):
     if (capabilities.has(name)) throw new TypeError(`Integration provider "${id}": capability ${name} is declared twice`);
     capabilities.set(name, capability);
   }
+  if (registration.sync !== undefined) {
+    const sync = registration.sync;
+    if (!sync || sync.kind !== 'calendar' || sync.provider !== id) throw new TypeError(`Integration provider "${id}": sync must be this provider's calendar sync adapter`);
+    for (const fn of ['changes', 'readChanges', 'subscribe', 'readSubscription', 'unsubscribe', 'notifications'] as const) {
+      if (typeof sync[fn] !== 'function') throw new TypeError(`Integration provider "${id}": sync.${fn} must be a function`);
+    }
+    if (!(sync.maxSubscriptionSeconds > 0)) throw new TypeError(`Integration provider "${id}": sync.maxSubscriptionSeconds must be positive`);
+    if (!definition.webhooks) throw new TypeError(`Integration provider "${id}": sync needs the provider's webhook verifier`);
+  }
+  const oauthClient = registration.oauth;
+  if (oauthClient?.additionalScopes) {
+    const unknown = oauthClient.additionalScopes.filter((scope) => !oauth?.scopes.includes(scope));
+    if (unknown.length) throw new TypeError(`Integration provider "${id}": oauth.additionalScopes must be declared by the strategy (${unknown.join(' ')})`);
+  }
   return Object.freeze({ id, definition, registration, strategies, capabilities, allowedHosts });
 }
 
@@ -104,9 +118,20 @@ const MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observation' | 
   ['integrations.calls.read', 'observation', 'integration_call'],
 ];
 
-/** The integration host's own management operations. */
-export function integrationManagementCapabilities(): ServiceCapability[] {
-  return MANAGEMENT.map(([name, effect, resource]) => Object.freeze({
+/** Offered when a provider registration declares a sync adapter. */
+const SYNC_MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observation' | 'consequential', resource: string]> = [
+  ['integrations.subscriptions.create', 'consequential', 'integration_subscription'],
+  ['integrations.subscriptions.read', 'observation', 'integration_subscription'],
+  ['integrations.subscriptions.delete', 'consequential', 'integration_subscription'],
+  ['integrations.subscriptions.maintain', 'consequential', 'integration_subscription'],
+  ['integrations.sync.run', 'consequential', 'integration_subscription'],
+  ['integrations.events.read', 'observation', 'integration_subscription'],
+];
+export const INTEGRATION_SYNC_CAPABILITIES: readonly string[] = SYNC_MANAGEMENT.map(([name]) => name);
+
+/** The integration host's own management operations (with the sync operations when any provider syncs). */
+export function integrationManagementCapabilities(sync = false): ServiceCapability[] {
+  return [...MANAGEMENT, ...(sync ? SYNC_MANAGEMENT : [])].map(([name, effect, resource]) => Object.freeze({
     name,
     version: 1,
     service: 'integrations',

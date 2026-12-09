@@ -270,9 +270,13 @@ export type { ServicesExtension, ServicesExtensionCapability, ServicesExtensionP
 export {
   CONNECTION_STATES, INTEGRATION_COLLECTIONS, INTEGRATION_MANAGEMENT_CAPABILITIES, IntegrationError, IntegrationService,
   capabilityScopes, connectionView, describeProvider, isUsable, nextState, transitionTable,
+  CALENDAR_EVENT_SCHEMA_ID, INTEGRATION_EVENTS_COLLECTION, INTEGRATION_SUBSCRIPTIONS_COLLECTION, INTEGRATION_SYNC_CAPABILITIES, MAINTAIN_JOB, SYNC_JOB,
 } from './integrations/index.js';
 export type {
   CallbackInput, ConnectInput, ConnectResult, ConnectionEvent, ConnectionState, IntegrationCallRecord, IntegrationConnection,
   IntegrationConnectionView, IntegrationOwner, IntegrationProviderRegistration, IntegrationsOptions, OAuthClientConfiguration,
   PendingAuthorization, ProviderDescriptor, ProviderInvokeInput,
+  AttendeeResponse, CalendarEvent, CalendarEventDraft, CalendarEventListener, CalendarSyncAdapter, CalendarTime, ChangesPage, ChangesRequest,
+  CreateSubscriptionInput, IntegrationSubscription, NotificationSignal, ProviderCallSpec, RecordedCalendarEvent, SubscribeRequest,
+  SubscriptionHandle, SubscriptionState, SubscriptionView, SyncOptions, SyncRunResult,
 } from './integrations/index.js';

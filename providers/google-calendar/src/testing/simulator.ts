@@ -312,7 +312,7 @@ export class GoogleSimulator {
         if (!BASE32HEX_ID.test(id)) return error(400, "invalid");
         if (calendar.events.has(id)) return error(409, "duplicate");
         const at = new Date(this.#now()).toISOString();
-        const event: Obj = { kind: "calendar#event", id, status: "confirmed", summary: input.summary, description: input.description, location: input.location, start: input.start, end: input.end, attendees: input.attendees, organizer: { email: this.account }, created: at, updated: at, htmlLink: `https://calendar.example/event?eid=${id}` };
+        const event: Obj = { kind: "calendar#event", id, status: "confirmed", summary: input.summary, description: input.description, location: input.location, start: input.start, end: input.end, attendees: input.attendees, recurrence: input.recurrence, iCalUID: `${id}@google.example`, organizer: { email: this.account }, created: at, updated: at, htmlLink: `https://calendar.example/event?eid=${id}` };
         this.#touch(event);
         calendar.events.set(id, event);
         return json(200, view(event));
@@ -354,6 +354,7 @@ export class GoogleSimulator {
   #touch(event: Obj): void {
     event._seq = ++this.#seq;
     event.etag = `"${event._seq}"`;
+    event.updated = new Date(this.#now()).toISOString();
   }
 
   #token(form: URLSearchParams): Response {

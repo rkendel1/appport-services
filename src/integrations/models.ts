@@ -2,6 +2,7 @@ import type { ProviderDefinition } from '@appport/core';
 
 import type { CredentialRef } from '../authority/credentials.js';
 import type { ConnectionState } from './lifecycle.js';
+import type { CalendarSyncAdapter } from './sync-contract.js';
 
 /** Who a connection belongs to. A person's connection is used only for that person. */
 export type IntegrationOwner =
@@ -30,6 +31,8 @@ export interface IntegrationConnection {
   readonly requestedScopes: readonly string[];
   /** Scopes the provider reported granting (OAuth `scope` in the token response; the requested ones when it reports none). */
   readonly grantedScopes: readonly string[];
+  /** Scopes the provider reported beyond the request, kept for operators under `unrequestedScopePolicy: "record"`; never used. */
+  readonly unrequestedScopes?: readonly string[];
   /** Where the credential lives: `credential-ref:integration.<id>`. */
   readonly credentialRef: CredentialRef;
   /** The custody version of the current credential. */
@@ -99,6 +102,19 @@ export interface OAuthClientConfiguration {
    * `openid`). Anything else granted beyond the request fails the authorization: no silent expansion.
    */
   readonly acceptUnrequestedScopes?: readonly string[];
+  /**
+   * What happens when the provider reports scopes beyond the request. `refuse` (default): the authorization fails and
+   * the grant is handed back. `record`: the connection keeps only the requested scopes it was granted, and lists the
+   * rest in `unrequestedScopes` for operators; the host never uses them (every capability is checked against
+   * `grantedScopes`). For identity platforms that report every scope a person ever consented to for the application
+   * (Microsoft Entra does), `refuse` would fail connections the person legitimately made.
+   */
+  readonly unrequestedScopePolicy?: 'refuse' | 'record';
+  /**
+   * Scopes always added to the authorization request and counted as requested, e.g. Microsoft's `offline_access`
+   * (without it no refresh token is issued). Each must be declared by the strategy.
+   */
+  readonly additionalScopes?: readonly string[];
 }
 
 /** One provider the host installs (`createServices({ integrations: { providers } })`). Trusted host code. */
@@ -116,6 +132,11 @@ export interface IntegrationProviderRegistration {
   readonly allowedHosts: readonly string[];
   /** Start-time credentials the provider declares (`definition.credentials`), as references. */
   readonly credentials?: Readonly<Record<string, CredentialRef>>;
+  /**
+   * The provider package's calendar sync adapter (e.g. `googleCalendarSync`): how to read changes, subscribe, renew,
+   * unsubscribe and read notifications with the provider's own capabilities. Enables `integrations.subscriptions.*`.
+   */
+  readonly sync?: CalendarSyncAdapter;
 }
 
 export interface IntegrationsOptions {
@@ -128,6 +149,26 @@ export interface IntegrationsOptions {
   readonly refreshLeaseMs?: number;
   /** Timeout for token, revocation and provider requests. Default 30 s. */
   readonly requestTimeoutMs?: number;
+  /**
+   * Calendar sync (subscriptions, renewal, reconciliation, normalized events). Off unless a provider registration
+   * declares a `sync` adapter.
+   */
+  readonly sync?: SyncOptions;
+  /** The clock for integration state (expiries, renewal, reconciliation). Default the system clock; tests pass their own. */
+  readonly now?: () => Date;
+}
+
+export interface SyncOptions {
+  /** Reconcile (sync without a notification) at least this often, to recover missed notifications. Default 6 h. */
+  readonly reconcileIntervalMs?: number;
+  /** Renew a subscription when this fraction of its lifetime remains. Default 0.2. */
+  readonly renewFraction?: number;
+  /** Pages per sync run before it stops and continues in a new run. Default 50. */
+  readonly maxPagesPerRun?: number;
+  /** How long one sync run may hold a subscription. Default 2 minutes. */
+  readonly syncLeaseMs?: number;
+  /** How long after a subscription starts its inbound endpoint may answer a provider's validation handshake. Default 2 minutes. */
+  readonly handshakeWindowMs?: number;
 }
 
 /** A connection as callers see it: everything but the refresh lease. No material, ever. */

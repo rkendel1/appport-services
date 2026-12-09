@@ -61,3 +61,18 @@ jobs:
           cache-dependency-path: providers/google-calendar/package-lock.json
       - run: npm ci
       - run: npm test
+
+  microsoft-calendar-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/microsoft-calendar
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: providers/microsoft-calendar/package-lock.json
+      - run: npm ci
+      - run: npm test

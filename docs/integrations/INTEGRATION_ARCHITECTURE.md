@@ -1,4 +1,4 @@
-# Integration architecture (as built, 2026-12-09)
+# Integration architecture (as built, 2026-12-09; Slice 3 sync added)
 
 "AppPort Services owns the durable connections. AuthBoundry owns delegated authority. Applications consume
 capabilities. Boundry owns the evidence." This document says how the code in `src/integrations` realizes that, and
@@ -45,6 +45,9 @@ where it does not yet.
 | `oauth.ts` | PKCE (RFC 7636), authorization URL, token endpoint requests (RFC 6749 §2.3.1 client auth), token response classification |
 | `store.ts` | FeltDB stores: connections (CAS), pending authorizations (by sha256(state), single use), call records, durable idempotency |
 | `service.ts` | connect, callback, call, renewal (single flight + lease), revoke, enable/disable, management reads |
+| `sync-contract.ts` | the calendar sync adapter contract and the normalized event `appport.calendar.event/1` |
+| `sync-store.ts` | FeltDB stores: subscriptions (CAS, lease, generation), recorded events (`requireAbsent` dedupe) |
+| `sync.ts` | subscription lifecycle, handshake window, notification routing, sync runs, renewal and reconciliation as system jobs |
 | `src/runtime/unified-services.ts` | wiring: `createServices({ integrations })`; without the option Services is byte-identical |
 
 ## Connection states
@@ -65,10 +68,16 @@ keeping the connection id. Table: `transitionTable()`; every transition is asser
    attached by the host, provider-set credential headers refused; access token renewed when due (single flight per
    connection, durable lease across processes) and once more on a 401.
 
+## Calendar sync (Slice 3)
+
+A provider registration may carry a `sync` adapter (pure functions naming the provider's own capabilities). The engine
+runs the lifecycle once for every such provider; every provider call it makes goes through the gateway and
+AuthBoundry as the subscriber or as the service principal on the subscriber's behalf. See CALENDAR_SYNC.md for the
+provider comparison that decided what is shared.
+
 ## Not built (recorded, not hidden)
 
-- Normalized event delivery to applications (verifiers are registered; `normalize` is not applied by the host).
-- Automatic push-channel renewal (Google channels expire).
+- Generic normalized event delivery for providers without a sync adapter (`normalize` is not applied by the host).
 - A management UI page for connections.
 - Delegated (agent/EVE) use of a person's connection.
 - Start-time provider credentials.

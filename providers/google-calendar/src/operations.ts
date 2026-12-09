@@ -50,8 +50,10 @@ export function toEvent(o: GoogleObject): S.GoogleCalendarEvent {
     etag: str(o.etag),
     organizerEmail: str(o.organizer?.email),
     recurringEventId: str(o.recurringEventId),
+    recurrence: Array.isArray(o.recurrence) ? o.recurrence.filter((line: unknown) => typeof line === "string") : null,
+    iCalUID: str(o.iCalUID),
     attendees: Array.isArray(o.attendees)
-      ? o.attendees.filter((a: GoogleObject) => typeof a?.email === "string").map((a: GoogleObject) => ({ email: a.email as string, responseStatus: str(a.responseStatus), optional: a.optional === true }))
+      ? o.attendees.filter((a: GoogleObject) => typeof a?.email === "string").map((a: GoogleObject) => ({ email: a.email as string, displayName: str(a.displayName), responseStatus: str(a.responseStatus), optional: a.optional === true, resource: a.resource === true }))
       : []
   };
 }
@@ -60,9 +62,9 @@ export function toCalendar(o: GoogleObject): S.GoogleCalendar {
   return { id: String(o.id), summary: str(o.summary), description: str(o.description), timeZone: str(o.timeZone), primary: o.primary === true, accessRole: String(o.accessRole ?? "reader") };
 }
 
-function eventBody(input: { summary?: string; description?: string; location?: string; start?: object; end?: object; attendees?: readonly { email: string; optional?: boolean }[] }): GoogleObject {
+function eventBody(input: { summary?: string; description?: string; location?: string; start?: object; end?: object; attendees?: readonly { email: string; optional?: boolean }[]; recurrence?: readonly string[] }): GoogleObject {
   const body: GoogleObject = {};
-  for (const key of ["summary", "description", "location", "start", "end", "attendees"] as const) if (input[key] !== undefined) body[key] = input[key];
+  for (const key of ["summary", "description", "location", "start", "end", "attendees", "recurrence"] as const) if (input[key] !== undefined) body[key] = input[key];
   return body;
 }
 

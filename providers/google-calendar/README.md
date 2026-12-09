@@ -77,12 +77,21 @@ The package makes the channel token unforgeable instead:
 Deviation from provider conformance check 5, recorded in `test/provider.test.ts`: the "tampered body" case cannot be
 met, because there is no body to sign. Every other webhook check passes.
 
+## Calendar sync (hosts that run one)
+
+`googleCalendarSync` maps Google's incremental sync and push channels onto AppPort Services' calendar sync engine:
+register the provider with `sync: googleCalendarSync` and the host creates channels (token computed in custody),
+re-watches before expiry and stops the old channel (Google channels cannot be extended), reconciles on a timer
+because pushes can be lost, resyncs when a sync token expires, and records normalized `appport.calendar.event/1`
+events once per state. Sync covers the whole calendar: Google refuses a time window together with a sync token.
+`toGoogleCalendarEventDraft` is the normalization; recurrence stays as RRULE lines. See
+docs/integrations/CALENDAR_SYNC.md in the repository.
+
 ## Not yet verified (honest gaps)
 
-- Against Google itself: OAuth consent, token exchange, refresh, revocation, the Calendar API, push delivery.
-- Channel renewal: channels expire (Google's maximum is about a week for events); nothing re-watches automatically.
-  A host job that re-watches before expiry is not built.
-- Token computation for `events.watch` is the application's job (step 2 above); the host does not do it for you.
+- Against Google itself: OAuth consent, token exchange, refresh, revocation, the Calendar API, push delivery, the
+  channel lifetime Google grants (7 days assumed).
+- Without the sync engine, token computation for `events.watch` and re-watching are the application's job.
 - Recurring events: only `singleEvents` passthrough; no recurrence editing.
 - Calendar management (create/delete calendars, ACLs) is intentionally out of scope (it needs the broad `calendar`
   scope).
@@ -93,8 +102,10 @@ met, because there is no body to sign. Every other webhook check passes.
 npm test
 ```
 
-13 tests: provider conformance (checks 1–4 pass, check 5 passes except the inapplicable tampered-body case),
+14 tests: provider conformance (checks 1–4 pass, check 5 passes except the inapplicable tampered-body case),
 declarations, idempotent create, unknown outcome and verification probe, least privilege, incremental sync and 410,
-If-Match, idempotent delete, Google error mapping (403 rate-limit, 429, 5xx), free/busy, push channel verification.
+If-Match, idempotent delete, Google error mapping (403 rate-limit, 429, 5xx), free/busy, push channel verification,
+the sync adapter (full and incremental rounds, removals, timed/all-day/recurring normalization, watch token).
 The Services host composition (OAuth through custody, renewal without rotation, revocation at Google, reauthorization,
-push intake and dedupe) is `tests/google-calendar-host.test.ts` in the repository root.
+push intake and dedupe) is `tests/google-calendar-host.test.ts`; sync on the shared engine is
+`tests/google-calendar-sync.test.ts`, both in the repository root.

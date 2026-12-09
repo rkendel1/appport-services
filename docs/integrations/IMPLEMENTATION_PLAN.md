@@ -3,38 +3,52 @@
 Builds on ECOSYSTEM-PLAN.md (2026-12-06) and RFC 0001; does not repeat them. Evidence for each item is in
 CONFORMANCE_MATRIX.md.
 
-## Decisions needed from the owner
+## Decisions
 
-**D-1 (blocking further providers): which host owns per-person connections.** RFC 0001's owner decision put
-connection hosting in FeltKit; this initiative says AppPort Services owns durable connections. Both now have an
-implementation (FeltKit's per RFC 0001, not inspected here; Services' in `src/integrations`). Options:
-(a) Services is authoritative; FeltKit consumes connections by invoking Services capabilities and retires its OAuth
-code; (b) FeltKit remains authoritative and `src/integrations` is withdrawn; (c) both, for different deployments,
-sharing one tested OAuth module. Recommendation: (a), because Services already owns custody, the gateway and inbound
-webhooks, and the directive names it; but it requires changing FeltKit, which this session could not see.
+**D-1 (resolved by the owner, 2026-12-09): AppPort Services owns durable external connections and credential
+custody**, including the OAuth lifecycle for delegated integrations and durable credential references. AuthBoundry
+decides whether an invocation is authorized. Provider adapters execute authorized operations. FeltKit consumes
+Services instead of running competing custody. Sign-in (Google, Apple, Entra as identity) stays with AuthBoundry.
 
-**D-2: Google Cloud OAuth client and sandbox account** for a live run (extends DEC-5 sandbox). Without it Google
-Calendar stays simulator-verified.
+What this means in code, and what it does not yet mean:
 
-**D-3: AuthBoundry access** for slice 5 (identity providers).
+- Services: `src/integrations` is the connection host (unchanged in role; Slice 3 added sync on top of it).
+- **FeltKit migration is a dependency, not done.** FeltKit's own OAuth connection code (per RFC 0001) was not
+  accessible from this session and was not changed. Until it is migrated, two OAuth hosts can exist. The migration:
+  (1) inventory FeltKit's provider connections and where their tokens live; (2) for each, register the provider with
+  Services and move the refresh token into Services custody (a one-time, per-connection import through a
+  service-owned capability, to be designed; no bulk export of secrets through application code); (3) switch FeltKit
+  call sites to `services.invoke('<provider>.<op>', { connectionId, … })`; (4) delete FeltKit's token storage and
+  OAuth routes; (5) verify no token remains outside custody. Owner: FeltKit maintainers with Services support.
+- AuthBoundry: no change needed for delegated integrations (it already decides capabilities); identity providers
+  remain slice 5 (D-3).
+
+**D-2: Google Cloud OAuth client and sandbox account** for a live Google run. Open.
+
+**D-3: AuthBoundry access** for slice 5 (identity providers). Open.
+
+**D-4: Microsoft test tenant and app registration** for a live Outlook run (MICROSOFT_CALENDAR.md "Live
+verification"). Open. Without it Outlook stays simulator-verified.
 
 ## Done
 
 - Slice 1: integration host (commit 1c6956f).
-- Slice 2: `@appport/google-calendar` + host composition tests.
+- Slice 2: `@appport/google-calendar` + host composition tests (69ee812).
+- Slice 3: `@appport/microsoft-calendar` (Graph, delegated permissions, tenant-specific authority); a shared calendar
+  sync engine for both providers (subscriptions, handshake, renewal, reconciliation, normalized events, delivery
+  record); the Google adapter on the same engine; Entra's scope reporting handled by an explicit policy. See
+  CALENDAR_SYNC.md and MICROSOFT_CALENDAR.md.
 
 ## Next, in order
 
-1. **Close Google Calendar gaps** (small): apply `webhooks.normalize` in the host and deliver normalized events to
-   the inbound handler; a job that re-watches channels before expiry (uses existing jobs/scheduler, DEC-3); a scope
-   expansion test with Google's `include_granted_scopes`.
-2. **Live verification** once D-2 is resolved: one opt-in suite like Stripe's test-mode suite.
-3. **Slice 3: Outlook (Microsoft Graph calendar)**. Expected host changes: none beyond configuration (Entra uses
-   `client_secret_post`, rotates refresh tokens, tenant-specific endpoints → provider factory takes tenant). Graph
-   change notifications need a validation-token handshake on subscription creation: the inbound webhook path must
-   answer a GET/POST challenge; that is a host change to plan.
-4. **Slice 4: Slack**. Bot tokens (application-owned) and user tokens; signing secret v0 HMAC fits check 5 directly.
-5. **Slice 6**: connections page in the management UI; one example application.
+1. **Live verification** when D-2 / D-4 are resolved: opt-in suites like Stripe's test-mode suite. Decide the Graph
+   subscription lifetime, the `transactionId` claim, personal-account limits.
+2. **FeltKit migration** (D-1 dependency) once its repository is accessible.
+3. **Slice 4: Slack.** Bot tokens (application-owned) and user tokens; signing secret v0 HMAC fits check 5 directly;
+   Slack's URL verification challenge is the second user of the `handshake` hook.
+4. **Generic normalized webhook delivery** for providers without a sync adapter (apply `webhooks.normalize` in the
+   host); calendar providers already deliver normalized events through sync.
+5. **Slice 6**: connections and subscriptions in the management UI; one example application.
 6. **Slice 5** after D-3.
 
 Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as the directive asks.
@@ -43,6 +57,7 @@ Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as
 
 | Blocker | Effect |
 |---|---|
-| No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 0 audit is partial; slice 5 not started; D-1 cannot be resolved from code |
-| No live provider credentials | nothing is live-verified |
-| Contract check 5 assumes signed bodies | Google deviation recorded; a contract revision is proposed in PROVIDER_CONTRACT.md |
+| No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 5 not started; FeltKit migration not started |
+| No live provider credentials (Google, Microsoft) | nothing is live-verified |
+| Contract check 5 assumes a signed body + timestamp header | Google (no body) and Graph (clientState in body) deviations recorded; a contract revision is proposed in PROVIDER_CONTRACT.md |
+| Services has no HTTP listener | hosts must route Graph's validation request to `integrations.handshake` themselves (documented) |

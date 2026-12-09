@@ -43,3 +43,9 @@ lists what the Services host additionally requires or interprets, with the code 
 `providerConformance` check 5 assumes HMAC over the body plus a timestamp. Google Calendar push has neither. Its
 package binds an HMAC token to the channel id and treats channel expiry as the staleness bound; the tampered-body case
 is asserted as the only failure. A future contract revision could let a provider declare "no body to sign".
+
+Microsoft Graph is a second, different case: the credential (clientState) travels inside the body, there is no
+signature header and no signed timestamp. Four check-5 cases fail by construction (bad signature via header, tampered
+body reported as `malformed`, stale timestamp, missing header); they are pinned exactly in the package test, and the
+verifier's own tests cover rotation, forgery and staleness (subscription expiry) the Graph way. Proposed revision: let
+a provider declare its authentication model (`signed-body`, `header-token`, `body-token`) and run the cases that apply.

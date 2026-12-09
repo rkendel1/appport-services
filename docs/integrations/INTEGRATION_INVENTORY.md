@@ -34,9 +34,10 @@ repository, not from their code. They are marked "per RFC 0001".
 | Provider | Package | Owner | Strategy | Status |
 |---|---|---|---|---|
 | Stripe | `providers/stripe` (`@appport/stripe` 0.1.0) | application | API key | simulated (pre-existing, 59 tests); hosted by FeltKit per RFC 0001, not yet by the Services integration host |
-| **Google Calendar** | `providers/google-calendar` (`@appport/google-calendar` 0.1.0) | person | OAuth 2.0 + PKCE | **new**, simulated (13 package tests + 7 Services host tests) |
+| **Google Calendar** | `providers/google-calendar` (`@appport/google-calendar` 0.1.0) | person | OAuth 2.0 + PKCE | **new**, simulated (14 package tests + 7 host + 2 sync host tests) |
+| **Microsoft Outlook Calendar** | `providers/microsoft-calendar` (`@appport/microsoft-calendar` 0.1.0) | person | OAuth 2.0 + PKCE, Entra tenant-specific, delegated permissions | **new**, simulated (15 package tests + 10 host tests) |
 | GitHub | `@appport/github` 1.0.2 (other repo) | — | — | exists per RFC 0001; not inspected, unchanged |
-| Microsoft Outlook/Graph, Slack, Teams, Gmail, Drive, OneDrive, Notion | — | — | — | **not started** |
+| Microsoft Graph beyond calendar, Slack, Teams, Gmail, Drive, OneDrive, Notion | — | — | — | **not started** |
 | GitLab, Bitbucket, Linear, Jira, Sentry | — | — | — | **not started** |
 | Shopify, QuickBooks, Salesforce, HubSpot | — | — | — | **not started** (deliberately deferred) |
 
