@@ -16,6 +16,7 @@ export const SERVICE_OWNED_COLLECTIONS: ReadonlySet<string> = new Set([
   'Secrets', 'SecretVersions', 'SecretAuditEvents',
   'intelligence_usage',
   'service_effect_evidence',
+  'integration_connections', 'integration_authorizations', 'integration_calls', 'integration_idempotency',
 ]);
 
 export function assertApplicationCollection(name: string): void {

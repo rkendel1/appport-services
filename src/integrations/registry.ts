@@ -1,0 +1,193 @@
+/**
+ * The providers an application installs, and what each offers. Registration is trusted host code
+ * (`createServices({ integrations: { providers } })`); nothing is discovered or loaded implicitly.
+ */
+import {
+  connectionStrategyId,
+  providerContract,
+  providerIdempotencyOf,
+  PROVIDER_CONTRACT_V2,
+  type ConnectionStrategy,
+  type OAuth2Strategy,
+  type ProviderCapability,
+  type ProviderDefinition,
+} from '@appport/core';
+import { toSchema } from '@appport/schema';
+
+import { isCredentialRef } from '../authority/credentials.js';
+import type { ServiceCapability } from '../authority/manifest.js';
+import type { IntegrationProviderRegistration } from './models.js';
+
+const PROVIDER_ID = /^[a-z][a-z0-9-]{0,63}$/;
+const HOST = /^[a-z0-9.-]+$/;
+
+/** One installed provider, validated. */
+export interface RegisteredProvider {
+  readonly id: string;
+  readonly definition: ProviderDefinition<any, any>;
+  readonly registration: IntegrationProviderRegistration;
+  readonly strategies: ReadonlyMap<string, ConnectionStrategy>;
+  readonly capabilities: ReadonlyMap<string, ProviderCapability<any>>;
+  readonly allowedHosts: ReadonlySet<string>;
+}
+
+/** The OAuth scopes any one of which a capability needs (`attributes.oauthScopes`), or undefined when it declares none. */
+export function capabilityScopes(capability: ProviderCapability<any>): readonly string[] | undefined {
+  const value = (capability.options.attributes as Record<string, unknown> | undefined)?.oauthScopes;
+  return Array.isArray(value) && value.every((scope) => typeof scope === 'string') ? value as string[] : undefined;
+}
+
+export function registerProvider(registration: IntegrationProviderRegistration): RegisteredProvider {
+  const definition = registration?.definition;
+  if (!definition || definition.kind !== 'appport.provider') throw new TypeError('Integration provider: definition must be a defineProvider() result');
+  const id = definition.id;
+  if (!PROVIDER_ID.test(id)) throw new TypeError(`Integration provider "${id}": id must be a lower-case identifier`);
+  // A host refuses a contract it does not understand; this host needs connections (appport.provider/2).
+  if (providerContract(definition) !== PROVIDER_CONTRACT_V2 || !definition.connections) {
+    throw new TypeError(`Integration provider "${id}": the integration host runs appport.provider/2 providers that declare connections`);
+  }
+  if ((definition.credentials ?? []).some((credential) => credential.required !== false)) {
+    throw new TypeError(`Integration provider "${id}": required start-time credentials are not supported by the integration host; use connections`);
+  }
+  const strategies = new Map<string, ConnectionStrategy>();
+  for (const strategy of definition.connections.strategies) strategies.set(connectionStrategyId(strategy), strategy);
+  const oauth = strategies.get('oauth2') as OAuth2Strategy | undefined;
+  if (registration.oauth) {
+    if (!oauth) throw new TypeError(`Integration provider "${id}": oauth client given, but the provider declares no oauth2 strategy`);
+    if (typeof registration.oauth.clientId !== 'string' || !registration.oauth.clientId) throw new TypeError(`Integration provider "${id}": oauth.clientId is required`);
+    if (oauth.clientAuthentication !== 'none' && !isCredentialRef(registration.oauth.clientSecretRef)) {
+      throw new TypeError(`Integration provider "${id}": oauth.clientSecretRef must be a credential-ref:<id> (never a raw secret) for ${oauth.clientAuthentication}`);
+    }
+    let redirect: URL;
+    try { redirect = new URL(registration.oauth.redirectUri); } catch { throw new TypeError(`Integration provider "${id}": oauth.redirectUri must be a URL`); }
+    if (redirect.protocol !== 'https:' && !(redirect.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(redirect.hostname))) {
+      throw new TypeError(`Integration provider "${id}": oauth.redirectUri must be https (http only on loopback)`);
+    }
+  }
+  if (!Array.isArray(registration.allowedHosts) || registration.allowedHosts.length === 0) {
+    throw new TypeError(`Integration provider "${id}": allowedHosts is required (the exact hosts its requests may reach)`);
+  }
+  const allowedHosts = new Set(registration.allowedHosts.map((host) => String(host).toLowerCase().replace(/\.$/, '')));
+  for (const host of allowedHosts) if (!HOST.test(host) || host.includes('*')) throw new TypeError(`Integration provider "${id}": allowedHosts must be exact host names`);
+  const capabilities = new Map<string, ProviderCapability<any>>();
+  for (const capability of definition.capabilities) {
+    const name = capability.options.name;
+    if (!name.startsWith(`${id}.`)) throw new TypeError(`Integration provider "${id}": capability ${name} must be named ${id}.<operation>`);
+    if (capabilities.has(name)) throw new TypeError(`Integration provider "${id}": capability ${name} is declared twice`);
+    capabilities.set(name, capability);
+  }
+  return Object.freeze({ id, definition, registration, strategies, capabilities, allowedHosts });
+}
+
+/** The gateway entries for a provider's operations: authorized per call on the connection they use. */
+export function providerServiceCapabilities(provider: RegisteredProvider): ServiceCapability[] {
+  return [...provider.capabilities.values()].map((capability) => Object.freeze({
+    name: capability.options.name,
+    version: capability.options.version,
+    service: `provider:${provider.id}`,
+    operation: capability.options.name.slice(provider.id.length + 1),
+    effect: capability.options.effect === 'observation' ? 'observation' as const : 'consequential' as const,
+    invocable: false,
+    authorization: Object.freeze({ required: true as const, resource: 'integration_connection' }),
+  }));
+}
+
+const MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observation' | 'consequential', resource: string]> = [
+  ['integrations.providers.read', 'observation', 'integration_provider'],
+  ['integrations.connections.read', 'observation', 'integration_connection'],
+  ['integrations.connect', 'consequential', 'integration_connection'],
+  ['integrations.callback', 'consequential', 'integration_connection'],
+  ['integrations.refresh', 'consequential', 'integration_connection'],
+  ['integrations.disable', 'consequential', 'integration_connection'],
+  ['integrations.enable', 'consequential', 'integration_connection'],
+  ['integrations.revoke', 'consequential', 'integration_connection'],
+  ['integrations.calls.read', 'observation', 'integration_call'],
+];
+
+/** The integration host's own management operations. */
+export function integrationManagementCapabilities(): ServiceCapability[] {
+  return MANAGEMENT.map(([name, effect, resource]) => Object.freeze({
+    name,
+    version: 1,
+    service: 'integrations',
+    operation: name.slice('integrations.'.length),
+    effect,
+    invocable: false,
+    authorization: Object.freeze({ required: true as const, resource }),
+  }));
+}
+
+export const INTEGRATION_MANAGEMENT_CAPABILITIES: readonly string[] = MANAGEMENT.map(([name]) => name);
+
+/** What a consumer can discover about a provider: no secret, no client secret, no material. */
+export interface ProviderDescriptor {
+  readonly id: string;
+  readonly version: string;
+  readonly contract: string;
+  readonly display?: { readonly name: string; readonly icon?: string; readonly docs?: string; readonly category?: string };
+  readonly owners: readonly string[];
+  readonly strategies: readonly {
+    readonly id: string;
+    readonly kind: string;
+    readonly label?: string;
+    readonly scopes?: readonly string[];
+    /** Whether this host can run it: an oauth2 strategy needs the application's OAuth client. */
+    readonly available: boolean;
+  }[];
+  readonly environments?: readonly string[];
+  readonly events: readonly string[];
+  readonly capabilities: readonly {
+    readonly name: string;
+    readonly version: number;
+    readonly description?: string;
+    readonly effect: string;
+    readonly authority?: string;
+    readonly idempotency?: { readonly required: boolean; readonly header?: string };
+    readonly oauthScopes?: readonly string[];
+    readonly input: unknown;
+    readonly output: unknown;
+  }[];
+}
+
+export function describeProvider(provider: RegisteredProvider): ProviderDescriptor {
+  const { definition, registration } = provider;
+  return {
+    id: provider.id,
+    version: definition.version,
+    contract: providerContract(definition),
+    ...(definition.display ? { display: { ...definition.display } } : {}),
+    owners: [...definition.connections!.owners],
+    strategies: [...provider.strategies.entries()].map(([id, strategy]) => ({
+      id,
+      kind: strategy.kind,
+      ...(strategy.label ? { label: strategy.label } : {}),
+      ...(strategy.kind === 'oauth2' ? { scopes: [...strategy.scopes] } : {}),
+      available: strategy.kind !== 'oauth2' || Boolean(registration.oauth),
+    })),
+    ...(definition.environments ? { environments: [...definition.environments.names] } : {}),
+    events: Object.keys(definition.webhooks?.events ?? {}).map((name) => `${provider.id}.${name}`),
+    capabilities: [...provider.capabilities.values()].map((capability) => {
+      const idempotency = providerIdempotencyOf(capability);
+      const scopes = capabilityScopes(capability);
+      return {
+        name: capability.options.name,
+        version: capability.options.version,
+        ...(capability.options.description ? { description: capability.options.description } : {}),
+        effect: capability.options.effect ?? 'unspecified',
+        ...(capability.options.authority ? { authority: capability.options.authority } : {}),
+        ...(idempotency ? { idempotency: { ...idempotency } } : {}),
+        ...(scopes ? { oauthScopes: [...scopes] } : {}),
+        input: jsonSchema(capability.options.input),
+        output: jsonSchema(capability.options.output),
+      };
+    }),
+  };
+}
+
+function jsonSchema(schema: unknown): unknown {
+  try {
+    return toSchema(schema as never).toJSONSchema();
+  } catch {
+    return null;
+  }
+}
