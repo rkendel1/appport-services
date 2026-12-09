@@ -85,6 +85,13 @@ export function registerProvider(registration: IntegrationProviderRegistration):
     if (!(sync.maxSubscriptionSeconds > 0)) throw new TypeError(`Integration provider "${id}": sync.maxSubscriptionSeconds must be positive`);
     if (!definition.webhooks) throw new TypeError(`Integration provider "${id}": sync needs the provider's webhook verifier`);
   }
+  if (registration.events !== undefined) {
+    const events = registration.events;
+    if (!events || events.kind !== 'events' || events.provider !== id || typeof events.classify !== 'function') throw new TypeError(`Integration provider "${id}": events must be this provider's inbound event adapter`);
+    if (!definition.webhooks) throw new TypeError(`Integration provider "${id}": events need the provider's webhook verifier`);
+    if (registration.sync) throw new TypeError(`Integration provider "${id}": a provider has either a sync adapter or an event adapter (both own its inbound handler)`);
+  }
+  if (registration.oauthProfile !== undefined && !oauth) throw new TypeError(`Integration provider "${id}": oauthProfile given, but the provider declares no oauth2 strategy`);
   const oauthClient = registration.oauth;
   if (oauthClient?.additionalScopes) {
     const unknown = oauthClient.additionalScopes.filter((scope) => !oauth?.scopes.includes(scope));
@@ -129,9 +136,17 @@ const SYNC_MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observatio
 ];
 export const INTEGRATION_SYNC_CAPABILITIES: readonly string[] = SYNC_MANAGEMENT.map(([name]) => name);
 
-/** The integration host's own management operations (with the sync operations when any provider syncs). */
-export function integrationManagementCapabilities(sync = false): ServiceCapability[] {
-  return [...MANAGEMENT, ...(sync ? SYNC_MANAGEMENT : [])].map(([name, effect, resource]) => Object.freeze({
+/** Offered when a provider registration declares an inbound event adapter. */
+const EVENT_MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observation' | 'consequential', resource: string]> = [
+  ['integrations.inbound_events.read', 'observation', 'integration_connection'],
+  // Decided for the inbound integration's principal before an event is delivered for a connection; never invoked.
+  ['integrations.inbound_events.deliver', 'consequential', 'integration_connection'],
+];
+export const INTEGRATION_EVENT_CAPABILITIES: readonly string[] = EVENT_MANAGEMENT.map(([name]) => name);
+
+/** The integration host's own management operations (with the sync / event operations when a provider needs them). */
+export function integrationManagementCapabilities(sync = false, events = false): ServiceCapability[] {
+  return [...MANAGEMENT, ...(sync ? SYNC_MANAGEMENT : []), ...(events ? EVENT_MANAGEMENT : [])].map(([name, effect, resource]) => Object.freeze({
     name,
     version: 1,
     service: 'integrations',

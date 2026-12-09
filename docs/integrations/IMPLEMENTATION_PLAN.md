@@ -30,6 +30,10 @@ What this means in code, and what it does not yet mean:
 **D-4: Microsoft test tenant and app registration** for a live Outlook run (MICROSOFT_CALENDAR.md "Live
 verification"). Open. Without it Outlook stays simulator-verified.
 
+**D-5: Slack sandbox workspace and app** (bot and user test scopes, event subscriptions to a reachable route) for a
+live Slack run. Open. Also decide whether one deployment may serve several tenants from one Slack app (needs
+cross-tenant event routing; today: one Slack app per tenant).
+
 ## Done
 
 - Slice 1: integration host (commit 1c6956f).
@@ -38,16 +42,18 @@ verification"). Open. Without it Outlook stays simulator-verified.
   sync engine for both providers (subscriptions, handshake, renewal, reconciliation, normalized events, delivery
   record); the Google adapter on the same engine; Entra's scope reporting handled by an explicit policy. See
   CALENDAR_SYNC.md and MICROSOFT_CALENDAR.md.
+- Slice 4: `@appport/slack` (workspace installations and person authorizations, 15 capabilities, Events API and
+  interactivity) and the host extensions it needed: OAuth protocol profiles, connection account identity,
+  `credential_rejected`, inbound provider events with account routing and delivery authorization. See SLACK.md.
 
 ## Next, in order
 
-1. **Live verification** when D-2 / D-4 are resolved: opt-in suites like Stripe's test-mode suite. Decide the Graph
+1. **Live verification** when D-2 / D-4 / D-5 are resolved: opt-in suites like Stripe's test-mode suite. Decide the Graph
    subscription lifetime, the `transactionId` claim, personal-account limits.
 2. **FeltKit migration** (D-1 dependency) once its repository is accessible.
-3. **Slice 4: Slack.** Bot tokens (application-owned) and user tokens; signing secret v0 HMAC fits check 5 directly;
-   Slack's URL verification challenge is the second user of the `handshake` hook.
-4. **Generic normalized webhook delivery** for providers without a sync adapter (apply `webhooks.normalize` in the
-   host); calendar providers already deliver normalized events through sync.
+3. **Next provider on the inbound-events path** (Teams or GitHub App events) to test that `events` adapters generalize
+   beyond Slack; Slack modals (`views.*`) and files if an application needs them.
+4. Apply `webhooks.normalize` for providers with neither `sync` nor `events`.
 5. **Slice 6**: connections and subscriptions in the management UI; one example application.
 6. **Slice 5** after D-3.
 
@@ -58,6 +64,6 @@ Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as
 | Blocker | Effect |
 |---|---|
 | No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 5 not started; FeltKit migration not started |
-| No live provider credentials (Google, Microsoft) | nothing is live-verified |
+| No live provider credentials (Google, Microsoft, Slack) | nothing is live-verified |
 | Contract check 5 assumes a signed body + timestamp header | Google (no body) and Graph (clientState in body) deviations recorded; a contract revision is proposed in PROVIDER_CONTRACT.md |
-| Services has no HTTP listener | hosts must route Graph's validation request to `integrations.handshake` themselves (documented) |
+| Services has no HTTP listener | hosts must route Graph's validation request to `integrations.handshake` themselves, and write Slack's `result.response` (challenge, interaction answer) and map `replayed` to 200 (documented) |

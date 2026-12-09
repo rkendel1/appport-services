@@ -2,6 +2,7 @@ export { CONNECTION_STATES, isUsable, nextState, transitionTable, type Connectio
 export {
   connectionView,
   type ConnectResult,
+  type ConnectionAccount,
   type IntegrationConnection,
   type IntegrationConnectionView,
   type IntegrationOwner,
@@ -31,3 +32,17 @@ export {
 } from './sync-contract.js';
 export { INTEGRATION_EVENTS_COLLECTION, INTEGRATION_SUBSCRIPTIONS_COLLECTION, type IntegrationSubscription, type RecordedCalendarEvent, type SubscriptionState, type SubscriptionView } from './sync-store.js';
 export { MAINTAIN_JOB, SYNC_JOB, type CalendarEventListener, type CreateSubscriptionInput, type SyncRunResult } from './sync.js';
+export { INTEGRATION_EVENT_CAPABILITIES } from './registry.js';
+export { type OAuthHttpRequest, type OAuthHttpResponse, type OAuthProtocolProfile, type OAuthTokens, type TokenEndpointResult } from './oauth.js';
+export {
+  INTEGRATION_INBOUND_EVENTS_COLLECTION,
+  type InboundEventListener,
+  type InboundEventState,
+  type InboundIntakeResult,
+  type InboundResponse,
+  type InteractionHandler,
+  type ProviderEventAdapter,
+  type ProviderEventClassification,
+  type ProviderEventEnvelope,
+  type RecordedInboundEvent,
+} from './inbound-events.js';

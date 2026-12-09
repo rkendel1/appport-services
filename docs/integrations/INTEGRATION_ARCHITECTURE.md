@@ -1,4 +1,4 @@
-# Integration architecture (as built, 2026-12-09; Slice 3 sync added)
+# Integration architecture (as built, 2026-12-09; Slice 3 sync, Slice 4 inbound events added)
 
 "AppPort Services owns the durable connections. AuthBoundry owns delegated authority. Applications consume
 capabilities. Boundry owns the evidence." This document says how the code in `src/integrations` realizes that, and
@@ -48,6 +48,7 @@ where it does not yet.
 | `sync-contract.ts` | the calendar sync adapter contract and the normalized event `appport.calendar.event/1` |
 | `sync-store.ts` | FeltDB stores: subscriptions (CAS, lease, generation), recorded events (`requireAbsent` dedupe) |
 | `sync.ts` | subscription lifecycle, handshake window, notification routing, sync runs, renewal and reconciliation as system jobs |
+| `inbound-events.ts` | inbound provider events for non-sync providers: classification by the provider's adapter, routing by recorded account, `integrations.inbound_events.deliver` authorization, durable envelope (`integration_inbound_events`), listeners, synchronous interaction answers |
 | `src/runtime/unified-services.ts` | wiring: `createServices({ integrations })`; without the option Services is byte-identical |
 
 ## Connection states
@@ -75,9 +76,26 @@ runs the lifecycle once for every such provider; every provider call it makes go
 AuthBoundry as the subscriber or as the service principal on the subscriber's behalf. See CALENDAR_SYNC.md for the
 provider comparison that decided what is shared.
 
+## Inbound provider events (Slice 4)
+
+A provider registration may carry `events` (a pure adapter, e.g. `slackEvents`) instead of `sync`. The host then owns
+that provider's inbound handler: the existing webhook intake verifies and deduplicates; the adapter classifies; the host
+routes by the connection's **account** (what the provider's token endpoint reported at authorization, via the
+registration's `oauthProfile`), never by identifiers in the payload; AuthBoundry decides delivery per connection; the
+envelope is recorded before listeners run. Interactions are answered synchronously through the webhook result. Events
+can move a connection to `reauthorization_required` (provider-reported revocation), never grant anything. Calendar
+sync is untouched: Slack reuses the primitives (webhook intake, dedupe, gateway, custody, evidence), not the calendar
+model. See SLACK.md.
+
+Also added for Slack and usable by any provider: `OAuthProtocolProfile` (scope parameters per owner kind, token-response
+parsing, non-RFC revocation, `sharedGrants`), `ConnectionAccount` with duplicate/mismatch refusal, and
+`UNAUTHORIZED credential_rejected` as the provider's way to report a rejected token without HTTP 401.
+
 ## Not built (recorded, not hidden)
 
-- Generic normalized event delivery for providers without a sync adapter (`normalize` is not applied by the host).
+- `webhooks.normalize` is still not applied by the host; providers with `events` get the normalized envelope instead,
+  other providers the verified provider event.
+- Cross-tenant routing of one provider app's events (one Slack app serving several tenants).
 - A management UI page for connections.
 - Delegated (agent/EVE) use of a person's connection.
 - Start-time provider credentials.
