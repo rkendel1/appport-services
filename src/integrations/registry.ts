@@ -18,7 +18,7 @@ import { isCredentialRef } from '../authority/credentials.js';
 import type { ServiceCapability } from '../authority/manifest.js';
 import type { IntegrationProviderRegistration } from './models.js';
 
-const PROVIDER_ID = /^[a-z][a-z0-9-]{0,63}$/;
+const PROVIDER_ID = /^[a-z][a-z0-9]{0,63}$/; // an AppPort name segment: capability names are <id>.<operation>
 const HOST = /^[a-z0-9.-]+$/;
 
 /** One installed provider, validated. */

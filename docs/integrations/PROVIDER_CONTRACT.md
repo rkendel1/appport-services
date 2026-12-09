@@ -1,0 +1,45 @@
+# Provider contract: what the Services integration host requires
+
+The contract is `appport.provider/2` from `@appport/core` 1.14.0 (RFC 0001). This document does not restate it; it
+lists what the Services host additionally requires or interprets, with the code that enforces each point.
+
+## Required by the host (`src/integrations/registry.ts`)
+
+| Requirement | Why |
+|---|---|
+| `contract: "appport.provider/2"` with `connections` | v1 providers have no connection model |
+| provider id matches `^[a-z][a-z0-9]{0,63}$` | AppPort capability names allow no `-` or `_` (hence `googlecalendar`) |
+| every capability named `<id>.<…>` | the gateway routes by prefix; collisions are refused |
+| `allowedHosts`: exact host names, required | egress is default-deny per provider |
+| OAuth client secret given as `credential-ref:` only, redirect URI https (loopback http allowed) | no raw secrets in configuration |
+| no required start-time credentials | not supported yet |
+
+## Interpreted by the host
+
+| Field | Meaning in Services |
+|---|---|
+| `attributes.oauthScopes: string[]` on a capability | the person must have granted **any one** of them; else `DENIED scope_not_granted` before any request |
+| `connections.owners` | `person` → owned by the connecting principal; `application` → the application |
+| `authorization: [...]` | session permissions inside core equal the capability's own authorization once AuthBoundry allowed it |
+| `idempotency.required` | caller must send `idempotencyKey`; keys are durable and namespaced by tenant, app and connection |
+| `integration.verify` / `unverifiable` | published in the manifest; an unknown outcome answers `CONFLICT effect_outcome_unknown` with a `callId` |
+| `webhooks.verify` | registered as the inbound verifier for provider id; host keeps dedupe, replay, leases |
+| `webhooks.normalize` | **not applied by the host yet** |
+
+## Provider author checklist
+
+1. Declare least-privilege scopes per capability in `attributes.oauthScopes`.
+2. Consequential operations: `idempotency: { required: true }`, `effect.begin()` immediately before the request, and
+   either a state verification or an `unverifiable` reason. Prefer the provider's own idempotency (header, or a
+   client-chosen id as Google Calendar does).
+3. Map errors to `ProviderError` with **standard or namespaced codes only** (`UNAVAILABLE` is not a code; using it lost
+   the provider detail in Google Calendar until a test caught it). 5xx/network on a consequential request is
+   `outcome: "unknown"`.
+4. Never set credential headers; never read `connection.secret()` unless the strategy declares `rawCredential`.
+5. Ship a simulator and run `providerConformance`. Record any check that cannot apply, with the reason, in a test.
+
+## Webhook deviation: providers without a signed body
+
+`providerConformance` check 5 assumes HMAC over the body plus a timestamp. Google Calendar push has neither. Its
+package binds an HMAC token to the channel id and treats channel expiry as the staleness bound; the tampered-body case
+is asserted as the only failure. A future contract revision could let a provider declare "no body to sign".

@@ -1,0 +1,57 @@
+# Integration inventory (2026-12-09)
+
+What exists, where, and with what evidence. "Tested" means a test in this repository exercises it; "simulated" means
+the test runs against a local stand-in, never the real provider. Nothing in this inventory has been verified against a
+real provider account (no live credentials were available in this environment).
+
+## Repositories inspected
+
+| Repository | Inspected | How |
+|---|---|---|
+| rkendel1/appport-services | yes | cloned, full read of relevant code, all suites run |
+| @appport/core 1.14.0, testing 1.7.0, protocol 1.8.0, schema 1.2.2, authorization 1.4.0 | yes | published packages (npm) and their `.d.ts`/`.js` |
+| rkendel1/appport (core source, github integration) | **no** | outside this session's repository scope |
+| AuthBoundry | **no** | outside scope; only its contract as consumed by Services (`ServiceAuthorizer`) was read |
+| FeltKit (`@feltdb/feltkit`) | **no** (source) | known only through RFC 0001 §1's citations (`oauth-credentials.ts`, `integrations.ts`) |
+| GitHub integration (`@appport/github` 1.0.2) | **no** (source) | published; not exercised here |
+
+Consequence: claims about AuthBoundry, FeltKit and the GitHub integration below are taken from documents in this
+repository, not from their code. They are marked "per RFC 0001".
+
+## Infrastructure (this repository)
+
+| Capability | Location | Status |
+|---|---|---|
+| Capability gateway (PEP: principal → tenant/app → key restrictions → AuthBoundry → single-use context → custody → evidence) | `src/authority/gateway.ts` | tested (pre-existing) |
+| Secret custody, `credential-ref:` references | `src/credentials/*`, `src/authority/*` | tested (pre-existing) |
+| Outbound HTTP (destination validation, pinned IP, no redirects, bounded) | `src/outbound/*` | tested (pre-existing) |
+| Inbound webhooks: durable intake, replay store, claim/lease, poison, provider verifiers | `src/webhooks/service.ts` | tested (pre-existing) |
+| Jobs with service principal and `enqueuedBy` | `src/jobs/*` | tested (pre-existing) |
+| **Integration host**: provider registry, connection lifecycle, OAuth 2.0 + PKCE, renewal, revocation, provider calls through the gateway | `src/integrations/*` | **new**, tested with a loopback OAuth server (`tests/integration-host.test.ts`, 20 tests) |
+
+## Providers
+
+| Provider | Package | Owner | Strategy | Status |
+|---|---|---|---|---|
+| Stripe | `providers/stripe` (`@appport/stripe` 0.1.0) | application | API key | simulated (pre-existing, 59 tests); hosted by FeltKit per RFC 0001, not yet by the Services integration host |
+| **Google Calendar** | `providers/google-calendar` (`@appport/google-calendar` 0.1.0) | person | OAuth 2.0 + PKCE | **new**, simulated (13 package tests + 7 Services host tests) |
+| GitHub | `@appport/github` 1.0.2 (other repo) | — | — | exists per RFC 0001; not inspected, unchanged |
+| Microsoft Outlook/Graph, Slack, Teams, Gmail, Drive, OneDrive, Notion | — | — | — | **not started** |
+| GitLab, Bitbucket, Linear, Jira, Sentry | — | — | — | **not started** |
+| Shopify, QuickBooks, Salesforce, HubSpot | — | — | — | **not started** (deliberately deferred) |
+
+## Identity providers
+
+| Provider | Status |
+|---|---|
+| Google Sign-In, Apple Sign-In, Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | **not implemented here.** Authentication belongs to AuthBoundry (see SECURITY_MODEL.md "Authentication vs delegated authorization"). AuthBoundry's code was not available, so whether it already supports these could not be checked. |
+
+## Overlaps found
+
+1. **Two per-person OAuth hosts.** RFC 0001 (owner decision 2026-12-06) placed connection hosting in FeltKit, which per
+   the RFC already implements PKCE, single-flight renewal and RFC 7009 revocation (`runtime/oauth-credentials.ts`).
+   This initiative's directive says AppPort Services owns durable connections; the Services integration host built
+   here follows the directive. Until the owner decides which host is authoritative (or that FeltKit consumes Services'
+   connections), there are two implementations. See IMPLEMENTATION_PLAN.md, decision D-1.
+2. **Stripe vendors tarballs** (`providers/stripe/vendor`) although `@appport/core` 1.14.0 is now published. Not
+   changed here (out of scope; it works).

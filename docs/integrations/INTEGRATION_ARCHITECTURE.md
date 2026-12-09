@@ -1,0 +1,74 @@
+# Integration architecture (as built, 2026-12-09)
+
+"AppPort Services owns the durable connections. AuthBoundry owns delegated authority. Applications consume
+capabilities. Boundry owns the evidence." This document says how the code in `src/integrations` realizes that, and
+where it does not yet.
+
+## Boundaries
+
+```
+ application ──invoke(capability, {connectionId, input, idempotencyKey})──▶ AppPort Services
+                                                                            │
+     ┌──────────────────────────────────────────────────────────────────────┤
+     │ ServiceGateway (existing PEP)                                         │
+     │   verified principal → tenant/app → API-key restrictions             │
+     │   → AuthBoundry ServiceAuthorizer.decide(capability, resource)  ◀── delegated authority (AuthBoundry)
+     │   → single-use execution context → custody by credential-ref        │
+     │   → evidence record                                                  ──▶ evidence (Boundry)
+     └──────┬───────────────────────────────────────────────────────────────┘
+            │ IntegrationService (src/integrations/service.ts)
+            │   connection row (FeltDB, tenant+app scoped) ── state machine (lifecycle.ts)
+            │   credential material ── SecretCustody (never FeltDB)
+            │   @appport/core createApplication + instantiateProvider (validation, idempotency, effect lifecycle)
+            ▼
+     provider package (appport.provider/2) ── connection.fetch ──▶ host: egress allow-list, credential headers,
+                                                                   401 → renew once → resend
+```
+
+- **Services owns:** connection records, their state, credential custody, renewal, revocation, call records, durable
+  idempotency, egress. No new control plane: management is a set of `integrations.*` capabilities through the existing
+  gateway.
+- **AuthBoundry owns:** whether a principal may invoke `integrations.connect`, `googlecalendar.events.create`, etc.
+  Every management and provider capability goes through `ServiceAuthorizer.decide`. Holding a connection grants
+  nothing (default deny; tested).
+- **Provider packages own:** typed operations, scopes per operation, error mapping, webhook verification. They never
+  see a client secret, code or token (unless a strategy declares `rawCredential`).
+- **Evidence:** the gateway's existing evidence store records every invocation; the integration call record links
+  request id, connection id, decision id and outcome.
+
+## Components
+
+| File | Responsibility |
+|---|---|
+| `registry.ts` | validates a provider registration (contract v2, connections, OAuth client by `credential-ref`, exact egress hosts, capability naming); derives gateway capabilities and per-capability OAuth scopes |
+| `lifecycle.ts` | connection states and the only allowed transitions |
+| `oauth.ts` | PKCE (RFC 7636), authorization URL, token endpoint requests (RFC 6749 §2.3.1 client auth), token response classification |
+| `store.ts` | FeltDB stores: connections (CAS), pending authorizations (by sha256(state), single use), call records, durable idempotency |
+| `service.ts` | connect, callback, call, renewal (single flight + lease), revoke, enable/disable, management reads |
+| `src/runtime/unified-services.ts` | wiring: `createServices({ integrations })`; without the option Services is byte-identical |
+
+## Connection states
+
+`pending_authorization → connected → active`, with `expired`, `reauthorization_required`, `failed`, `disabled`,
+`revoked` (terminal). Only `connected` and `active` are usable. Reauthorization is allowed only from unusable states,
+keeping the connection id. Table: `transitionTable()`; every transition is asserted in tests.
+
+## Request flow for a provider call
+
+1. Gateway authorizes the capability for the principal (AuthBoundry), on resource `integration_connection` with
+   attributes `{provider, connection, ownerKind, personId}`.
+2. Ownership: a person-owned connection is used only by that person, or by a job that person enqueued.
+3. State must be usable; required OAuth scopes (any-of) must have been granted, else `scope_not_granted` before any
+   request.
+4. Core validates input, enforces the idempotency key, runs the handler; `effect.begin()` records the started call.
+5. The handler's `connection.fetch` is performed by the host: HTTPS to allow-listed hosts only, credential headers
+   attached by the host, provider-set credential headers refused; access token renewed when due (single flight per
+   connection, durable lease across processes) and once more on a 401.
+
+## Not built (recorded, not hidden)
+
+- Normalized event delivery to applications (verifiers are registered; `normalize` is not applied by the host).
+- Automatic push-channel renewal (Google channels expire).
+- A management UI page for connections.
+- Delegated (agent/EVE) use of a person's connection.
+- Start-time provider credentials.
