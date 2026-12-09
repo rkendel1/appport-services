@@ -9,6 +9,8 @@ import type { WebhookDestinationPolicy } from '../authority/destination.js';
 import { FeltDbEffectEvidenceStore, createEvidenceReader, type EffectEvidenceReader } from '../authority/evidence.js';
 import { ServiceGateway, type ServicePrincipalOptions } from '../authority/gateway.js';
 import { ConnectorService, type ConnectorDefinition } from '../connectors/service.js';
+import { IntegrationService } from '../integrations/service.js';
+import type { IntegrationsOptions } from '../integrations/models.js';
 import { readCredentialBindings, type CredentialBindingsOptions, type CredentialBindingsResult } from '../configuration/bindings.js';
 import { FeltDbObjectStore, type FileObjectStore } from '../files/objects.js';
 import { FeltDbFileUploadStore, FeltDbFileUsageStore } from '../files/uploads.js';
@@ -18,6 +20,7 @@ import { FeltDbIntelligenceUsageStore, type IntelligencePrice } from '../intelli
 import { SERVICE_CAPABILITY_MANIFEST, type ServiceCapability } from '../authority/manifest.js';
 import { defineServicesExtensions, extensionCapabilities, registerServicesExtension, type RegisteredServicesExtension, type ServicesExtension } from '../extensions/extension.js';
 import { requireVerifiedPrincipal, type PrincipalClaims, type VerifiedPrincipal } from '../authority/principal.js';
+import { ServiceAuthorityError } from '../authority/errors.js';
 import { isSecretCustody, type ScopedSecretsResolver, type SecretCustody } from '../secrets/protocol.js';
 import { FeltDbSecretMetadataStore } from '../storage/secrets.js';
 import { invokeService } from './invoke.js';
@@ -57,6 +60,11 @@ export interface AppPortServices {
   readonly schedules: ScheduleService;
   /** Outbound HTTP through the gateway (`connectors.request`), to the hosts the host's connectors allow. */
   readonly connectors: ConnectorService;
+  /**
+   * The integration host (`createServices({ integrations })`): installed providers, durable connections,
+   * OAuth and API-key connection lifecycle, and provider capability calls. Undefined without `integrations`.
+   */
+  readonly integrations?: IntegrationService;
   /** The Policy Enforcement Point every service effect passes through. */
   readonly gateway: ServiceGateway;
   /** The registered management extensions, bound to this instance (empty without any). */
@@ -204,6 +212,11 @@ export interface CreateServicesOptions extends FeltDBOptions {
   intelligenceProviders?: readonly IntelligenceProviderAdapter[];
   /** Prices for intelligence usage metering. */
   intelligencePrices?: readonly IntelligencePrice[];
+  /**
+   * Integration providers the host installs (`appport.provider/2` packages) and their OAuth clients.
+   * Their operations join the gateway (authorized per call, on a connection) and `invoke`.
+   */
+  integrations?: IntegrationsOptions;
 }
 
 /**
@@ -227,7 +240,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
   // Extract FeltDB options (exclude config)
   const {
     config: _unused, application, authorizer, credentials, authorizationTimeoutMs, webhookDestinationPolicy, apiKeyVerifierKey, configurationDeclarations, notificationChannels,
-    extensions: extensionInput, servicePrincipal, connectors, outboundDestinationPolicy, files: filesOptions, intelligenceProviders, intelligencePrices, trustedLocalJobs: _trustedLocalJobs,
+    extensions: extensionInput, servicePrincipal, connectors, outboundDestinationPolicy, files: filesOptions, intelligenceProviders, intelligencePrices, trustedLocalJobs: _trustedLocalJobs, integrations: integrationsOptions,
     ...feltdbOptions
   } = options;
   const outboundPolicy = outboundDestinationPolicy ?? webhookDestinationPolicy;
@@ -237,6 +250,10 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
   const runtime = createFeltDbRuntime(feltdbOptions);
   const { db } = runtime;
   const evidenceStore = new FeltDbEffectEvidenceStore(db);
+  // Built before the gateway: its capabilities (management and every provider operation) join the gateway's.
+  const integrationService = integrationsOptions
+    ? new IntegrationService({ ...integrationsOptions, db, ...(outboundPolicy ? { destinationPolicy: outboundPolicy } : {}) })
+    : undefined;
   const gateway = new ServiceGateway({
     application: application ?? dslConfig?.application.name ?? feltdbOptions.namespace ?? 'default',
     authorizer,
@@ -244,8 +261,10 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     evidence: evidenceStore,
     authorizationTimeoutMs,
     ...(extensionManifest.length ? { extensionCapabilities: extensionManifest } : {}),
+    ...(integrationService ? { integrationCapabilities: integrationService.capabilities } : {}),
     ...(servicePrincipal ? { servicePrincipal } : {}),
   });
+  integrationService?.bindGateway(gateway);
   const authority = authorizer || credentials ? gateway : undefined;
 
   const apiKeyService = new ApiKeyService({
@@ -266,6 +285,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     destinationPolicy: webhookDestinationPolicy,
     authority,
   });
+  integrationService?.attachWebhooks(webhookService);
 
   // Jobs and schedules always go through the gateway (which, without an authorizer, refuses with
   // AUTHORITY_UNAVAILABLE), unless the host explicitly opts into trusted local jobs.
@@ -277,6 +297,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     ...(jobAuthority ? { authority: jobAuthority } : {}),
   });
   const scheduleService = new ScheduleService({ jobs: jobService, ...(jobAuthority ? { authority: jobAuthority } : {}) });
+  integrationService?.attachJobs(jobService);
   const configurationStore = new FeltDbConfigurationStore(db);
   const configurationService = new ConfigurationService({
     store: configurationStore,
@@ -338,6 +359,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
 
   const services: AppPortServices = {
     ...invokable,
+    ...(integrationService ? { integrations: integrationService } : {}),
     // Unchanged without extensions; with them, the extensions' capabilities follow the built-in manifest.
     capabilities: extensionManifest.length ? Object.freeze([...SERVICE_CAPABILITY_MANIFEST, ...extensionManifest]) : SERVICE_CAPABILITY_MANIFEST,
     extensions: Object.freeze(extensions.map((extension) => registerServicesExtension(extension, { db, gateway, application: gateway.application }))),
@@ -369,7 +391,16 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
       declarations: configurationService.declarations,
     }, healthOptions),
     credentialBindings: (bindingOptions) => readCredentialBindings(db, gateway.application, bindingOptions),
-    invoke: (capability, input, invokeOptions) => invokeService(invokable, capability, input, invokeOptions),
+    invoke: (capability, input, invokeOptions) => {
+      // Integration capabilities are contributed at runtime (not in the static manifest): routed to the integration host.
+      if (integrationService?.handles(capability)) {
+        if (input !== undefined && (input === null || typeof input !== 'object' || Array.isArray(input))) {
+          return Promise.reject(new ServiceAuthorityError('INVALID_REQUEST', 'Service input must be an object'));
+        }
+        return integrationService.invoke(capability, (input ?? {}) as Record<string, unknown>, requireVerifiedPrincipal(invokeOptions?.principal));
+      }
+      return invokeService(invokable, capability, input, invokeOptions);
+    },
     authorize: (capability, principal, resource) => {
       const verified = requireVerifiedPrincipal(principal);
       return gateway.authorize(capability, verified, { ...resource, tenantId: resource.tenantId ?? verified.tenantId });

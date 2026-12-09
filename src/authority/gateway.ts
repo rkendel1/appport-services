@@ -36,6 +36,14 @@ export interface ServiceGatewayOptions {
    */
   readonly extensionCapabilities?: readonly ServiceCapability[];
   /**
+   * Capabilities contributed by the integration host (`createServices({ integrations })`): its
+   * management operations (`service: "integrations"`, `integrations.<operation>`) and each registered
+   * provider's operations (`service: "provider:<id>"`, `<id>.<operation>`). Authorized exactly like
+   * the manifest's: same AuthBoundry decision, same evidence. Never invocable through the static
+   * dispatcher; they may not reuse a manifest or extension name.
+   */
+  readonly integrationCapabilities?: readonly ServiceCapability[];
+  /**
    * The application's service principal: the identity jobs and schedules
    * enqueued with `runAs: "service"` run as (instead of the principal that
    * enqueued them). Explicit: without it, service-run work is refused. It is
@@ -115,6 +123,17 @@ export class ServiceGateway {
       const namespace = capability.service?.startsWith('extension:') ? capability.service.slice('extension:'.length) : '';
       if (!namespace || !capability.name.startsWith(`${namespace}.`) || capability.invocable !== false || capability.authorization?.required !== true) {
         throw new Error(`Extension capability "${capability.name}" must come from a defined extension (extension:<id>, <id>.<name>, not invocable, authorization required)`);
+      }
+      extensions.set(capability.name, Object.freeze({ ...capability, authorization: Object.freeze({ ...capability.authorization }) }));
+    }
+    for (const capability of options.integrationCapabilities ?? []) {
+      if (getServiceCapability(capability.name) || extensions.has(capability.name)) {
+        throw new Error(`Integration capability "${capability.name}" is already declared`);
+      }
+      const service = capability.service ?? '';
+      const namespace = service === 'integrations' ? 'integrations' : service.startsWith('provider:') ? service.slice('provider:'.length) : '';
+      if (!namespace || !capability.name.startsWith(`${namespace}.`) || capability.invocable !== false || capability.authorization?.required !== true) {
+        throw new Error(`Integration capability "${capability.name}" must come from the integration host (integrations or provider:<id>, <namespace>.<name>, not invocable, authorization required)`);
       }
       extensions.set(capability.name, Object.freeze({ ...capability, authorization: Object.freeze({ ...capability.authorization }) }));
     }
@@ -316,8 +335,9 @@ export class ServiceGateway {
    */
   async withCredential<T>(contextInput: ServiceExecutionContext, ref: CredentialRef, purpose: string, use: (secret: ResolvedSecret) => T | Promise<T>, provider?: string): Promise<T> {
     const context = assertExecutionContext(contextInput, contextInput?.capability, undefined, this.now());
-    // A context resolves only the credential it was authorized for.
-    if (context.resource.attributes?.credentialRef !== ref) {
+    // A context resolves only the credentials it was authorized for: the resource's credentialRef, and the
+    // OAuth client credential AuthBoundry saw as clientCredentialRef (an integration's token exchange needs both).
+    if (!authorizedRef(context, ref)) {
       throw new ServiceAuthorityError('DENIED', 'Credential reference was not part of the authorized resource', { capability: context.capability, decisionId: context.authorization.decisionId, reason: 'credential_not_authorized' });
     }
     if (!this.credentials) throw new ServiceAuthorityError('AUTHORITY_UNAVAILABLE', 'No AuthBoundry credential resolver is configured', { capability: context.capability });
@@ -422,6 +442,7 @@ export class ServiceGateway {
 
   private custodyContext(contextInput: ServiceExecutionContext, ref: CredentialRef): ServiceExecutionContext {
     const context = assertExecutionContext(contextInput, contextInput?.capability, undefined, this.now());
+    // Custody writes are limited to the resource's own credentialRef: a client credential is only ever read.
     if (context.resource.attributes?.credentialRef !== ref) {
       throw new ServiceAuthorityError('DENIED', 'Credential reference was not part of the authorized resource', { capability: context.capability, decisionId: context.authorization.decisionId, reason: 'credential_not_authorized' });
     }
@@ -525,6 +546,13 @@ export class ServiceGateway {
       failureCode: error.code,
     }).catch(() => undefined);
   }
+}
+
+function authorizedRef(context: ServiceExecutionContext, ref: CredentialRef): boolean {
+  const attributes = context.resource.attributes;
+  return attributes?.credentialRef === ref
+    || (attributes?.clientCredentialRef !== undefined && attributes.clientCredentialRef === ref)
+    || (attributes?.signingCredentialRef !== undefined && attributes.signingCredentialRef === ref);
 }
 
 /** Delegation bound by an authorized request: an explicit resource attribute, else the principal's own. */

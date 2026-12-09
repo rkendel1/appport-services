@@ -84,6 +84,7 @@ export class WebhookService {
   private readonly requestTimeoutMs: number;
   private readonly allowedEvents?: ReadonlySet<string>;
   private readonly inboundHandlers = new Map<string, InboundWebhookHandler>();
+  private readonly reservedInbound = new Set<string>();
   private readonly inboundVerifiers = new Map<string, InboundWebhookVerifier>();
 
   constructor(private readonly options: WebhookServiceOptions) {
@@ -516,7 +517,23 @@ export class WebhookService {
 
   registerInboundHandler(provider: string, handler: InboundWebhookHandler): void {
     if (!PROVIDER.test(provider)) throw new Error('provider must be a lowercase identifier');
+    if (this.reservedInbound.has(provider)) throw new Error(`Inbound events of "${provider}" are handled by the integration host's sync; read them with integrations.events.read`);
     this.inboundHandlers.set(provider, handler);
+  }
+
+  /**
+   * @internal The integration host takes a provider's inbound events for its sync engine: its handler is set, and an
+   * application handler for the same provider is refused (it would silently replace the sync).
+   */
+  reserveInboundHandler(provider: string, handler: InboundWebhookHandler): void {
+    if (!PROVIDER.test(provider)) throw new Error('provider must be a lowercase identifier');
+    this.inboundHandlers.set(provider, handler);
+    this.reservedInbound.add(provider);
+  }
+
+  /** @internal An inbound integration record, unauthorized: for the integration host, which authorizes its own use. */
+  async inboundIntegration(id: string): Promise<WebhookIntegration | null> {
+    return (await this.options.integrationStore?.get(id)) ?? null;
   }
 
   /**

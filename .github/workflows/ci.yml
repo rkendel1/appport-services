@@ -43,3 +43,36 @@ jobs:
           cache-dependency-path: providers/stripe/package-lock.json
       - run: npm ci
       - run: npm test
+
+  # @appport/google-calendar (providers/google-calendar): provider conformance, behavior and push-verifier suites
+  # against its Google simulator. No Google endpoint is contacted. The Services host composition is tested by the
+  # root suite (tests/google-calendar-host.test.ts).
+  google-calendar-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/google-calendar
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: providers/google-calendar/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  microsoft-calendar-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/microsoft-calendar
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: providers/microsoft-calendar/package-lock.json
+      - run: npm ci
+      - run: npm test

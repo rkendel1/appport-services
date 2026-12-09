@@ -1,0 +1,63 @@
+# Implementation plan: universal integrations and identity (2026-12-09)
+
+Builds on ECOSYSTEM-PLAN.md (2026-12-06) and RFC 0001; does not repeat them. Evidence for each item is in
+CONFORMANCE_MATRIX.md.
+
+## Decisions
+
+**D-1 (resolved by the owner, 2026-12-09): AppPort Services owns durable external connections and credential
+custody**, including the OAuth lifecycle for delegated integrations and durable credential references. AuthBoundry
+decides whether an invocation is authorized. Provider adapters execute authorized operations. FeltKit consumes
+Services instead of running competing custody. Sign-in (Google, Apple, Entra as identity) stays with AuthBoundry.
+
+What this means in code, and what it does not yet mean:
+
+- Services: `src/integrations` is the connection host (unchanged in role; Slice 3 added sync on top of it).
+- **FeltKit migration is a dependency, not done.** FeltKit's own OAuth connection code (per RFC 0001) was not
+  accessible from this session and was not changed. Until it is migrated, two OAuth hosts can exist. The migration:
+  (1) inventory FeltKit's provider connections and where their tokens live; (2) for each, register the provider with
+  Services and move the refresh token into Services custody (a one-time, per-connection import through a
+  service-owned capability, to be designed; no bulk export of secrets through application code); (3) switch FeltKit
+  call sites to `services.invoke('<provider>.<op>', { connectionId, … })`; (4) delete FeltKit's token storage and
+  OAuth routes; (5) verify no token remains outside custody. Owner: FeltKit maintainers with Services support.
+- AuthBoundry: no change needed for delegated integrations (it already decides capabilities); identity providers
+  remain slice 5 (D-3).
+
+**D-2: Google Cloud OAuth client and sandbox account** for a live Google run. Open.
+
+**D-3: AuthBoundry access** for slice 5 (identity providers). Open.
+
+**D-4: Microsoft test tenant and app registration** for a live Outlook run (MICROSOFT_CALENDAR.md "Live
+verification"). Open. Without it Outlook stays simulator-verified.
+
+## Done
+
+- Slice 1: integration host (commit 1c6956f).
+- Slice 2: `@appport/google-calendar` + host composition tests (69ee812).
+- Slice 3: `@appport/microsoft-calendar` (Graph, delegated permissions, tenant-specific authority); a shared calendar
+  sync engine for both providers (subscriptions, handshake, renewal, reconciliation, normalized events, delivery
+  record); the Google adapter on the same engine; Entra's scope reporting handled by an explicit policy. See
+  CALENDAR_SYNC.md and MICROSOFT_CALENDAR.md.
+
+## Next, in order
+
+1. **Live verification** when D-2 / D-4 are resolved: opt-in suites like Stripe's test-mode suite. Decide the Graph
+   subscription lifetime, the `transactionId` claim, personal-account limits.
+2. **FeltKit migration** (D-1 dependency) once its repository is accessible.
+3. **Slice 4: Slack.** Bot tokens (application-owned) and user tokens; signing secret v0 HMAC fits check 5 directly;
+   Slack's URL verification challenge is the second user of the `handshake` hook.
+4. **Generic normalized webhook delivery** for providers without a sync adapter (apply `webhooks.normalize` in the
+   host); calendar providers already deliver normalized events through sync.
+5. **Slice 6**: connections and subscriptions in the management UI; one example application.
+6. **Slice 5** after D-3.
+
+Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as the directive asks.
+
+## Blockers recorded
+
+| Blocker | Effect |
+|---|---|
+| No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 5 not started; FeltKit migration not started |
+| No live provider credentials (Google, Microsoft) | nothing is live-verified |
+| Contract check 5 assumes a signed body + timestamp header | Google (no body) and Graph (clientState in body) deviations recorded; a contract revision is proposed in PROVIDER_CONTRACT.md |
+| Services has no HTTP listener | hosts must route Graph's validation request to `integrations.handshake` themselves (documented) |
