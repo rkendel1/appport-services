@@ -40,7 +40,7 @@ Legend: **T** tested here against a stand-in · **L** verified against the live 
 | 2 Google Calendar | done against simulator: 14 package tests, 7 host tests, 2 sync host tests; not live-verified |
 | 3 Outlook / Microsoft Graph | done against simulator: 15 package tests, 10 host tests; not live-verified. D-1 resolved (FeltKit migration pending) |
 | 4 Slack | done against simulator: 17 package tests, 17 host tests; not live-verified (D-5) |
-| 5 Google + Apple identity via AuthBoundry | blocked: AuthBoundry not accessible |
+| 5 Google + Apple identity via AuthBoundry | provider layer done against simulators (55 package tests); **not integrated into AuthBoundry** (no connector extension point in 1.20.0); not live-verified |
 | 6 DX + control plane | partial: management capabilities exist; no UI page, no examples beyond tests/READMEs |
 | 7 Expansion | not started |
 

@@ -25,7 +25,10 @@ What this means in code, and what it does not yet mean:
 
 **D-2: Google Cloud OAuth client and sandbox account** for a live Google run. Open.
 
-**D-3: AuthBoundry access** for slice 5 (identity providers). Open.
+**D-3: AuthBoundry integration** for slice 5 (identity providers). Open, narrowed. The published `@authboundry/core`
+1.20.0 was inspected (no source access). The provider layer is built. Integration needs either AuthBoundry source
+access to add Google and Apple connectors that verify ID tokens (its Google connector uses userinfo; it has no Apple
+connector), or a published AuthBoundry API that accepts an externally verified `ExternalIdentity`.
 
 **D-4: Microsoft test tenant and app registration** for a live Outlook run (MICROSOFT_CALENDAR.md "Live
 verification"). Open. Without it Outlook stays simulator-verified.
@@ -45,6 +48,14 @@ cross-tenant event routing; today: one Slack app per tenant).
 - Slice 4: `@appport/slack` (workspace installations and person authorizations, 15 capabilities, Events API and
   interactivity) and the host extensions it needed: OAuth protocol profiles, connection account identity,
   `credential_rejected`, inbound provider events with account routing and delivery authorization. See SLACK.md.
+- Slice 5 (provider layer only): `@appport/identity-providers`, a private package outside Services. It covers:
+  - Google OIDC (PKCE, state, nonce);
+  - Apple (ES256 client secret, form_post, private relay, first-authorization name);
+  - shared JWKS and ID-token verification on `jose`;
+  - the identity flow and the authority contract;
+  - simulators and a reference authority test double.
+
+  55 tests. **Not integrated into AuthBoundry (D-3); identity is not complete.** See IDENTITY_ARCHITECTURE.md.
 
 ## Next, in order
 
@@ -55,7 +66,8 @@ cross-tenant event routing; today: one Slack app per tenant).
    beyond Slack; Slack modals (`views.*`) and files if an application needs them.
 4. Apply `webhooks.normalize` for providers with neither `sync` nor `events`.
 5. **Slice 6**: connections and subscriptions in the management UI; one example application.
-6. **Slice 5** after D-3.
+6. **Slice 5 integration** after D-3. Port or bridge the adapters into AuthBoundry and replace the reference authority
+   with AuthBoundry in an end-to-end test. Then a live Google and Apple run.
 
 Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as the directive asks.
 
@@ -63,7 +75,8 @@ Business providers (Shopify, QuickBooks, Salesforce, HubSpot) remain deferred as
 
 | Blocker | Effect |
 |---|---|
-| No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 5 not started; FeltKit migration not started |
+| No access to AuthBoundry, FeltKit, appport core source, GitHub integration repos | slice 5 provider layer built but not integrated (no AuthBoundry connector extension point); FeltKit migration not started |
+| FeltKit 0.6.1 sign-in selects accounts by verified e-mail | contradicts the identity model (never merge by e-mail); recorded, not changed (not this repository) |
 | No live provider credentials (Google, Microsoft, Slack) | nothing is live-verified |
 | Contract check 5 assumes a signed body + timestamp header | Google (no body) and Graph (clientState in body) deviations recorded; a contract revision is proposed in PROVIDER_CONTRACT.md |
 | Services has no HTTP listener | hosts must route Graph's validation request to `integrations.handshake` themselves, and write Slack's `result.response` (challenge, interaction answer) and map `replayed` to 200 (documented) |

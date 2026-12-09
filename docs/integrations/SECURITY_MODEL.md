@@ -35,8 +35,10 @@ Connecting a Google account to read a calendar is **delegated authorization** (O
 act at Google on the person's behalf. Signing a person in with Google is **authentication** (OIDC): it establishes who
 the principal is. The integration host deliberately does not produce principals: an `id_token` from a connection is
 never used as identity. Sign-in with Google/Apple/Entra/GitHub/OIDC/SAML belongs to AuthBoundry, which mints the
-principals Services verifies. Slice 5 (Google and Apple identity "via AuthBoundry") could not be done here because
-AuthBoundry's code is outside this session's access.
+principals Services verifies. Slice 5 built the Google and Apple provider layer as a separate package
+(`packages/identity-providers`), which Services does not import. Services remains no identity authority. That
+package is not yet wired into AuthBoundry: AuthBoundry 1.20.0 has no published connector extension point. See
+IDENTITY_ARCHITECTURE.md and IDENTITY_SECURITY_MODEL.md.
 
 ## Cryptography
 

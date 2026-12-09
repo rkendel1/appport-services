@@ -91,6 +91,12 @@ Also added for Slack and usable by any provider: `OAuthProtocolProfile` (scope p
 parsing, non-RFC revocation, `sharedGrants`), `ConnectionAccount` with duplicate/mismatch refusal, and
 `UNAUTHORIZED credential_rejected` as the provider's way to report a rejected token without HTTP 401.
 
+## Identity providers (Slice 5)
+
+Separate from this host by design. `packages/identity-providers` verifies Google and Apple sign-ins and hands
+assertions to an identity authority (AuthBoundry). Services does not import it, keeps no identity state, and a Google
+sign-in grants no Services connection. See IDENTITY_ARCHITECTURE.md.
+
 ## Not built (recorded, not hidden)
 
 - `webhooks.normalize` is still not applied by the host; providers with `events` get the normalized envelope instead,

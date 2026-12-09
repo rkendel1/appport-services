@@ -48,7 +48,10 @@ repository, not from their code. They are marked "per RFC 0001".
 
 | Provider | Status |
 |---|---|
-| Google Sign-In, Apple Sign-In, Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | **not implemented here.** Authentication belongs to AuthBoundry (see SECURITY_MODEL.md "Authentication vs delegated authorization"). AuthBoundry's code was not available, so whether it already supports these could not be checked. |
+| Google Sign-In, Apple Sign-In | **provider adapters built** in `packages/identity-providers` (simulator-verified, not live, not yet integrated into AuthBoundry). See IDENTITY_ARCHITECTURE.md |
+| AuthBoundry 1.20.0 (published package, inspected) | Google connector via userinfo (no ID-token verification), no Apple connector. The README says Google/Apple/Microsoft/SAML are not production. Connectors are compiled into its runtime; no external extension point |
+| FeltKit 0.6.1 | its own Google/GitHub/OIDC sign-in; reads userinfo; **selects the account by verified e-mail** (conflicts with the identity model) |
+| Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | not implemented here; AuthBoundry's to own |
 
 ## Overlaps found
 
