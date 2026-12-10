@@ -16,7 +16,7 @@
     "build": "npm run clean && tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\""
   },
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "jose": "6.2.18"
   },

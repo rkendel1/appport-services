@@ -10,7 +10,7 @@
     "cli.js",
     "README.md"
   ],
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@appport/runtime": "^0.23.0"
   }
