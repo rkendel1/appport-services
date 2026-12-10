@@ -23,7 +23,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=20.3"
+    "node": ">=26"
   },
   "scripts": {
     "clean": "rm -rf dist",

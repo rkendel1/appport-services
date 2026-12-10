@@ -4,8 +4,13 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+- **License: Apache-2.0** (SV-2), as the other `@appport/*` packages. Every package here (`@appport/services`, its
+  runtime, `create-appport`, the providers) declared ISC with no license file; each now declares `Apache-2.0` and ships
+  the license text (`LICENSE`). Vendored code under `vendor/` keeps its own license.
+- **Engines: Node 26.** `engines.node` is `>=26` for every package (the providers and identity providers declared
+  `>=20.3`), and CI runs Node 26.
 - **Package metadata.** `package.json` declares `repository`, `homepage` and `bugs`
-  (`github.com/rkendel1/appport-services`) and `engines.node` `>=22`, the version CI tests.
+  (`github.com/rkendel1/appport-services`) and `engines.node` `>=26`, the stack's standard and the version CI tests.
 - **Docs: the configuration export is configuration only.** [configuration.md](docs/configuration.md#export-and-import-between-environments)
   states that the export document (which `feltkit config export` writes) holds variables, credential references,
   webhook endpoints and schedules, and no application data or Services records: it is not a backup.
