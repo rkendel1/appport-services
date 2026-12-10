@@ -48,6 +48,16 @@ the caller's tenant in one environment as a versioned JSON document;
 `services.configuration.import(document, options)` plans it against a target
 and, unless it is a dry run, applies it.
 
+**It is not a backup or a data export.** The document contains Services
+configuration only: variables, credential binding references, active webhook
+endpoints and enabled schedules. It contains no application data (none of the
+application's FeltDB collections or files), and none of Services' own records:
+API keys, jobs and their results, webhook deliveries, events, audit history and
+secret values are all left out. Importing it into an empty environment gives that
+environment the same configuration, not the same data. The FeltKit
+`feltkit config export` and `feltkit config import` commands carry this document,
+with the same scope.
+
 ```ts
 const document = await source.configuration.export({ principal, environment: 'staging' });
 // { format: 'appport.configuration-export', formatVersion: 1, exportedAt, source: { application, environment, servicesVersion },
