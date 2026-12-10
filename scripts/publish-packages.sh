@@ -4,6 +4,13 @@ set -eu
 
 npm run test
 
+# Provider packages version independently of the chain below. Each installs from its own lockfile and must pass
+# before anything is published. packages/identity-providers is private and is not published.
+providers="stripe google-calendar microsoft-calendar slack"
+for provider in $providers; do
+  (cd "providers/$provider" && npm ci && npm test)
+done
+
 # @appport/runtime and create-appport must accept the versions published with them.
 node scripts/release-versions.mjs check
 
@@ -48,11 +55,11 @@ if [ -n "${NPM_TOKEN:-}" ]; then
   chmod 600 "$npm_userconfig"
   printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$npm_userconfig"
   export NPM_CONFIG_USERCONFIG="$npm_userconfig"
-  publish_package .
-  publish_package ./packages/runtime
-  publish_package ./packages/create-appport
-else
-  publish_package .
-  publish_package ./packages/runtime
-  publish_package ./packages/create-appport
 fi
+
+publish_package .
+publish_package ./packages/runtime
+publish_package ./packages/create-appport
+for provider in $providers; do
+  publish_package "./providers/$provider"
+done

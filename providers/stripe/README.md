@@ -5,8 +5,7 @@ A host (FeltKit) installs it, keeps the Stripe key in its own custody, and runs 
 one authorization path and one call record. The package never sees the key: every request goes through
 `context.connection.fetch`, which the host performs with `Authorization: Bearer <key>` attached.
 
-> Requires `@appport/core` ≥ 1.14.0 and, for the conformance tests, `@appport/testing` ≥ 1.7.0 (RFC 0001 phase 2,
-> rkendel1/appport#303). See "Development" for how a clean checkout gets them before they are published.
+> Requires `@appport/core` ≥ 1.15.0 and, for the conformance tests, `@appport/testing` ≥ 1.7.1.
 
 ```ts
 import stripe from "@appport/stripe";                 // the provider definition (also `import { stripe }`)
@@ -138,14 +137,9 @@ A clean checkout needs nothing outside this directory:
 
 ```sh
 cd providers/stripe
-npm ci        # @appport/core 1.14.0, @appport/server 1.5.1 and @appport/testing 1.7.0 come from vendor/*.tgz
+npm ci
 npm test      # unit, surface, credentials, conformance, simulator behavior
 ```
-
-**Unpublished dependencies (temporary, one mechanism):** `package.json` declares ordinary semver ranges, and the
-committed `package-lock.json` resolves the three not-yet-published `@appport` packages to the tarballs in `vendor/`
-(built from rkendel1/appport#303). Everything else comes from npm. Once they are on npm: delete `vendor/` and
-`package-lock.json`, run `npm install`, and commit the new lockfile. The published package never contains `vendor/`.
 
 **Real Stripe test mode (opt-in):**
 

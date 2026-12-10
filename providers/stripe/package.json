@@ -40,15 +40,23 @@
   ],
   "license": "ISC",
   "dependencies": {
-    "@appport/authorization": "1.4.0",
-    "@appport/core": "^1.14.0",
-    "@appport/protocol": "1.8.0",
-    "@appport/schema": "1.2.2"
+    "@appport/authorization": "1.4.1",
+    "@appport/core": "^1.15.0",
+    "@appport/protocol": "1.9.0",
+    "@appport/schema": "1.2.3"
   },
   "devDependencies": {
-    "@appport/server": "^1.5.1",
-    "@appport/testing": "^1.7.0",
+    "@appport/server": "^1.5.2",
+    "@appport/testing": "^1.7.1",
     "@types/node": "22.10.2",
     "typescript": "5.6.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "providers/stripe"
   }
 }

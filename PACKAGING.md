@@ -148,7 +148,7 @@ After `npm pack`, the tarball includes:
 ## Version and Compatibility
 
 - **Package Name**: @appport/services
-- **Current Version**: 0.8.0 (see [CHANGELOG.md](CHANGELOG.md))
+- **Current Version**: 0.24.0 (see [CHANGELOG.md](CHANGELOG.md))
 - **Module Format**: ESM (type: "module")
 - **Node.js Target**: ES2022 (suitable for Node 16+)
 - **TypeScript**: Full .d.ts declarations included
@@ -162,7 +162,10 @@ npm run publish:packages
 ```
 
 The release command runs the full test suite, loads `NPM_TOKEN` from
-`.env.local` when present, and publishes the scoped package publicly. The token
+`.env.local` when present, and publishes every package that is not already on npm at its current version:
+`@appport/services`, `@appport/runtime`, `create-appport` and the provider packages under `providers/`. With
+two-factor auth, use an automation token or set `NPM_OTP`; one OTP may expire before the last package, and
+rerunning the command skips what is already published. The token
 file is excluded from both git and the npm package.
 
 Consumers would then install with:
@@ -205,9 +208,8 @@ accept the version in this repository, because on 0.x `^0.4.9` accepts no 0.5.x.
 `scripts/publish-packages.sh` refuses to publish unless a published
 `@appport/protocol` satisfies the range in `package.json`. The test
 `tests/runtime-boundaries.test.ts` fails if the installed protocol is outside the
-declared range or lacks the UI exports. Today the range is `^1.0.3`, npm has
-1.0.3, and the protocol repository is at 1.0.3 (same gitHead), so this package is
-built and tested against the **published** 1.0.3. If a later protocol change is
+declared range or lacks the UI exports. Today the range is `>=1.9.0` and the
+package is built and tested against the **published** 1.9.0. If a later protocol change is
 needed, raise the range here only after that version is on npm.
 
 ## Verifying the packed artifact (`GET /v1/ui`)

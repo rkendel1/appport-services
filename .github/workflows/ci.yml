@@ -27,7 +27,7 @@ jobs:
       - run: npm run test:browser
 
   # @appport/stripe (providers/stripe): unit, surface, credential, conformance and simulator suites from a clean
-  # checkout. Its unpublished @appport dependencies come from providers/stripe/vendor via the committed lockfile.
+  # checkout.
   # The real Stripe test-mode suite is opt-in (APPPORT_STRIPE_TEST_MODE=1) and is skipped here.
   stripe-provider:
     runs-on: ubuntu-24.04

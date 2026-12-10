@@ -1,6 +1,6 @@
 # Provider contract: what the Services integration host requires
 
-The contract is `appport.provider/2` from `@appport/core` 1.14.0 (RFC 0001). This document does not restate it; it
+The contract is `appport.provider/2` from `@appport/core` 1.15.0 (RFC 0001). This document does not restate it; it
 lists what the Services host additionally requires or interprets, with the code that enforces each point.
 
 ## Required by the host (`src/integrations/registry.ts`)

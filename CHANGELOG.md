@@ -4,7 +4,30 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
-RFC 0001 phase 4 (part 1). Fixes found in the baseline; no public API removed or changed in shape.
+## 0.24.0
+
+Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside the first releases (0.1.0) of
+`@appport/stripe`, `@appport/google-calendar`, `@appport/microsoft-calendar` and `@appport/slack`.
+
+**Dependencies.** Requires `@appport/core` ^1.15.0, `@appport/protocol` >=1.9.0, `@appport/schema` 1.2.3 and
+`@appport/authorization` 1.4.1.
+
+### Integration host
+
+- **Durable provider connections.** Services hosts `appport.provider/2` providers: connection lifecycle, OAuth 2.0 with
+  PKCE, token custody and renewal, revocation, and provider calls through the gateway with AuthBoundry authorization,
+  idempotency and evidence. Configure with the `integrations` option of `createServices`. See
+  [the provider contract](docs/integrations/PROVIDER_CONTRACT.md),
+  [the security model](docs/integrations/SECURITY_MODEL.md) and [operations](docs/integrations/OPERATIONS.md).
+- **Calendar sync.** One engine for Google Calendar and Microsoft Outlook: push subscriptions, renewal,
+  reconciliation and normalized events. See [calendar sync](docs/integrations/CALENDAR_SYNC.md).
+- **Inbound provider events.** Account routing, delivery authorization and interactions, used by Slack. See
+  [Slack](docs/integrations/SLACK.md).
+- The calendar and Slack providers are verified against their simulators only, not against the live services.
+
+### Fixes and hardening
+
+From RFC 0001 phase 4 (part 1). No public API removed or changed in shape.
 
 - **`invoke()` handlers for four capabilities.** `webhooks.integrations.read` (integrations, or with `integrationId` one
   integration's inbound events), `webhooks.integrations.remove`, `webhooks.integrations.rotate` and
