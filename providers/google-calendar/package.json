@@ -19,7 +19,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=20.3"
+    "node": ">=26"
   },
   "scripts": {
     "clean": "rm -rf dist",
@@ -33,7 +33,7 @@
     "google",
     "calendar"
   ],
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@appport/authorization": "1.4.1",
     "@appport/core": "^1.15.0",

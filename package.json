@@ -64,7 +64,7 @@
     "feltdb",
     "api-keys"
   ],
-  "license": "ISC",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rkendel1/appport-services.git"
@@ -74,7 +74,7 @@
     "url": "https://github.com/rkendel1/appport-services/issues"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "dependencies": {
     "@appport/authorization": "1.4.1",
