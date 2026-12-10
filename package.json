@@ -65,6 +65,17 @@
     "api-keys"
   ],
   "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git"
+  },
+  "homepage": "https://github.com/rkendel1/appport-services#readme",
+  "bugs": {
+    "url": "https://github.com/rkendel1/appport-services/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@appport/authorization": "1.4.1",
     "@appport/core": "^1.15.0",

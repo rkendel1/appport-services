@@ -4,6 +4,12 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+- **Package metadata.** `package.json` declares `repository`, `homepage` and `bugs`
+  (`github.com/rkendel1/appport-services`) and `engines.node` `>=22`, the version CI tests.
+- **Docs: the configuration export is configuration only.** [configuration.md](docs/configuration.md#export-and-import-between-environments)
+  states that the export document (which `feltkit config export` writes) holds variables, credential references,
+  webhook endpoints and schedules, and no application data or Services records: it is not a backup.
+
 ## 0.24.0
 
 Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside the first releases (0.1.0) of
