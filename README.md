@@ -723,6 +723,26 @@ Email, mobile push, SMS, and webhook channels are adapters registered with `regi
 See [docs/notifications.md](docs/notifications.md) for the resource model, lifecycle, HTTP API,
 authorization, and the sensitive-data boundary.
 
+## How do I connect Slack, Google Calendar, Outlook or Stripe?
+
+Install a provider package and register it with `createServices({ integrations: { providers: [...] } })` (exported by
+both `@appport/services` and `@appport/runtime`). The host handles OAuth or API-key connections, token custody and
+renewal, and calls through the gateway, all through `services.invoke()` and `services.integrations`. It needs
+credential custody (`credentials`) and an AuthBoundry `authorizer`.
+
+Providers: `@appport/slack`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/stripe`.
+
+The host mounts no HTTP routes for this. Your application serves the OAuth callback and the public inbound route.
+`appport()` applications and `appport-services serve` do not take the `integrations` option.
+
+See [operations](docs/integrations/OPERATIONS.md), [the provider contract](docs/integrations/PROVIDER_CONTRACT.md),
+[calendar sync](docs/integrations/CALENDAR_SYNC.md) and [Slack](docs/integrations/SLACK.md).
+
+## How do I add Google or Apple sign-in?
+
+[`@appport/identity-providers`](packages/identity-providers/README.md) verifies who signed in with Google or Apple. Your
+identity authority resolves the person and opens the session; the AuthBoundry integration is not released yet.
+
 ## Where does durable state live?
 
 AppPort Services stores all state directly in FeltDB collections through the host's `@feltdb/core` (0.16.1 or later 0.x).

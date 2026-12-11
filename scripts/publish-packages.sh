@@ -5,11 +5,12 @@ set -eu
 npm run test
 
 # Provider packages version independently of the chain below. Each installs from its own lockfile and must pass
-# before anything is published. packages/identity-providers is private and is not published.
+# before anything is published. packages/identity-providers versions independently too.
 providers="stripe google-calendar microsoft-calendar slack"
 for provider in $providers; do
   (cd "providers/$provider" && npm ci && npm test)
 done
+(cd packages/identity-providers && npm ci && npm test)
 
 # @appport/runtime and create-appport must accept the versions published with them.
 node scripts/release-versions.mjs check
@@ -60,6 +61,7 @@ fi
 publish_package .
 publish_package ./packages/runtime
 publish_package ./packages/create-appport
+publish_package ./packages/identity-providers
 for provider in $providers; do
   publish_package "./providers/$provider"
 done

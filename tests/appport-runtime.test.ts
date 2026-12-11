@@ -225,3 +225,39 @@ test('standalone HTTP runtime composes the supported API-key management contract
     await application.close();
   }
 });
+
+test('standalone HTTP runtime serves webhook delivery reads and inbound integration management', async () => {
+  const path = await mkdtemp(join(tmpdir(), 'appport-runtime-webhooks-'));
+  const sink = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
+  await runCli(['init', '--use', 'api,webhooks'], { stdout: sink, stderr: sink }, undefined, path);
+  const configPath = join(path, 'appport.toml');
+  const source = (await readFile(configPath, 'utf8'))
+    .replace('port = 4100', 'port = 0')
+    .replace('[lifecycle]\nmanaged = true', '[lifecycle]\nmanaged = false');
+  await writeFile(configPath, source);
+  const authorizer = new TestAuthority();
+  await authorizer.grant({ subject: 'bootstrap', capability: 'apikeys.create' });
+  const application = await appport({ config: configPath, path: join(path, '.state'), authorizer });
+  const bootstrap = application.gateway.identify({ principalId: 'bootstrap', principalType: 'operator', tenantId: 'tenant-a' })!;
+  const administrator = await application.api.keys.createApiKey({ name: 'standalone administrator' }, bootstrap);
+  await application.start();
+  try {
+    const url = `${application.http?.url}/_appport/webhooks`;
+    const headers = { authorization: `Bearer ${administrator.secret}`, 'content-type': 'application/json' };
+    const body = JSON.stringify({ provider: 'pipedrive', signingCredentialRef: 'credential-ref:pipedrive-signing' });
+
+    // Mounted, and still default-deny.
+    assert.equal((await fetch(`${url}/deliveries`, { headers })).status, 403);
+    assert.equal((await fetch(`${url}/integrations`, { method: 'POST', headers, body })).status, 403);
+
+    for (const capability of ['webhooks.deliveries.read', 'webhooks.integrations.register', 'webhooks.integrations.read']) await authorizer.grant({ subject: administrator.id, capability });
+    assert.equal((await fetch(`${url}/deliveries`, { headers })).status, 200);
+    assert.equal((await fetch(`${url}/integrations`, { method: 'POST', headers, body })).status, 201);
+    const listed = await fetch(`${url}/integrations`, { headers });
+    assert.equal(listed.status, 200);
+    assert.match(await listed.text(), /pipedrive/);
+    assert.equal(typeof application.webhooks.registerIntegration, 'function');
+  } finally {
+    await application.close();
+  }
+});

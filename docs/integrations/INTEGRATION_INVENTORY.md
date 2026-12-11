@@ -49,7 +49,7 @@ repository, not from their code. They are marked "per RFC 0001".
 | Provider | Status |
 |---|---|
 | Google Sign-In, Apple Sign-In | **provider adapters built** in `packages/identity-providers` (simulator-verified, not live, not yet integrated into AuthBoundry). See IDENTITY_ARCHITECTURE.md |
-| AuthBoundry 1.20.0 (published package, inspected) | Google connector via userinfo (no ID-token verification), no Apple connector. The README says Google/Apple/Microsoft/SAML are not production. Connectors are compiled into its runtime; no external extension point |
+| AuthBoundry 1.20.0 (published package; source checked 2026-12-11) | Working Google redirect login via userinfo (no ID-token verification); Apple declared, not implemented. Connectors are compiled into its runtime; the published server has no external extension point |
 | FeltKit 0.6.1 | its own Google/GitHub/OIDC sign-in; reads userinfo; **selects the account by verified e-mail** (conflicts with the identity model) |
 | Microsoft Entra, GitHub OAuth (sign-in), generic OIDC, SAML | not implemented here; AuthBoundry's to own |
 

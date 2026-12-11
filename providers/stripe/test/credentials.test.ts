@@ -136,7 +136,7 @@ test("the packed tarball contains no key-shaped string, no tests, no vendored ta
   try {
     const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", out], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as Array<{ filename: string; files: Array<{ path: string }> }>;
     const paths = packed[0]!.files.map((f) => f.path);
-    assert.ok(paths.every((p) => p === "package.json" || p === "README.md" || p.startsWith("dist/src/")), paths.join(", "));
+    assert.ok(paths.every((p) => p === "package.json" || p === "README.md" || p === "LICENSE" || p.startsWith("dist/src/")), paths.join(", "));
     execFileSync("tar", ["-xzf", join(out, packed[0]!.filename), "-C", out]);
     const files: string[] = [];
     const walk = (dir: string) => readdirSync(dir).forEach((name) => (statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : files.push(join(dir, name))));

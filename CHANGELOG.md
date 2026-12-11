@@ -2,7 +2,16 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
-## Unreleased
+## 0.24.0
+
+Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside the first releases (0.1.0) of
+`@appport/stripe`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/slack` and
+`@appport/identity-providers`.
+
+**Dependencies.** Requires `@appport/core` ^1.15.1, `@appport/protocol` >=1.9.1, `@appport/schema` 1.2.4 and
+`@appport/authorization` 1.4.2. The providers pin the same `@appport/protocol`, `schema` and `authorization`.
+
+### Packaging
 
 - **License: Apache-2.0** (SV-2), as the other `@appport/*` packages. Every package here (`@appport/services`, its
   runtime, `create-appport`, the providers) declared ISC with no license file; each now declares `Apache-2.0` and ships
@@ -15,13 +24,12 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
   states that the export document (which `feltkit config export` writes) holds variables, credential references,
   webhook endpoints and schedules, and no application data or Services records: it is not a backup.
 
-## 0.24.0
+### Sign in with Google and Apple
 
-Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside the first releases (0.1.0) of
-`@appport/stripe`, `@appport/google-calendar`, `@appport/microsoft-calendar` and `@appport/slack`.
-
-**Dependencies.** Requires `@appport/core` ^1.15.0, `@appport/protocol` >=1.9.0, `@appport/schema` 1.2.3 and
-`@appport/authorization` 1.4.1.
+- **`@appport/identity-providers` 0.1.0.** Google (OpenID Connect) and Apple provider adapters for an identity
+  authority: discovery, JWKS rotation, ID-token verification, single-use state, nonce, PKCE and browser binding. It
+  creates no sessions; the authority implements `IdentityAuthority`. The AuthBoundry integration is not released yet.
+  Verified against simulators only. See [identity architecture](docs/integrations/IDENTITY_ARCHITECTURE.md).
 
 ### Integration host
 
@@ -40,6 +48,10 @@ Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside t
 
 From RFC 0001 phase 4 (part 1). No public API removed or changed in shape.
 
+- **Webhook management in `appport()` applications.** `app.webhooks` and the runtime's HTTP server now include
+  delivery reads (`/_appport/webhooks/deliveries`) and inbound integration management
+  (`/_appport/webhooks/integrations`). Both were missing, so an application could receive inbound webhooks but not
+  register an integration over HTTP. Each route is authorized by its own capability.
 - **`invoke()` handlers for four capabilities.** `webhooks.integrations.read` (integrations, or with `integrationId` one
   integration's inbound events), `webhooks.integrations.remove`, `webhooks.integrations.rotate` and
   `webhooks.inbound.retry` were declared invocable but had no handler, so `invoke()` threw a `TypeError`. They now call

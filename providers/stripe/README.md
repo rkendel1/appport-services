@@ -5,7 +5,7 @@ A host (FeltKit) installs it, keeps the Stripe key in its own custody, and runs 
 one authorization path and one call record. The package never sees the key: every request goes through
 `context.connection.fetch`, which the host performs with `Authorization: Bearer <key>` attached.
 
-> Requires `@appport/core` ≥ 1.15.0 and, for the conformance tests, `@appport/testing` ≥ 1.7.1.
+> Requires `@appport/core` ≥ 1.15.1 and, for the conformance tests, `@appport/testing` ≥ 1.7.2.
 
 ```ts
 import stripe from "@appport/stripe";                 // the provider definition (also `import { stripe }`)

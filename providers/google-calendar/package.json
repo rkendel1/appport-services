@@ -35,13 +35,13 @@
   ],
   "license": "Apache-2.0",
   "dependencies": {
-    "@appport/authorization": "1.4.1",
-    "@appport/core": "^1.15.0",
-    "@appport/protocol": "1.9.0",
-    "@appport/schema": "1.2.3"
+    "@appport/authorization": "1.4.2",
+    "@appport/core": "^1.15.1",
+    "@appport/protocol": "1.9.1",
+    "@appport/schema": "1.2.4"
   },
   "devDependencies": {
-    "@appport/testing": "^1.7.1",
+    "@appport/testing": "^1.7.2",
     "@types/node": "22.10.2",
     "typescript": "5.6.3"
   },

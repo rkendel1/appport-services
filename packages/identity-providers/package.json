@@ -1,20 +1,31 @@
 {
   "name": "@appport/identity-providers",
   "version": "0.1.0",
-  "private": true,
   "description": "Identity-provider adapters for an identity authority (AuthBoundry): Sign in with Google (OpenID Connect) and Sign in with Apple, with shared OIDC verification (JWKS, ID tokens, state, nonce, PKCE). Verifies identity; never creates sessions.",
   "type": "module",
   "exports": {
-    ".": { "types": "./dist/src/index.d.ts", "import": "./dist/src/index.js" },
-    "./testing": { "types": "./dist/src/testing/index.d.ts", "import": "./dist/src/testing/index.js" },
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./testing": {
+      "types": "./dist/src/testing/index.d.ts",
+      "import": "./dist/src/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["dist/src", "README.md"],
-  "engines": { "node": ">=26" },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc -p tsconfig.json",
-    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\""
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\"",
+    "prepack": "npm run build"
   },
   "license": "Apache-2.0",
   "dependencies": {
@@ -23,5 +34,21 @@
   "devDependencies": {
     "@types/node": "22.10.2",
     "typescript": "5.6.3"
-  }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "packages/identity-providers"
+  },
+  "keywords": [
+    "appport",
+    "identity",
+    "oidc",
+    "google",
+    "apple",
+    "sign-in"
+  ]
 }

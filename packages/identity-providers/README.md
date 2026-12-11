@@ -1,11 +1,16 @@
-# @appport/identity-providers (private)
+# @appport/identity-providers
 
 Sign in with Google and Sign in with Apple as **provider adapters for an identity authority** (AuthBoundry). The
 package verifies who signed in and hands a verified `IdentityAssertion` to the authority. It never creates sessions
 and never grants API access.
 
-Status: simulator-verified (55 tests). Not live-verified. **Not yet integrated into AuthBoundry.** AuthBoundry 1.20.0
-has no published way to register an external connector (see `docs/integrations/IDENTITY_ARCHITECTURE.md`).
+Status: simulator-verified (55 tests); not yet verified against live Google or Apple. This package does not sign anyone
+in on its own: an identity authority must implement `IdentityAuthority` (resolve the person, open the session). The
+AuthBoundry integration is not released yet.
+
+```bash
+npm install @appport/identity-providers
+```
 
 ## Use (the real API)
 
@@ -45,5 +50,4 @@ Unlinking, session revocation and identity listings are authority operations. `R
 npm ci && npm test
 ```
 
-Docs: `docs/integrations/IDENTITY_ARCHITECTURE.md`, `IDENTITY_PROVIDER_CONTRACT.md`, `GOOGLE_IDENTITY.md`,
-`APPLE_IDENTITY.md`, `IDENTITY_SECURITY_MODEL.md`.
+Docs: [IDENTITY_ARCHITECTURE](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IDENTITY_ARCHITECTURE.md), [IDENTITY_PROVIDER_CONTRACT](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IDENTITY_PROVIDER_CONTRACT.md), [GOOGLE_IDENTITY](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/GOOGLE_IDENTITY.md), [APPLE_IDENTITY](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/APPLE_IDENTITY.md), [IDENTITY_SECURITY_MODEL](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IDENTITY_SECURITY_MODEL.md).
