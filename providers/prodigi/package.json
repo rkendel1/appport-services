@@ -1,0 +1,59 @@
+{
+  "name": "@appport/prodigi",
+  "version": "0.1.0",
+  "description": "Prodigi print-on-demand as an AppPort provider (appport.provider/2): product print areas, quotes, idempotent orders with tracking, and cancellation through the host's connection, with a simulator for tests",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./testing": {
+      "types": "./dist/src/testing/index.d.ts",
+      "import": "./dist/src/testing/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\"",
+    "test:sandbox": "npm run build && PRODIGI_SANDBOX=1 node --test --test-concurrency=1 dist/test/sandbox.test.js",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "appport",
+    "provider",
+    "prodigi",
+    "print-on-demand",
+    "fulfillment"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/core": "^1.15.1",
+    "@appport/protocol": "1.9.1",
+    "@appport/schema": "1.2.4"
+  },
+  "devDependencies": {
+    "@appport/server": "^1.5.3",
+    "@appport/testing": "^1.7.2",
+    "@types/node": "22.10.2",
+    "typescript": "5.6.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "providers/prodigi"
+  }
+}

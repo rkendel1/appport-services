@@ -730,7 +730,7 @@ both `@appport/services` and `@appport/runtime`). The host handles OAuth or API-
 renewal, and calls through the gateway, all through `services.invoke()` and `services.integrations`. It needs
 credential custody (`credentials`) and an AuthBoundry `authorizer`.
 
-Providers: `@appport/slack`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/stripe`.
+Providers: `@appport/slack`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/stripe`, `@appport/prodigi` (print fulfillment).
 
 The host mounts no HTTP routes for this. Your application serves the OAuth callback and the public inbound route.
 `appport()` applications and `appport-services serve` do not take the `integrations` option.
