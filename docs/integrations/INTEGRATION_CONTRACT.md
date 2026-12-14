@@ -88,7 +88,7 @@ registration, discovery or invocation here.
 - **Separate consent record.** Consent is represented as an AuthBoundry delegation.
 - **Real-provider evidence.** No provider has been exercised against the real service in a recorded run. Stripe has
   an opt-in test-mode suite (`APPPORT_STRIPE_TEST_MODE=1` plus a test key), which has not been run.
-- **Host surfaces.** There is no Outlook add-in, Teams app or Slack app surface. See `ECOSYSTEM-PLAN.md` and the
-  unified integration plan.
+- **Host surfaces.** There is no Outlook add-in, Teams app or Slack app surface. See `ECOSYSTEM-PLAN.md` and
+  [UNIFIED_INTEGRATION_PLAN.md](UNIFIED_INTEGRATION_PLAN.md) (Proof A: Outlook; Proof B: Microsoft Teams with direct messages).
 - **GitHub.** There is no GitHub provider in this repository. `@appport/github` lives in a separate repository and does
   not follow `appport.provider/2`.
