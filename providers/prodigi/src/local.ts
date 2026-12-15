@@ -10,10 +10,14 @@
  * `ctx.integrations.invoke` when the host supports it; callers do not change.
  *
  * It keeps no credential in memory beyond the connection object and records no request: the recorder keeps nothing
- * (an optional `onCall` gets the capability and outcome only). The idempotency store is core's in-memory store (its
- * entries expire); duplicates across restarts are prevented by Prodigi's own idempotencyKey.
+ * (an optional `onCall` gets the capability and outcome only).
+ *
+ * It keeps no idempotency store of its own. The caller owns retries: its order record settles an unknown outcome
+ * (orders.find by merchant reference) before sending again, and Prodigi's own idempotencyKey answers AlreadyExists to
+ * a repeat. A host-side store would refuse that settled resend (it cannot see the caller's settlement) and, in
+ * memory, would forget everything on restart anyway.
  */
-import { createApplication, instantiateProvider, type ExternalCallRecorder, type ProviderConnection, type ProviderHttpRequest, type ProviderHttpResponse } from "@appport/core";
+import { createApplication, instantiateProvider, type ExternalCallRecorder, type IdempotencyStore, type ProviderConnection, type ProviderHttpRequest, type ProviderHttpResponse } from "@appport/core";
 import { permissionAuthorizer } from "@appport/authorization";
 import { createRequest, newRequestId, type JsonValue } from "@appport/protocol";
 import { prodigi, PRODIGI_API_KEY_STRATEGY, type ProdigiConfiguration } from "./provider.js";
@@ -51,6 +55,20 @@ class KeyConnection implements ProviderConnection {
   }
 }
 
+/** Remembers nothing: every call is sent (with its idempotency key, which Prodigi honours). */
+const PASS_THROUGH: IdempotencyStore = {
+  async get() {
+    return undefined;
+  },
+  async set() {},
+  // Every claim is granted: concurrent sends of one order are the caller's to prevent (its order record moves to
+  // `submitting` in a transaction first) and Prodigi's to deduplicate.
+  async claim() {
+    return "claimed" as const;
+  },
+  async release() {}
+};
+
 export interface LocalInvokerOptions {
   apiKey: string;
   /** The server's HTTP client (e.g. FeltKit's egress-checked ctx.fetch, adapted). */
@@ -81,7 +99,8 @@ export async function localInvoker(options: LocalInvokerOptions): Promise<Prodig
   const application = createApplication({
     application: { id: applicationId, name: applicationId, version: "1.0.0" },
     capabilities: instantiateProvider(prodigi, instance, { name: "prodigi", recorder, connection: () => connection }),
-    authorizer: permissionAuthorizer()
+    authorizer: permissionAuthorizer(),
+    idempotency: PASS_THROUGH
   });
   const permissions = [...new Set(prodigi.capabilities.flatMap((c) => c.options.authorization ?? []))];
   return async (capability, input, call = {}) => {
