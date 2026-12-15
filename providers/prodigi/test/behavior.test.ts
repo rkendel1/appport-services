@@ -161,3 +161,17 @@ test("localInvoker: the in-process host attaches the bare key, runs as a service
   const wrong = await localInvoker({ apiKey: "wrong", fetch: (r) => simulator.fetch(r) });
   await assert.rejects(wrong("prodigi.orders.get", { id: "ord_1" }), (e: any) => e.code === "UNAUTHORIZED");
 });
+
+test("localInvoker: after the caller settles an unknown outcome as absent, a resend with the same key is sent (Prodigi deduplicates)", async () => {
+  const { localInvoker } = await import("../src/index.js");
+  const simulator = new ProdigiSimulator();
+  const invoke = await localInvoker({ apiKey: simulator.apiKey, fetch: (r) => simulator.fetch(r) });
+  simulator.fail({ kind: "status", status: 500, match: /^POST \/v4\.0\/orders$/ });
+  await assert.rejects(invoke("prodigi.orders.create", orderInput("resend"), { idempotencyKey: "resend" }), (e: any) => e.details?.providerError?.outcome === "unknown");
+  assert.deepEqual(((await invoke("prodigi.orders.find", { merchantReference: "resend" })) as any).orders, []);
+  const sent: any = await invoke("prodigi.orders.create", orderInput("resend"), { idempotencyKey: "resend" });
+  assert.equal(sent.outcome, "created");
+  const again: any = await invoke("prodigi.orders.create", orderInput("resend"), { idempotencyKey: "resend" });
+  assert.equal(again.outcome, "alreadyexists");
+  assert.equal(simulator.orders.size, 1);
+});

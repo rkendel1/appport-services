@@ -98,7 +98,7 @@ export const recipient = s.object({
 
 const asset = s.object({
   printArea: str(),
-  url: s.string({ pattern: "^https://", description: "Where Prodigi downloads the print file (https, e.g. a short-lived signed URL)" }),
+  url: s.string({ pattern: "^https?://", description: "Where Prodigi downloads the print file (normally https, e.g. a short-lived signed URL; Prodigi refuses one it cannot reach)" }),
   md5Hash: s.optional(s.string({ pattern: "^[a-f0-9]{32}$" }))
 });
 
