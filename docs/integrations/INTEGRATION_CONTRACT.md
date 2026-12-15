@@ -24,7 +24,7 @@ classify a change as breaking or non-breaking.
 | Provider identity and version | `ProviderDefinition.id`, `.version`, `.contract` (`@appport/core` `providers.ts`); `describeProvider` (Services `src/integrations/registry.ts`) | Implemented, tested (I1) |
 | Connection identity, ownership, lifecycle, status | `IntegrationConnection` (`src/integrations/models.ts`), owner `application` or `{ person }` (`ConnectionOwner`), states and transitions `src/integrations/lifecycle.ts` (default deny: only `connected`/`active` are usable) | Implemented, tested (I5; `integration-host.test.ts`) |
 | Credential references only | `credentialRef` on the connection; custody behind `CredentialCustody`; `ProviderConnection.fetch` attaches the credential, `secret()` refused unless the strategy declares `rawCredential` (`bindProviderConnection`) | Implemented, tested (`credential-custody.test.ts`, I7 checks no credential in evidence) |
-| User and organization identity | `VerifiedPrincipal` (`principalId`, `principalType`, `tenantId`, `delegationId`, `runId`), minted only by authentication paths (`src/authority/principal.ts`) | Implemented. A shared person identity across applications (X1) is not: see gaps |
+| User and organization identity | `VerifiedPrincipal` (`principalId`, `principalType`, `tenantId`, `delegationId`, `runId`), minted only by authentication paths (`src/authority/principal.ts`) | Implemented. A shared person identity across applications is not: see gaps |
 | Capability identity, version, discovery metadata | `CapabilityDefinition` (`@appport/core` `capability.ts`): `name`, `version`, `effect`, `authority`, schemas; provider capabilities listed by `integrations.providers.read` with JSON Schema input/output | Implemented, tested (I1) |
 | Typed schemas | `@appport/schema` (`s`, `toSchema`, `toJSONSchema`, `fromJSONSchema`); input validated before a handler runs | Implemented, tested (provider `providerConformance` "schemas") |
 | Scopes, grants, delegation, consent | OAuth scopes per strategy and per capability (`capabilityScopes`), checked before a request (`scope_not_granted`); grants and delegations are AuthBoundry's (`/_authboundry/authorize/check`, `delegate`/`revoke_delegation`); Services sends `delegation_id` with every decision; `@appport/authorization` `delegation.ts` | Implemented, tested (I4, I6b; `google-calendar-host.test.ts` least privilege). Consent is a delegation; no separate consent record |
@@ -77,7 +77,7 @@ registration, discovery or invocation here.
 
 ## Gaps (not implemented)
 
-- **Acting for a person (X1).** An agent cannot use a person's connection on their behalf. There is no shared person
+- **Acting for a person.** An agent cannot use a person's connection on their behalf. There is no shared person
   identity across applications and no delegation from a person to an agent that the host honours for person-owned
   connections. Today only the person, or a job they enqueued, may (`assertOwnerUse`).
 - **One connection host.** FeltKit and AppPort Services both implement connection custody (RFC 0001 versus decision

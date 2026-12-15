@@ -29,8 +29,8 @@ and each consequential call is decided at the call for the person or agent it ca
 | Outlook add-in, Teams app, Slack app surface (commands, modals) | **Absent.** |
 | Microsoft Teams provider (chats, channels, messages) | **Absent.** |
 | Google Workspace beyond Calendar (Gmail, Drive) | **Absent.** |
-| Shared person identity across applications (X1) | Decided (AuthBoundry owns the organization principal), not implemented. |
-| Production agent credentials (F-A1) | Decided (AuthBoundry `aga_`), not implemented. |
+| Shared person identity across applications | Decided (AuthBoundry owns the organization principal), not implemented. |
+| Production agent credentials | Decided (AuthBoundry `aga_`), not implemented. |
 | Live provider tenants (D-2 Google, D-4 Microsoft, D-5 Slack) | Open. |
 
 ## 3. Shared prerequisites
@@ -39,8 +39,8 @@ These block both proofs. The order matters: each step uses the one before it.
 
 | # | Prerequisite | Owner | Why the proofs need it |
 |---|---|---|---|
-| P1 | **X1: a person signed in through Microsoft is the same Boundry principal everywhere.** AuthBoundry maps an external account (Entra object id plus tenant id) to the organization principal, and each FeltKit application maps that principal to its local account. | authboundry, feltkit | Proof A: an Outlook add-in arrives with a Microsoft identity, not a Boundry session. Proof B: a Teams message must be attributed to the Boundry person who sent it. |
-| P2 | **F-A1: production agent credentials.** AuthBoundry issues `aga_` credentials, and FeltKit verifies them. | authboundry, feltkit | EVE as a consumer in Proof B, and EVE as one of the two consumers in every acceptance test. |
+| P1 | **Shared person identity: a person signed in through Microsoft is the same Boundry principal everywhere.** AuthBoundry maps an external account (Entra object id plus tenant id) to the organization principal, and each FeltKit application maps that principal to its local account. | authboundry, feltkit | Proof A: an Outlook add-in arrives with a Microsoft identity, not a Boundry session. Proof B: a Teams message must be attributed to the Boundry person who sent it. |
+| P2 | **Production agent credentials.** AuthBoundry issues `aga_` credentials, and FeltKit verifies them. | authboundry, feltkit | EVE as a consumer in Proof B, and EVE as one of the two consumers in every acceptance test. |
 | P3 | **D-1 completed: one connection host.** FeltKit applications use Services' connection host and custody, not FeltKit's vault. | appport-services, feltkit | Teams delegated tokens are a person's. They must live in one custody with one revocation path. |
 | P4 | **D-4: a Microsoft 365 developer tenant and an Entra app registration** (redirect URIs, delegated permissions, admin consent where required), with test accounts. | operator | Any live Microsoft evidence. Until then everything is simulator-only and labeled so. |
 | P5 | **A reachable HTTPS endpoint for notifications** (Graph change notifications need a public URL with validation), on a non-production host. | operator | Teams inbound events. |
@@ -178,8 +178,8 @@ access list. It may keep a reference (chat id, message id) and the evidence of i
 | **Outlook / Microsoft 365 (outbound)** | Calendar exists. Add mail read and send on the existing Microsoft provider pattern, delegated only. | appport-services | P3, P4 | I1–I10 with a mail fixture, then a live read in the D-4 tenant |
 | **Outlook add-in** | Proof A. | feltkit, authboundry, application | P1, P4 | A1–A9 |
 | **Microsoft Teams** | Proof B, then an optional Teams tab using the same pane pattern. | appport-services, authboundry, org-agent | P1–P6 | B1–B10 |
-| **Google Workspace** | Calendar exists. Gmail and Drive providers on the same contract, delegated, with D-2 for live runs. A Workspace add-in (Gmail side panel) uses the Proof A pattern with Google sign-in mapped by X1. | appport-services, feltkit, authboundry | D-2, P1, P3 | I1–I10 for each provider; a live calendar read under D-2 |
-| **Slack** | Provider and events exist. Add the app surface: slash commands and shortcuts are inbound requests, verified by Slack's signature (already in `@appport/slack` webhooks), mapped to a Boundry principal by X1, then turned into an AppPort call to the application. Modals render the capability's input schema. | appport-services, authboundry | D-5, P1 | A slash command invokes a capability as the mapped person, and an unmapped Slack user is refused |
+| **Google Workspace** | Calendar exists. Gmail and Drive providers on the same contract, delegated, with D-2 for live runs. A Workspace add-in (Gmail side panel) uses the Proof A pattern with Google sign-in mapped through shared person identity. | appport-services, feltkit, authboundry | D-2, P1, P3 | I1–I10 for each provider; a live calendar read under D-2 |
+| **Slack** | Provider and events exist. Add the app surface: slash commands and shortcuts are inbound requests, verified by Slack's signature (already in `@appport/slack` webhooks), mapped to a Boundry principal through shared person identity, then turned into an AppPort call to the application. Modals render the capability's input schema. | appport-services, authboundry | D-5, P1 | A slash command invokes a capability as the mapped person, and an unmapped Slack user is refused |
 | **Browser extension** | It exists as a FeltKit target. Make it a generic AppPort consumer: it reads a Boundry application's manifest and invokes with the person's session, using no new authority. | feltkit | none beyond today | The existing extension e2e, plus a stale-discovery refusal |
 | **Desktop** | Use the existing Electron and Tauri transports. A desktop shell is a consumer like the browser. The session stays in the OS credential store and never in files. | appport, feltkit | none | One capability invoked through the Electron transport with the same decision evidence as HTTP |
 | **Public APIs, webhooks, SDKs** | `/appport` and `/.well-known/appport` are the public API. `@appport/client` and `@appport/sdk` are the SDKs. Services' signed outbound webhooks are the event feed. Document one example per language at the contract boundary and add no product-specific SDK. | appport, appport-services | none | A third-party client in another language calls a capability with an API key, and evidence matches |
@@ -188,7 +188,7 @@ access list. It may keep a reference (chat id, message id) and the evidence of i
 ## 7. Dependency order
 
 1. P4/D-2/D-5 tenants (operator). These can start now and unblock only live evidence.
-2. P1 (X1) and P2 (F-A1). These are the gate for every inbound surface and for EVE as a person's delegate.
+2. P1 and P2. These are the gate for every inbound surface and for EVE as a person's delegate.
 3. P3 (D-1 one connection host).
 4. P6 (EVE wired to AppPort). The adapter exists, so wiring can start before P2 with a script-issued session (stand-in).
 5. Proof B provider work (simulator first, I1–I10). This can start now: it needs only the existing contract.
@@ -205,7 +205,7 @@ access list. It may keep a reference (chat id, message id) and the evidence of i
   unless verified", with `unknown` until settled.
 - Office webviews differ in cookie and storage behavior. The pane may have to hold the session in memory only, which
   means re-exchanging it when the pane reloads.
-- X1 changes identity semantics in every application. Until it lands, no inbound surface can attribute an action to a
+- Shared person identity changes identity semantics in every application. Until it lands, no inbound surface can attribute an action to a
   Boundry person, and nothing in Proof A can be shown live.
 - Receipts are unsigned. A consumer can show the decision id but cannot verify it offline.
 - Evidence remains in several stores (Services effect evidence, provider call records, AppPort evidence, AuthBoundry
