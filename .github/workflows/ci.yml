@@ -91,6 +91,24 @@ jobs:
           cache-dependency-path: providers/slack/package-lock.json
       - run: npm ci
       - run: npm test
+
+  # @appport/prodigi (providers/prodigi): conformance, behavior and unit suites against its Prodigi simulator.
+  # The real sandbox suite is opt-in (PRODIGI_SANDBOX=1) and is skipped here.
+  prodigi-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/prodigi
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: providers/prodigi/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   identity-providers:
     runs-on: ubuntu-24.04
     defaults:

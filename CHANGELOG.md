@@ -2,6 +2,17 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
+## Unreleased
+
+### Prodigi print fulfillment
+
+- **`@appport/prodigi` 0.1.0** (new package, published independently of the chain; no `@appport/services` change).
+  An `appport.provider/2` provider for Prodigi print-on-demand: product print areas, quotes, idempotent orders with
+  tracking, and cancellation through the host's connection. `localInvoker` hosts it server-side without a published
+  host; the `@appport/prodigi/testing` export carries an in-process and HTTP-served simulator and the conformance
+  harness. Asset URLs must be https (plain http only to localhost stand-ins). See the
+  [package README](providers/prodigi/README.md) and the [integration contract](docs/integrations/INTEGRATION_CONTRACT.md).
+
 ## 0.24.0
 
 Released with `@appport/runtime` 0.23.0 and `create-appport` 0.1.36, alongside the first releases (0.1.0) of

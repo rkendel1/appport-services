@@ -6,7 +6,7 @@ npm run test
 
 # Provider packages version independently of the chain below. Each installs from its own lockfile and must pass
 # before anything is published. packages/identity-providers versions independently too.
-providers="stripe google-calendar microsoft-calendar slack"
+providers="stripe google-calendar microsoft-calendar slack prodigi"
 for provider in $providers; do
   (cd "providers/$provider" && npm ci && npm test)
 done
