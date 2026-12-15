@@ -147,3 +147,17 @@ test("a wrong API key is refused by Prodigi (UNAUTHORIZED), and the key never ap
   assert.ok(!records.includes(simulator.apiKey), "no key in records");
   assert.ok(!records.includes("Test Recipient") && !records.includes("1 Example Street"), "no recipient details in records");
 });
+
+test("localInvoker: the in-process host attaches the bare key, runs as a service, and reports errors with their outcome", async () => {
+  const { localInvoker } = await import("../src/index.js");
+  const simulator = new ProdigiSimulator();
+  const calls: string[] = [];
+  const invoke = await localInvoker({ apiKey: simulator.apiKey, fetch: (r) => simulator.fetch(r), applicationId: "color-anything", onCall: (c) => calls.push(`${c.capability}:${c.outcome}`) });
+  const created: any = await invoke("prodigi.orders.create", orderInput("local-1"), { idempotencyKey: "local-1" });
+  assert.equal(created.outcome, "created");
+  simulator.fail({ kind: "lost-after-effect", match: /^POST \/v4\.0\/orders$/ });
+  await assert.rejects(invoke("prodigi.orders.create", orderInput("local-2"), { idempotencyKey: "local-2" }), (e: any) => e.details?.providerError?.outcome === "unknown");
+  assert.ok(calls.some((c) => c.startsWith("prodigi.orders.create")), calls.join());
+  const wrong = await localInvoker({ apiKey: "wrong", fetch: (r) => simulator.fetch(r) });
+  await assert.rejects(wrong("prodigi.orders.get", { id: "ord_1" }), (e: any) => e.code === "UNAUTHORIZED");
+});

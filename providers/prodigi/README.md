@@ -27,6 +27,27 @@ feltkit credential set prodigi-key        # production: FELTKIT_CREDENTIAL_PRODI
 
 Server code calls `ctx.integrations.invoke("prodigi.orders.create", input, { idempotencyKey })`.
 
+**Caution: who may call.** A host runs a provider capability as its caller and publishes it on its capability
+surfaces (FeltKit: `/appport`, MCP, `client.invoke`). Grant `prodigi.*` only to operator and service principals (a
+schedule or an application agent), never to customers: a customer who holds `prodigi.orders.write` can order through
+Prodigi without paying. A customer-facing function that must quote or order on the spot cannot do so through the host
+today without that grant (FeltKit has no "with the application's authority" invocation yet).
+
+## Interim: `localInvoker` (server-side, not published)
+
+For that case the server can host the provider privately:
+
+```ts
+import { localInvoker } from "@appport/prodigi";
+const invoke = await localInvoker({ apiKey: env.PRODIGI_API_KEY, fetch, config: { environment: "sandbox" }, applicationId: "color-anything" });
+await invoke("prodigi.orders.create", input, { idempotencyKey: orderId });
+```
+
+The capabilities run as an internal service principal and are reachable from nowhere else; the key comes from the
+server's secrets (not the host's custody, the trade-off of this interim path); nothing is recorded but an optional
+`onCall({ capability, outcome })`. Replace it with `ctx.integrations.invoke` when the host can invoke with the
+application's authority; the input and output are the same.
+
 ## Capabilities
 
 | Capability | Effect | Notes |
@@ -49,7 +70,7 @@ recorded detail is the method, path, merchant reference and item count.
 | What | Where | Result |
 |---|---|---|
 | Conformance (RFC 0001 §14: schemas, declarations, effect order, raw credential) | `test/conformance.test.ts` | pass |
-| Behaviour against the simulator (idempotency at host and Prodigi level, lost answer → unknown → found by reference, 5xx, unreachable, lifecycle to shipped with tracking, cancel twice, wrong key, no key or recipient in records) | `test/behavior.test.ts`, `test/unit.test.ts` | 19 pass |
+| Behaviour against the simulator (idempotency at host and Prodigi level, lost answer → unknown → found by reference, 5xx, unreachable, lifecycle to shipped with tracking, cancel twice, wrong key, no key or recipient in records) | `test/behavior.test.ts`, `test/unit.test.ts` | 20 pass (incl. `localInvoker`) |
 | Real Prodigi sandbox through the AppPort host path: product, quote, create `ord_1221661`, create again from a second host → `alreadyexists`, find, get, cancel → `Cancelled`, cancel again → `notcancellable`, unknown order → null | `test/sandbox.test.ts` (`npm run test:sandbox`, 2026-12-14) | pass; the order was cancelled |
 
 Found while building it: hosts (FeltKit, `@appport/core`) default an API key strategy without a `scheme` to

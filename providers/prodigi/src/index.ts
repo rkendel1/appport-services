@@ -10,6 +10,7 @@ import { prodigi } from "./provider.js";
 export { prodigi, prodigiRuntime, PRODIGI_API_KEY_STRATEGY, type ProdigiConfiguration } from "./provider.js";
 export { toMoney, progressOf, currencyExponent } from "./operations.js";
 export { PRODIGI_API_BASES } from "./http.js";
+export { localInvoker, ProdigiInvokeError, type LocalInvokerOptions, type ProdigiInvoker, type HttpFetch } from "./local.js";
 export {
   ORDER_PROGRESS,
   SHIPPING_METHODS,
