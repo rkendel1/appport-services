@@ -28,3 +28,4 @@ export {
 } from "./schemas.js";
 
 export default prodigi;
+export { PRODIGI_EVIDENCE } from "./evidence.js";
