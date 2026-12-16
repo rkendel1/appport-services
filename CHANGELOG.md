@@ -2,7 +2,12 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
-## Unreleased
+## 0.25.0
+
+Released with `@appport/runtime` 0.24.0 and `create-appport` 0.1.37.
+
+**Upgrading.** Clients of `createUploadUrl` must send the returned `upload.headers` with the `PUT`. The services
+contract is version 6: a promoted contract must add the new `files` and `file_uploads` fields.
 
 ### Files: placement and verified direct uploads
 

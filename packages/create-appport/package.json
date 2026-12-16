@@ -1,6 +1,6 @@
 {
   "name": "create-appport",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "description": "Create a contract-driven AppPort application",
   "type": "module",
   "bin": {
@@ -12,6 +12,6 @@
   ],
   "license": "Apache-2.0",
   "dependencies": {
-    "@appport/runtime": "^0.23.0"
+    "@appport/runtime": "^0.24.0"
   }
 }
