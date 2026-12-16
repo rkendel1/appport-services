@@ -212,6 +212,12 @@ export interface CreateServicesOptions extends FeltDBOptions {
     readonly environment?: string;
     /** Per-tenant quota (fixed, or looked up per tenant). Enforced before every write. */
     readonly quota?: FileQuotaPolicy;
+    /**
+     * Destination policy for the object stores only (reading back, deleting, uploading from the host). Default:
+     * `outboundDestinationPolicy`. A host whose operator configured a store on a private or loopback address
+     * admits it here, without widening integrations, webhooks or intelligence. Trusted host code only.
+     */
+    readonly destinationPolicy?: WebhookDestinationPolicy;
     readonly presignExpiresSeconds?: number;
     readonly uploadExpiresSeconds?: number;
     readonly partSize?: number;
@@ -334,7 +340,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     ...(filesOptions?.environment ? { environment: filesOptions.environment } : {}),
     usage: new FeltDbFileUsageStore(db),
     ...(filesOptions?.quota ? { quota: filesOptions.quota } : {}),
-    ...(outboundPolicy ? { destinationPolicy: outboundPolicy } : {}),
+    ...(filesOptions?.destinationPolicy ?? outboundPolicy ? { destinationPolicy: filesOptions?.destinationPolicy ?? outboundPolicy } : {}),
     ...(filesOptions?.presignExpiresSeconds ? { presignExpiresSeconds: filesOptions.presignExpiresSeconds } : {}),
     ...(filesOptions?.uploadExpiresSeconds ? { uploadExpiresSeconds: filesOptions.uploadExpiresSeconds } : {}),
     ...(filesOptions?.partSize ? { partSize: filesOptions.partSize } : {}),

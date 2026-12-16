@@ -269,3 +269,26 @@ test('lifecycle: bytes named by another live record are kept when one record is 
     await env.close();
   }
 });
+
+test('destination policy: a files-scoped policy admits the operator\'s loopback store; without it the store is refused', async () => {
+  const store = await mockS3({ bucket: 'primary', region: 'auto', credentials: CREDENTIALS });
+  const custody = new MemoryCustody();
+  await custody.store({ reference: { secretId: 'primary', tenantId: 'tenant-a' }, value: CREDENTIALS.secretAccessKey, context: { tenantId: 'tenant-a', principalId: 'host', purpose: 'test', authorizationRef: 'setup' } });
+  const authority = new TestAuthority({ allowAll: true });
+  const base = createServices({ memory: true, namespace: `policy-${crypto.randomUUID()}`, application: 'meetings', authorizer: authority } as never);
+  const open = (files: Record<string, unknown>) => createServices({
+    db: base.db, application: 'meetings', authorizer: authority, credentials: custody,
+    files: { objectStore: false, objectStores: [{ provider: 's3', id: 'primary', bucket: 'primary', region: 'auto', endpoint: store.endpoint, accessKeyId: CREDENTIALS.accessKeyId, credentialRef: 'credential-ref:primary' }], placement: { default: 'primary' }, ...files },
+  } as never) as AppPortServices;
+  try {
+    const strict = open({});
+    const host = strict.identify({ principalId: 'host-1', principalType: 'user', tenantId: 'tenant-a' })!;
+    await assert.rejects(strict.files.upload({ name: 'a.txt', data: Buffer.from('a') } as never, host), /private, loopback/);
+    assert.equal(store.objects.size, 0);
+    const admitted = open({ destinationPolicy: { allowPrivateNetworks: true } });
+    const file = await admitted.files.upload({ name: 'a.txt', data: Buffer.from('a') } as never, admitted.identify({ principalId: 'host-1', principalType: 'user', tenantId: 'tenant-a' })!);
+    assert.ok(store.objects.has(file.storageKey));
+  } finally {
+    await store.close();
+  }
+});

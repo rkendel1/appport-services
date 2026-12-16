@@ -18,6 +18,9 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 - **Retryable byte release.** A deleted file whose byte release failed is retried by `delete` and
   `sweep` (`bytesReleasedAt`); abandoned direct-upload objects are removed after their URL expires.
 - `ObjectMetadata` from `head` (size, content type, checksum, etag); `PresignPutOptions`.
+- `files.destinationPolicy`: the destination policy for the object stores alone (default
+  `outboundDestinationPolicy`). A host whose operator configured a loopback or private store admits it
+  without widening integrations, webhooks or intelligence.
 
 ### Prodigi print fulfillment
 
