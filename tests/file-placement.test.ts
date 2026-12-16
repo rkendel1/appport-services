@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
-  ConfiguredPlacementResolver, createServices, isServiceAuthorityError, S3ObjectStore, STORAGE_PLACEMENT_PRECEDENCE,
+  ConfiguredPlacementResolver, createObjectStore, createServices, isServiceAuthorityError, S3ObjectStore, STORAGE_PLACEMENT_PRECEDENCE,
   type AppPortServices, type StoragePlacementConfig,
 } from '../src/index.js';
 import { TestAuthority } from './support/authority.js';
@@ -32,6 +32,15 @@ test('placement: precedence is override > category > environment > application >
   assert.throws(() => resolver.resolve({ ...base, category: 'toString' as never, override: '__proto__' }), /cannot be requested/);
   assert.deepEqual(resolver.resolve({ ...base, category: 'constructor' }), { store: 'platform', rule: 'default' }, 'prototype keys never match a level');
   assert.throws(() => new ConfiguredPlacementResolver({ default: '' } as StoragePlacementConfig), /default/);
+});
+
+test('createObjectStore: a destination described as data; unknown providers and inline secrets are refused', () => {
+  const store = createObjectStore({ provider: 's3', id: 'eu', bucket: 'files-eu', region: 'eu-west-1', accessKeyId: 'AKID', credentialRef: 'credential-ref:eu' });
+  assert.equal(store.id, 'eu');
+  assert.equal(store.provider, 's3');
+  assert.equal(typeof store.presignPut, 'function');
+  assert.throws(() => createObjectStore({ provider: 'gcs', id: 'x' } as never), /Unknown object store provider "gcs"/);
+  assert.throws(() => createObjectStore({ provider: 's3', id: 'eu', bucket: 'files-eu', region: 'eu-west-1', accessKeyId: 'AKID', credentialRef: 'the-secret-itself' }), /credentialRef must be a credential-ref/);
 });
 
 interface Env {

@@ -43,6 +43,11 @@ the part size and every part received. Each part except the last is exactly `par
 
 ## Placement
 
+Destinations can be described as data (`ObjectStoreConfig`: `{ provider: 's3', id, bucket, region,
+endpoint?, forcePathStyle?, accessKeyId, credentialRef, prefix? }`) and built with `createObjectStore`;
+`files.objectStores` accepts either form. Runtimes that host applications pass configurations
+through and carry no provider code. Only `s3` (AWS S3 and S3-compatible stores) is provided.
+
 A host may configure several object stores (`files.objectStores`, each with its own `id` and
 credential) and a placement configuration that chooses where each **new** file's bytes go:
 

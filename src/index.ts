@@ -198,14 +198,14 @@ export { sendOutboundRequest, DEFAULT_OUTBOUND_TIMEOUT_MS, DEFAULT_OUTBOUND_MAX_
 export type { OutboundHttpRequest, OutboundHttpResponse } from './authority/outbound.js';
 export {
   FileQuotaExceededError, MAX_INLINE_UPLOAD_BYTES, MAX_UPLOAD_PARTS, MAX_VERIFIED_DIRECT_UPLOAD_BYTES,
-  ConfiguredPlacementResolver, PlacementError, STORAGE_PLACEMENT_PRECEDENCE,
+  ConfiguredPlacementResolver, PlacementError, STORAGE_PLACEMENT_PRECEDENCE, createObjectStore, OBJECT_STORE_PROVIDERS,
   FeltDbObjectStore, DEFAULT_FELTDB_CHUNK_BYTES, S3ObjectStore, FeltDbFileUploadStore, FeltDbFileUsageStore,
   signAwsRequest, presignAwsUrl, verifyAwsSignature, sha256Hex,
 } from './files/index.js';
 export type {
   FileServiceOptions, FileQuotaPolicy, FileBytesInput, UploadFileInput, CreateUploadUrlInput, BeginUploadInput, FileUploadView, FileUsageView, FileSweepResult,
   FileObjectStore, ObjectStoreContext, PresignedRequest, PresignPutOptions, ObjectMetadata, ObjectPart, S3ObjectStoreOptions,
-  StoragePlacement, StoragePlacementConfig, StoragePlacementRequest, StoragePlacementResolver, StoragePlacementRule,
+  ObjectStoreConfig, StoragePlacement, StoragePlacementConfig, StoragePlacementRequest, StoragePlacementResolver, StoragePlacementRule,
   FileUpload, FileUploadStatus, FileUploadStore, FileUsage, FileUsageStore, FileQuota,
   SigV4Credentials, SigV4Scope, SigV4Signature, SignRequestInput, PresignInput,
 } from './files/index.js';

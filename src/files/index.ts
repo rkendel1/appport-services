@@ -16,3 +16,5 @@ export { FeltDbFileStore, FeltDbFileAuditSink, fileCollectionNames, FILE_REFEREN
 export type { FileStore, FileAuditSink } from '../storage/files.js';
 export { ConfiguredPlacementResolver, PlacementError, STORAGE_PLACEMENT_PRECEDENCE } from './placement.js';
 export type { StoragePlacement, StoragePlacementConfig, StoragePlacementRequest, StoragePlacementResolver, StoragePlacementRule } from './placement.js';
+export { createObjectStore, OBJECT_STORE_PROVIDERS } from './stores.js';
+export type { ObjectStoreConfig } from './stores.js';

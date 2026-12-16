@@ -16,6 +16,7 @@ import { FeltDbObjectStore, type FileObjectStore } from '../files/objects.js';
 import { FeltDbFileUploadStore, FeltDbFileUsageStore } from '../files/uploads.js';
 import type { FileQuotaPolicy } from '../files/service.js';
 import type { StoragePlacementConfig, StoragePlacementResolver } from '../files/placement.js';
+import { createObjectStore, type ObjectStoreConfig } from '../files/stores.js';
 import type { IntelligenceProviderAdapter } from '../intelligence/providers.js';
 import { FeltDbIntelligenceUsageStore, type IntelligencePrice } from '../intelligence/usage.js';
 import { SERVICE_CAPABILITY_MANIFEST, type ServiceCapability } from '../authority/manifest.js';
@@ -203,8 +204,8 @@ export interface CreateServicesOptions extends FeltDBOptions {
   files?: {
     /** Where bytes live. Default: `FeltDbObjectStore` on the services' FeltDB instance. `false`: metadata only. */
     readonly objectStore?: FileObjectStore | false;
-    /** Further destinations, selected per file by `placement`. */
-    readonly objectStores?: readonly FileObjectStore[];
+    /** Further destinations, selected per file by `placement`: adapters, or configurations (`createObjectStore`). */
+    readonly objectStores?: readonly (FileObjectStore | ObjectStoreConfig)[];
     /** Where new files go: configuration (precedence: override, category, environment, application, organization, default) or a resolver. */
     readonly placement?: StoragePlacementConfig | StoragePlacementResolver;
     /** The environment these services run in, for placement's `environments` level. */
@@ -328,7 +329,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     ...(authority ? { authority } : {}),
     ...(objectStore || filesOptions?.objectStores?.length ? { uploads: new FeltDbFileUploadStore(db) } : {}),
     ...(objectStore ? { objectStore } : {}),
-    ...(filesOptions?.objectStores?.length ? { objectStores: filesOptions.objectStores } : {}),
+    ...(filesOptions?.objectStores?.length ? { objectStores: filesOptions.objectStores.map((store) => ('provider' in store && !('put' in store) ? createObjectStore(store) : store as FileObjectStore)) } : {}),
     ...(filesOptions?.placement ? { placement: filesOptions.placement } : {}),
     ...(filesOptions?.environment ? { environment: filesOptions.environment } : {}),
     usage: new FeltDbFileUsageStore(db),
