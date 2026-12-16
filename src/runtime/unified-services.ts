@@ -15,6 +15,7 @@ import { readCredentialBindings, type CredentialBindingsOptions, type Credential
 import { FeltDbObjectStore, type FileObjectStore } from '../files/objects.js';
 import { FeltDbFileUploadStore, FeltDbFileUsageStore } from '../files/uploads.js';
 import type { FileQuotaPolicy } from '../files/service.js';
+import type { StoragePlacementConfig, StoragePlacementResolver } from '../files/placement.js';
 import type { IntelligenceProviderAdapter } from '../intelligence/providers.js';
 import { FeltDbIntelligenceUsageStore, type IntelligencePrice } from '../intelligence/usage.js';
 import { SERVICE_CAPABILITY_MANIFEST, type ServiceCapability } from '../authority/manifest.js';
@@ -202,6 +203,12 @@ export interface CreateServicesOptions extends FeltDBOptions {
   files?: {
     /** Where bytes live. Default: `FeltDbObjectStore` on the services' FeltDB instance. `false`: metadata only. */
     readonly objectStore?: FileObjectStore | false;
+    /** Further destinations, selected per file by `placement`. */
+    readonly objectStores?: readonly FileObjectStore[];
+    /** Where new files go: configuration (precedence: override, category, environment, application, organization, default) or a resolver. */
+    readonly placement?: StoragePlacementConfig | StoragePlacementResolver;
+    /** The environment these services run in, for placement's `environments` level. */
+    readonly environment?: string;
     /** Per-tenant quota (fixed, or looked up per tenant). Enforced before every write. */
     readonly quota?: FileQuotaPolicy;
     readonly presignExpiresSeconds?: number;
@@ -319,7 +326,11 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     store: new FeltDbFileStore(db),
     auditSink: new FeltDbFileAuditSink(db),
     ...(authority ? { authority } : {}),
-    ...(objectStore ? { objectStore, uploads: new FeltDbFileUploadStore(db) } : {}),
+    ...(objectStore || filesOptions?.objectStores?.length ? { uploads: new FeltDbFileUploadStore(db) } : {}),
+    ...(objectStore ? { objectStore } : {}),
+    ...(filesOptions?.objectStores?.length ? { objectStores: filesOptions.objectStores } : {}),
+    ...(filesOptions?.placement ? { placement: filesOptions.placement } : {}),
+    ...(filesOptions?.environment ? { environment: filesOptions.environment } : {}),
     usage: new FeltDbFileUsageStore(db),
     ...(filesOptions?.quota ? { quota: filesOptions.quota } : {}),
     ...(outboundPolicy ? { destinationPolicy: outboundPolicy } : {}),

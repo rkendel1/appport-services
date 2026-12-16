@@ -1,7 +1,7 @@
 import { isCredentialRef } from '../authority/credentials.js';
 import { ServiceAuthorityError } from '../authority/errors.js';
 import type { OutboundHttpResponse } from '../authority/outbound.js';
-import type { FileObjectStore, ObjectPart, ObjectStoreContext, PresignedRequest } from './objects.js';
+import type { FileObjectStore, ObjectMetadata, ObjectPart, ObjectStoreContext, PresignedRequest, PresignPutOptions } from './objects.js';
 import { presignUrl, sha256Hex, signRequest, uriEncode, type SigV4Credentials } from './sigv4.js';
 
 export interface S3ObjectStoreOptions {
@@ -39,6 +39,7 @@ export interface S3ObjectStoreOptions {
  */
 export class S3ObjectStore implements FileObjectStore {
   readonly id: string;
+  readonly provider = 's3';
   readonly credentialRef: string;
   readonly minPartSize: number;
   readonly maxPartSize = 5 * 1024 * 1024 * 1024;
@@ -82,12 +83,16 @@ export class S3ObjectStore implements FileObjectStore {
     return new Uint8Array(response.body.buffer, response.body.byteOffset, response.body.byteLength);
   }
 
-  async head(key: string, context: ObjectStoreContext): Promise<{ readonly size: number } | null> {
-    const response = await this.call(context, 'HEAD', this.objectUrl(key), {}, [200], true);
+  async head(key: string, context: ObjectStoreContext): Promise<ObjectMetadata | null> {
+    const response = await this.call(context, 'HEAD', this.objectUrl(key), { headers: { 'x-amz-checksum-mode': 'ENABLED' } }, [200], true);
     if (response.status === 404) return null;
     const size = Number(response.headers['content-length']);
     if (!Number.isInteger(size) || size < 0) throw providerError('HEAD returned no content length');
-    return { size };
+    const contentType = response.headers['content-type'];
+    const sha256 = response.headers['x-amz-checksum-sha256'];
+    const checksum = sha256 && /^[A-Za-z0-9+/]{43}=$/.test(sha256) && !response.headers['x-amz-checksum-type']?.toUpperCase().includes('COMPOSITE')
+      ? `sha256:${Buffer.from(sha256, 'base64').toString('hex')}` : undefined;
+    return { size, ...(contentType ? { contentType } : {}), ...(checksum ? { checksum } : {}), ...(response.headers.etag ? { etag: response.headers.etag } : {}) };
   }
 
   async delete(key: string, context: ObjectStoreContext): Promise<void> {
@@ -129,8 +134,21 @@ export class S3ObjectStore implements FileObjectStore {
     await this.call(context, 'DELETE', url, {}, [200, 204], true);
   }
 
-  presignPut(key: string, options: { readonly expiresSeconds: number }, context: ObjectStoreContext): Promise<PresignedRequest> {
-    return this.presign(context, 'PUT', this.objectUrl(key), options.expiresSeconds);
+  /**
+   * A presigned single PUT constrained by signature: the content type, the exact
+   * length, and (`ifNoneMatch`) no overwrite of an existing object. A request
+   * that differs in any signed header is refused by the store. The returned
+   * `headers` are the ones the client must send; Content-Length is sent by the
+   * client's HTTP stack and must equal `size`.
+   */
+  async presignPut(key: string, options: PresignPutOptions, context: ObjectStoreContext): Promise<PresignedRequest> {
+    const headers: Record<string, string> = {
+      ...(options.contentType ? { 'content-type': options.contentType } : {}),
+      ...(options.ifNoneMatch ? { 'if-none-match': '*' } : {}),
+    };
+    const signed = { ...headers, ...(options.contentLength !== undefined ? { 'content-length': String(options.contentLength) } : {}) };
+    const request = await this.presign(context, 'PUT', this.objectUrl(key), options.expiresSeconds, signed);
+    return { ...request, headers, ...(options.contentLength !== undefined ? { size: options.contentLength } : {}) };
   }
 
   presignGet(key: string, options: { readonly expiresSeconds: number; readonly filename?: string; readonly contentType?: string }, context: ObjectStoreContext): Promise<PresignedRequest> {
@@ -151,10 +169,10 @@ export class S3ObjectStore implements FileObjectStore {
     return url;
   }
 
-  private presign(context: ObjectStoreContext, method: 'GET' | 'PUT', url: URL, expiresSeconds: number): Promise<PresignedRequest> {
+  private presign(context: ObjectStoreContext, method: 'GET' | 'PUT', url: URL, expiresSeconds: number, headers: Record<string, string> = {}): Promise<PresignedRequest> {
     return context.withSecret(async (secret) => {
       const date = context.now();
-      const signed = presignUrl({ method, url, credentials: this.credentials(secret), scope: { region: this.options.region, service: 's3' }, date, expiresSeconds });
+      const signed = presignUrl({ method, url, credentials: this.credentials(secret), scope: { region: this.options.region, service: 's3' }, date, expiresSeconds, headers });
       return { method, url: signed.url, headers: {}, expiresAt: new Date(date.getTime() + expiresSeconds * 1000).toISOString() };
     });
   }

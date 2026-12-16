@@ -169,7 +169,9 @@ test('S2: S3-compatible store: put/get through SigV4, presigned upload and downl
     assert.equal(upload.method, 'PUT');
     assert.match(upload.url, /X-Amz-Signature=[0-9a-f]{64}/);
     assert.doesNotMatch(upload.url, /test-secret-key/);
-    const put = await fetch(upload.url, { method: 'PUT', body: 'hello world' });
+    assert.deepEqual(upload.headers, { 'content-type': 'video/webm', 'if-none-match': '*' });
+    assert.equal(upload.size, 11);
+    const put = await fetch(upload.url, { method: 'PUT', body: 'hello world', headers: upload.headers });
     assert.equal(put.status, 200);
     const tampered = await fetch(upload.url.replace(/X-Amz-Expires=\d+/, 'X-Amz-Expires=604800'), { method: 'PUT', body: 'evil' });
     assert.equal(tampered.status, 403, 'the mock store refuses a tampered presigned URL');

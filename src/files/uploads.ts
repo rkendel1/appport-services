@@ -4,11 +4,16 @@ import type { StateFirstDB } from '@feltdb/core';
 
 import { boundedFind } from '../storage/bounded.js';
 import type { ObjectPart } from './objects.js';
+import type { StoragePlacement } from './placement.js';
 
 const UPLOADS = 'file_uploads';
 const USAGE = 'file_usage';
 
-export type FileUploadStatus = 'open' | 'completed' | 'aborted';
+/**
+ * `aborting`: a direct (presigned) upload was abandoned while its URL could still be used; the
+ * sweep removes whatever was written once the URL has expired, then marks it `aborted`.
+ */
+export type FileUploadStatus = 'open' | 'completed' | 'aborting' | 'aborted';
 
 /**
  * A resumable upload, persisted so it survives a restart: the file it
@@ -37,6 +42,13 @@ export interface FileUpload {
   /** An open upload past this time is aborted by `files.sweep`. */
   readonly expiresAt: string;
   readonly createdBy: string;
+  /** The intent's declared content type (direct uploads verify it). */
+  readonly contentType?: string;
+  /** The intent's declared `sha256:<hex>` (verified on confirmation). */
+  readonly checksum?: string;
+  readonly category?: string;
+  /** The placement decision, fixed when the upload began. */
+  readonly placement?: StoragePlacement;
   readonly __version: number;
 }
 

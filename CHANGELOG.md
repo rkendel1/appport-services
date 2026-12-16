@@ -4,6 +4,21 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+### Files: placement and verified direct uploads
+
+- **Placement.** `files.objectStores` (several named destinations) and `files.placement`
+  (`StoragePlacementConfig` or a `StoragePlacementResolver`; precedence override > category >
+  environment > application > organization > default). The decision is persisted on the file
+  (`placement`, `objectStore`, `provider`, `category`) and never changed by a configuration change.
+- **Constrained direct uploads.** `createUploadUrl` signs the exact length, content type and
+  `If-None-Match: *`; clients must send `upload.headers` (**contract change**). Optional `checksum`.
+- **Verified, idempotent confirmation.** `confirmUpload` checks the intent's expiry and the stored
+  object's size, type and checksum (computed from the object when the store reports none), records
+  the checksum, and returns an already-ready file unchanged.
+- **Retryable byte release.** A deleted file whose byte release failed is retried by `delete` and
+  `sweep` (`bytesReleasedAt`); abandoned direct-upload objects are removed after their URL expires.
+- `ObjectMetadata` from `head` (size, content type, checksum, etag); `PresignPutOptions`.
+
 ### Prodigi print fulfillment
 
 - **`@appport/prodigi` 0.1.0** (new package, published independently of the chain; no `@appport/services` change).
