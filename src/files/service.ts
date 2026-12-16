@@ -15,6 +15,7 @@ import type { EffectTools, ServiceGateway } from '../authority/gateway.js';
 import { sendOutboundRequest } from '../authority/outbound.js';
 import { requireVerifiedPrincipal, resolveTenant, type VerifiedPrincipal } from '../authority/principal.js';
 import type { FileObjectStore, ObjectPart, ObjectStoreContext, PresignedRequest } from './objects.js';
+import { ConfiguredPlacementResolver, PlacementError, validPlacementKey, type StoragePlacement, type StoragePlacementConfig, type StoragePlacementResolver } from './placement.js';
 import type { FileQuota, FileUpload, FileUploadStore, FileUsageStore } from './uploads.js';
 
 /** @deprecated Denials are reported as ServiceAuthorityError with code DENIED. */
@@ -43,6 +44,15 @@ export interface FileServiceOptions {
   readonly now?: () => Date;
   /** Where bytes live (`upload`, presigned and resumable uploads). Without it, only metadata records are kept. */
   readonly objectStore?: FileObjectStore;
+  /**
+   * Further destinations, by id. With `placement`, each new file's bytes go to the store placement
+   * chooses; `objectStore`, when given, is the default destination.
+   */
+  readonly objectStores?: readonly FileObjectStore[];
+  /** Chooses the destination of new files (configuration or a resolver). Default: `objectStore`. */
+  readonly placement?: StoragePlacementConfig | StoragePlacementResolver;
+  /** The environment this service runs in (placement's `environments` level). */
+  readonly environment?: string;
   /** Resumable upload sessions. Required for `beginUpload` and presigned uploads. */
   readonly uploads?: FileUploadStore;
   /** Per-tenant usage counters. With a quota, every write checks them first. */
@@ -67,6 +77,13 @@ const DEFAULT_PRESIGN_SECONDS = 900;
 const DEFAULT_UPLOAD_SECONDS = 86_400;
 /** A presigned single upload is a session whose provider upload id is this marker. */
 const PRESIGNED_SINGLE = 'presigned-single';
+/**
+ * Largest direct upload whose checksum the service verifies by reading the stored object (when
+ * the store does not report one). A larger direct upload is verified by size and type only, and
+ * may not declare a checksum.
+ */
+export const MAX_VERIFIED_DIRECT_UPLOAD_BYTES = MAX_INLINE_UPLOAD_BYTES;
+const CHECKSUM = /^sha256:[0-9a-f]{64}$/;
 
 /** A write would exceed the tenant's quota. Nothing was written. */
 export class FileQuotaExceededError extends ServiceAuthorityError {
@@ -78,9 +95,22 @@ export class FileQuotaExceededError extends ServiceAuthorityError {
 
 export class FileService {
   private readonly now: () => Date;
+  private readonly stores = new Map<string, FileObjectStore>();
+  private readonly placement?: StoragePlacementResolver;
 
   constructor(private readonly options: FileServiceOptions) {
     this.now = options.now ?? (() => new Date());
+    for (const store of [...(options.objectStore ? [options.objectStore] : []), ...(options.objectStores ?? [])]) {
+      if (!validPlacementKey(store.id)) throw new TypeError(`Object store id "${store.id}" is invalid`);
+      const existing = this.stores.get(store.id);
+      if (existing && existing !== store) throw new TypeError(`Two object stores share the id "${store.id}"`);
+      this.stores.set(store.id, store);
+    }
+    if (options.placement) {
+      this.placement = 'resolve' in options.placement ? options.placement : new ConfiguredPlacementResolver(options.placement);
+      const missing = this.placement.stores.filter((id) => !this.stores.has(id));
+      if (missing.length) throw new TypeError(`Placement names object stores that are not configured: ${missing.join(', ')}`);
+    }
   }
 
   async create(input: CreateFileInput, caller: AuthenticatedPrincipal): Promise<File> {
@@ -113,14 +143,14 @@ export class FileService {
   async upload(input: UploadFileInput, caller: AuthenticatedPrincipal): Promise<File> {
     const principal = requireVerifiedPrincipal(caller);
     const tenantId = resolveTenant(input, principal);
-    const store = this.objectStore();
+    const { store, placement } = this.place(tenantId, input);
     const bytes = bytesOf(input);
     if (bytes.byteLength > MAX_INLINE_UPLOAD_BYTES) throw new FileValidationError(`upload accepts at most ${MAX_INLINE_UPLOAD_BYTES} bytes; use beginUpload for larger files`);
     const owner = input.owner ?? principal.principalId;
     validateBytesInput({ ...input, owner });
     const lifecycle = this.lifecycleOf(input);
     await this.checkFileSize(tenantId, bytes.byteLength);
-    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'upload', store, { size: String(bytes.byteLength) }), this.bytesOptions(store), async (_context, tools) => {
+    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'upload', store, { size: String(bytes.byteLength), ...placementAttributes(placement) }), this.bytesOptions(store), async (_context, tools) => {
       const id = randomUUID();
       const storageKey = this.storageKey(tenantId, id);
       await this.reserve(tenantId, bytes.byteLength, 1);
@@ -133,7 +163,7 @@ export class FileService {
       const now = this.now().toISOString();
       const item: File = {
         id, tenantId, applicationId: this.gateway().application, owner, name: input.name, size: bytes.byteLength,
-        checksum: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, storageKey, objectStore: store.id, status: 'ready',
+        checksum: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, storageKey, ...this.placementFields(store, placement, input), status: 'ready',
         ...(input.contentType ? { contentType: input.contentType } : {}), ...(input.metadata ? { metadata: input.metadata } : {}), ...lifecycle,
         createdAt: now, updatedAt: now, __version: 1,
       };
@@ -178,51 +208,85 @@ export class FileService {
   async createUploadUrl(input: CreateUploadUrlInput, caller: AuthenticatedPrincipal): Promise<{ readonly file: File; readonly upload: PresignedRequest }> {
     const principal = requireVerifiedPrincipal(caller);
     const tenantId = resolveTenant(input, principal);
-    const store = this.objectStore();
+    const { store, placement } = this.place(tenantId, input);
     if (!store.presignPut) throw new FileValidationError(`The ${store.id} object store cannot presign URLs; use upload or beginUpload`);
     const uploads = this.uploadStore();
     const owner = input.owner ?? principal.principalId;
     validateBytesInput({ ...input, owner });
     validateSize(input.size, 0);
+    if (input.checksum !== undefined) {
+      if (typeof input.checksum !== 'string' || !CHECKSUM.test(input.checksum)) throw new FileValidationError('checksum must be sha256:<64 lowercase hex>');
+      if (input.size > MAX_VERIFIED_DIRECT_UPLOAD_BYTES) throw new FileValidationError(`A checksum can be verified for direct uploads of at most ${MAX_VERIFIED_DIRECT_UPLOAD_BYTES} bytes; use beginUpload for larger files`);
+    }
     const lifecycle = this.lifecycleOf(input);
     await this.checkFileSize(tenantId, input.size);
     const expiresSeconds = this.presignSeconds(input.expiresInSeconds);
-    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'presign-upload', store, { size: String(input.size) }), this.bytesOptions(store), async (_context, tools) => {
+    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'presign-upload', store, { size: String(input.size), ...placementAttributes(placement) }), this.bytesOptions(store), async (_context, tools) => {
       const id = randomUUID();
       const storageKey = this.storageKey(tenantId, id);
       const now = this.now();
       await this.reserve(tenantId, input.size, 1);
-      const upload = await store.presignPut!(storageKey, { expiresSeconds, ...(input.contentType ? { contentType: input.contentType } : {}) }, this.objectContext(tenantId, store, tools));
+      let upload: PresignedRequest;
+      try {
+        // Constrained by signature: exact length and type, and no overwrite once the object exists.
+        upload = await store.presignPut!(storageKey, { expiresSeconds, contentLength: input.size, ifNoneMatch: true, ...(input.contentType ? { contentType: input.contentType } : {}) }, this.objectContext(tenantId, store, tools));
+      } catch (error) {
+        await this.release(tenantId, input.size, 1);
+        throw error;
+      }
       const session: FileUpload = {
         id: randomUUID(), tenantId, applicationId: this.gateway().application, fileId: id, owner, storageKey, objectStore: store.id, providerUploadId: PRESIGNED_SINGLE,
         size: input.size, partSize: input.size, partCount: 1, parts: [], status: 'open', createdAt: now.toISOString(), updatedAt: now.toISOString(),
-        expiresAt: new Date(now.getTime() + expiresSeconds * 1000 + 60_000).toISOString(), createdBy: principal.principalId, __version: 1,
+        // A minute beyond the URL's own expiry: past this, nothing can still be written under the key.
+        expiresAt: new Date(now.getTime() + expiresSeconds * 1000 + 60_000).toISOString(), createdBy: principal.principalId,
+        ...(input.contentType ? { contentType: input.contentType } : {}), ...(input.checksum ? { checksum: input.checksum } : {}),
+        ...(input.category !== undefined ? { category: input.category } : {}), placement, __version: 1,
       };
-      const file: File = this.pendingFile(id, tenantId, owner, input, storageKey, store, session.id, lifecycle);
+      const file: File = this.pendingFile(id, tenantId, owner, input, storageKey, store, session.id, lifecycle, placement);
       await uploads.create(session);
       await this.options.store.create(file);
       return { file, upload };
     });
   }
 
-  /** Confirm a presigned upload: the stored size must equal the declared one. The file becomes `ready`. */
+  /**
+   * Confirm a direct (presigned) upload. The client's report is not trusted: the service inspects
+   * the stored object and requires the declared size, content type and (when declared, or when it
+   * can compute one) checksum. A mismatch, or an intent past its expiry, discards the upload.
+   * Idempotent: confirming a file that is already ready returns it.
+   */
   async confirmUpload(tenantId: string, fileId: string, caller: AuthenticatedPrincipal): Promise<File> {
     const principal = requireVerifiedPrincipal(caller);
     const tenant = resolveTenant({ tenantId }, principal);
     const file = await this.options.store.get(tenant, fileId);
-    if (!file || file.deletedAt || !this.owned(file) || file.status !== 'pending' || !file.uploadId) throw new FileNotFoundError();
+    if (!file || file.deletedAt || !this.owned(file) || !file.objectStore) throw new FileNotFoundError();
+    const store = this.storeOf(file);
+    if (file.status !== 'pending') {
+      // Already confirmed (a retry, or a concurrent confirmation that won): the same answer again.
+      return this.gateway().execute('files.write', principal, this.bytesResource(tenant, file.owner, 'confirm-upload', store, {}, file.id), this.bytesOptions(store), async () => file);
+    }
+    if (!file.uploadId) throw new FileNotFoundError();
     const session = await this.uploadStore().get(tenant, file.uploadId);
     if (!session || session.providerUploadId !== PRESIGNED_SINGLE || session.status !== 'open') throw new FileNotFoundError();
-    const store = this.storeOf(file);
     return this.gateway().execute('files.write', principal, this.bytesResource(tenant, file.owner, 'confirm-upload', store, {}, file.id), this.bytesOptions(store), async (_context, tools) => {
       const context = this.objectContext(tenant, store, tools);
+      const reject = async (message: string): Promise<never> => {
+        await this.discardUpload(session, file, store, context, principal);
+        throw new FileValidationError(`${message}; the upload was discarded`);
+      };
+      if (session.expiresAt <= this.now().toISOString()) return reject('The upload intent has expired');
       const stored = await store.head(file.storageKey, context);
       if (!stored) throw new FileValidationError('Nothing was uploaded for this file yet');
-      if (stored.size !== session.size) {
-        await this.discardUpload(session, file, store, context, principal);
-        throw new FileValidationError(`Uploaded ${stored.size} bytes, declared ${session.size}; the upload was discarded`);
+      if (stored.size !== session.size) return reject(`Uploaded ${stored.size} bytes, declared ${session.size}`);
+      if (session.contentType && stored.contentType && mediaType(stored.contentType) !== mediaType(session.contentType)) return reject(`Uploaded content type ${mediaType(stored.contentType)}, declared ${mediaType(session.contentType)}`);
+      let checksum = stored.checksum;
+      if (!checksum && session.size <= MAX_VERIFIED_DIRECT_UPLOAD_BYTES) {
+        const bytes = await store.get(file.storageKey, context);
+        if (bytes.byteLength !== session.size) return reject(`Uploaded ${bytes.byteLength} bytes, declared ${session.size}`);
+        checksum = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
       }
-      return this.finishUpload(session, file, principal);
+      if (session.checksum && checksum !== session.checksum) return reject('The uploaded bytes do not match the declared checksum');
+      return this.finishUpload(session, file, principal, checksum);
     });
   }
 
@@ -235,7 +299,7 @@ export class FileService {
   async beginUpload(input: BeginUploadInput, caller: AuthenticatedPrincipal): Promise<FileUploadView> {
     const principal = requireVerifiedPrincipal(caller);
     const tenantId = resolveTenant(input, principal);
-    const store = this.objectStore();
+    const { store, placement } = this.place(tenantId, input);
     const uploads = this.uploadStore();
     const owner = input.owner ?? principal.principalId;
     validateBytesInput({ ...input, owner });
@@ -245,7 +309,7 @@ export class FileService {
     const partSize = this.partSizeFor(input.size, input.partSize, store);
     const partCount = Math.max(1, Math.ceil(input.size / partSize));
     if (partCount > MAX_UPLOAD_PARTS) throw new FileValidationError(`An upload has at most ${MAX_UPLOAD_PARTS} parts; use a larger partSize`);
-    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'upload', store, { size: String(input.size) }), this.bytesOptions(store), async (_context, tools) => {
+    return this.gateway().execute('files.write', principal, this.bytesResource(tenantId, owner, 'upload', store, { size: String(input.size), ...placementAttributes(placement) }), this.bytesOptions(store), async (_context, tools) => {
       const id = randomUUID();
       const storageKey = this.storageKey(tenantId, id);
       const now = this.now();
@@ -260,10 +324,11 @@ export class FileService {
       const session: FileUpload = {
         id: randomUUID(), tenantId, applicationId: this.gateway().application, fileId: id, owner, storageKey, objectStore: store.id, providerUploadId,
         size: input.size, partSize, partCount, parts: [], status: 'open', createdAt: now.toISOString(), updatedAt: now.toISOString(),
-        expiresAt: new Date(now.getTime() + (this.options.uploadExpiresSeconds ?? DEFAULT_UPLOAD_SECONDS) * 1000).toISOString(), createdBy: principal.principalId, __version: 1,
+        expiresAt: new Date(now.getTime() + (this.options.uploadExpiresSeconds ?? DEFAULT_UPLOAD_SECONDS) * 1000).toISOString(), createdBy: principal.principalId,
+        ...(input.contentType ? { contentType: input.contentType } : {}), ...(input.category !== undefined ? { category: input.category } : {}), placement, __version: 1,
       };
       await uploads.create(session);
-      await this.options.store.create(this.pendingFile(id, tenantId, owner, input, storageKey, store, session.id, lifecycle));
+      await this.options.store.create(this.pendingFile(id, tenantId, owner, input, storageKey, store, session.id, lifecycle, placement));
       return uploadView(session);
     });
   }
@@ -360,47 +425,78 @@ export class FileService {
   }
 
   /**
-   * Lifecycle (`files.delete`, owner `*`, operation `lifecycle`): delete files
-   * whose `expiresAt` has passed (unless retention still holds them) and
-   * release their bytes, and abort uploads left open past their expiry. Run it
-   * from a schedule. Bounded by `limit` (default 100, at most 1000) per call.
+   * Lifecycle (`files.delete`, owner `*`, operation `lifecycle`): abort uploads left open past
+   * their expiry, remove whatever an abandoned direct upload wrote once its URL has expired,
+   * retry the byte release of deleted files that still hold bytes, and delete files whose
+   * `expiresAt` has passed (unless retention still holds them). Run it from a schedule. Each object
+   * store's work is a separately authorized effect (its own credential). Bounded by `limit`
+   * (default 100, at most 1000) per call.
    */
   async sweep(tenantId: string, caller: AuthenticatedPrincipal, options: { readonly limit?: number } = {}): Promise<FileSweepResult> {
     const principal = requireVerifiedPrincipal(caller);
     const tenant = resolveTenant({ tenantId }, principal);
     const limit = options.limit ?? 100;
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new FileValidationError('limit must be an integer from 1 to 1000');
-    const store = this.options.objectStore;
-    return this.gateway().execute('files.delete', principal, { type: 'file', tenantId: tenant, attributes: { owner: '*', operation: 'lifecycle', ...(store?.credentialRef ? { credentialRef: store.credentialRef } : {}) } }, { service: 'files', ...(store ? { provider: store.id } : {}), ...(store?.credentialRef ? { credentialRef: store.credentialRef as CredentialRef } : {}) }, async (_context, tools) => {
-      const now = this.now().toISOString();
-      const deleted: string[] = [];
-      const retained: string[] = [];
-      const abortedUploads: string[] = [];
-      let budget = limit;
-      if (this.options.uploads) {
-        const open = await this.options.uploads.listByStatus(tenant, 'open', limit + 1);
-        for (const session of open.filter((item) => item.applicationId === this.gateway().application && item.expiresAt <= now)) {
-          if (budget <= 0) break;
-          budget -= 1;
-          const sessionStore = this.storeById(session.objectStore);
+    const lifecycle = (store: FileObjectStore | undefined): ServiceResource => ({ type: 'file', tenantId: tenant, attributes: { owner: '*', operation: 'lifecycle', ...(store ? { objectStore: store.id } : {}), ...(store?.credentialRef ? { credentialRef: store.credentialRef } : {}) } });
+    // Authorize the sweep itself before reading anything.
+    await this.gateway().execute('files.delete', principal, lifecycle(undefined), { service: 'files' }, async () => undefined);
+    const now = this.now().toISOString();
+    const deleted: string[] = [];
+    const retained: string[] = [];
+    const abortedUploads: string[] = [];
+    const releasedBytes: string[] = [];
+    let budget = limit;
+    let complete = true;
+    type Work = (tools: EffectTools) => Promise<void>;
+    const byStore = new Map<string, Work[]>();
+    const queue = (storeId: string, work: Work) => byStore.set(storeId, [...(byStore.get(storeId) ?? []), work]);
+    const take = (): boolean => { if (budget <= 0) { complete = false; return false; } budget -= 1; return true; };
+    if (this.options.uploads) {
+      const open = await this.options.uploads.listByStatus(tenant, 'open', limit + 1);
+      for (const session of open.filter((item) => item.applicationId === this.gateway().application && item.expiresAt <= now)) {
+        if (!take()) break;
+        queue(session.objectStore, async (tools) => {
+          const store = this.storeById(session.objectStore);
           const file = await this.options.store.get(tenant, session.fileId);
-          await this.discardUpload(session, file, sessionStore, this.objectContext(tenant, sessionStore, tools), principal);
+          await this.discardUpload(session, file, store, this.objectContext(tenant, store, tools), principal);
           abortedUploads.push(session.id);
-        }
+        });
       }
-      const expired = (await this.options.store.list(tenant))
-        .filter((item) => this.owned(item) && !item.deletedAt && item.status !== 'pending' && item.expiresAt !== undefined && item.expiresAt <= now)
-        .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? '') || a.id.localeCompare(b.id));
-      let complete = true;
-      for (const item of expired) {
-        if (item.retainUntil && item.retainUntil > now) { retained.push(item.id); continue; }
-        if (budget <= 0) { complete = false; break; }
-        budget -= 1;
+      const aborting = await this.options.uploads.listByStatus(tenant, 'aborting', limit + 1);
+      for (const session of aborting.filter((item) => item.applicationId === this.gateway().application && item.expiresAt <= now)) {
+        if (!take()) break;
+        queue(session.objectStore, async (tools) => {
+          const store = this.storeById(session.objectStore);
+          await this.removeAbandonedObject(session, store, this.objectContext(tenant, store, tools));
+          releasedBytes.push(session.fileId);
+        });
+      }
+    }
+    const records = (await this.options.store.list(tenant)).filter((item) => this.owned(item));
+    for (const item of records.filter((file) => file.deletedAt && file.objectStore && !file.bytesReleasedAt && file.status !== 'pending')) {
+      if (!take()) break;
+      queue(item.objectStore!, async (tools) => {
+        if (await this.releaseBytes(item, tools)) releasedBytes.push(item.id);
+      });
+    }
+    const expired = records
+      .filter((item) => !item.deletedAt && item.status !== 'pending' && item.expiresAt !== undefined && item.expiresAt <= now)
+      .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? '') || a.id.localeCompare(b.id));
+    for (const item of expired) {
+      if (item.retainUntil && item.retainUntil > now) { retained.push(item.id); continue; }
+      if (!take()) break;
+      queue(item.objectStore ?? '', async (tools) => {
         await this.deleteRecord(item, principal, tools, 'file.expired');
         deleted.push(item.id);
-      }
-      return { deleted, retained, abortedUploads, complete };
-    });
+      });
+    }
+    for (const [storeId, work] of byStore) {
+      const store = storeId ? this.storeById(storeId) : undefined;
+      await this.gateway().execute('files.delete', principal, lifecycle(store), store ? this.bytesOptions(store) : { service: 'files' }, async (_context, tools) => {
+        for (const item of work) await item(tools);
+      });
+    }
+    return { deleted, retained, abortedUploads, ...(releasedBytes.length ? { releasedBytes } : {}), complete };
   }
 
   async get(tenantId: string, id: string, caller: AuthenticatedPrincipal): Promise<File> {
@@ -474,7 +570,16 @@ export class FileService {
   async delete(tenantId: string, id: string, caller: AuthenticatedPrincipal): Promise<void> {
     const principal = requireVerifiedPrincipal(caller);
     const current = await this.options.store.get(resolveTenant({ tenantId }, principal), id);
-    if (!current || current.deletedAt || current.status === 'pending' || !this.owned(current)) return;
+    if (!current || current.status === 'pending' || !this.owned(current)) return;
+    if (current.deletedAt) {
+      // Deleted already. If its byte release failed, this retry finishes it (the outbox's retry path).
+      if (!current.objectStore || current.bytesReleasedAt) return;
+      const store = this.storeOf(current);
+      await this.gateway().execute('files.delete', principal, { ...fileResource(current), attributes: { owner: current.owner, operation: 'release-bytes', objectStore: store.id, ...(store.credentialRef ? { credentialRef: store.credentialRef } : {}) } }, this.bytesOptions(store), async (_context, tools) => {
+        await this.releaseBytes(current, tools);
+      });
+      return;
+    }
     const store = current.objectStore ? this.storeOf(current) : undefined;
     const resource = store ? { ...fileResource(current), attributes: { owner: current.owner, objectStore: store.id, ...(store.credentialRef ? { credentialRef: store.credentialRef } : {}) } } : fileResource(current);
     await this.gateway().execute('files.delete', principal, resource, store ? this.bytesOptions(store) : { service: 'files' }, async (_context, tools) => {
@@ -487,28 +592,52 @@ export class FileService {
 
   private async deleteRecord(current: File, principal: VerifiedPrincipal, tools: EffectTools, type: 'file.deleted' | 'file.expired'): Promise<void> {
     const now = this.now().toISOString();
+    // The record is soft-deleted (durably) before any byte is touched: a failure below leaves a
+    // deleted record that still holds bytes, which `delete` and `sweep` release on retry.
     const updated = await this.options.store.update(current.id, current.__version, { deletedAt: now, updatedAt: now });
     if (!updated) throw new FileValidationError('File was modified concurrently');
     await this.release(current.tenantId, current.size, 1);
-    if (current.objectStore) await this.releaseBytes(current, tools);
     await this.audit(type, updated, principal);
+    if (current.objectStore) await this.releaseBytes(updated, tools);
   }
 
-  /** Delete stored bytes no live file names any more. An uncertain answer keeps them. */
-  private async releaseBytes(file: File, tools: EffectTools): Promise<void> {
+  /**
+   * Release a deleted file's claim on its bytes: delete the object unless another live file names
+   * the same key. Records the release (`bytesReleasedAt`). An uncertain reference answer keeps the
+   * bytes and leaves the release for a later retry. Returns whether the release was recorded.
+   */
+  private async releaseBytes(file: File, tools: EffectTools): Promise<boolean> {
     const find = this.options.store.findByStorageKey?.bind(this.options.store);
-    if (!find) return;
+    if (!find) return false;
     const { records, exhausted } = await find(file.tenantId, file.storageKey, FILE_REFERENCE_EXAMINATION_LIMIT);
-    if (!exhausted || records.some((item) => item.id !== file.id && !item.deletedAt)) return;
-    const store = this.storeOf(file);
-    await store.delete(file.storageKey, this.objectContext(file.tenantId, store, tools));
+    if (!exhausted) return false;
+    if (!records.some((item) => item.id !== file.id && !item.deletedAt)) {
+      const store = this.storeOf(file);
+      await store.delete(file.storageKey, this.objectContext(file.tenantId, store, tools));
+    }
+    const current = await this.options.store.get(file.tenantId, file.id);
+    if (!current || current.bytesReleasedAt) return true;
+    const now = this.now().toISOString();
+    return Boolean(await this.options.store.update(current.id, current.__version, { bytesReleasedAt: now, updatedAt: now }));
   }
 
-  private async finishUpload(session: FileUpload, file: File, principal: VerifiedPrincipal): Promise<File> {
+  /** After an abandoned direct upload's URL has expired: remove anything written under its key. */
+  private async removeAbandonedObject(session: FileUpload, store: FileObjectStore, context: ObjectStoreContext): Promise<void> {
+    const find = this.options.store.findByStorageKey?.bind(this.options.store);
+    const referenced = find ? await find(session.tenantId, session.storageKey, FILE_REFERENCE_EXAMINATION_LIMIT) : undefined;
+    if (!referenced || !referenced.exhausted || referenced.records.some((item) => !item.deletedAt && item.status !== 'pending')) {
+      throw new FileValidationError('An abandoned upload\'s key is still referenced; its object is kept');
+    }
+    await store.delete(session.storageKey, context);
+    const closed = await this.uploadStore().update({ ...session, status: 'aborted', updatedAt: this.now().toISOString() }, session.__version);
+    if (!closed) throw new FileValidationError('The upload changed concurrently');
+  }
+
+  private async finishUpload(session: FileUpload, file: File, principal: VerifiedPrincipal, checksum?: string): Promise<File> {
     const now = this.now().toISOString();
     const closed = await this.uploadStore().update({ ...session, status: 'completed', updatedAt: now }, session.__version);
     if (!closed) throw new FileValidationError('The upload changed concurrently; ask uploadStatus and try again');
-    const ready = await this.options.store.update(file.id, file.__version, { status: 'ready', size: session.size, uploadId: undefined, updatedAt: now });
+    const ready = await this.options.store.update(file.id, file.__version, { status: 'ready', size: session.size, uploadId: undefined, ...(checksum ? { checksum } : {}), updatedAt: now });
     if (!ready) throw new FileValidationError('File was modified concurrently');
     await this.audit('file.uploaded', ready, principal);
     return ready;
@@ -516,7 +645,10 @@ export class FileService {
 
   private async discardUpload(session: FileUpload, file: File | null, store: FileObjectStore, context: ObjectStoreContext, principal: VerifiedPrincipal): Promise<FileUpload> {
     const now = this.now().toISOString();
-    const aborted = await this.uploadStore().update({ ...session, status: 'aborted', updatedAt: now }, session.__version);
+    // A direct upload's URL may still be usable: the session stays `aborting` until the sweep
+    // removes whatever was written after the URL expired.
+    const urlLive = session.providerUploadId === PRESIGNED_SINGLE && session.expiresAt > now;
+    const aborted = await this.uploadStore().update({ ...session, status: urlLive ? 'aborting' : 'aborted', updatedAt: now }, session.__version);
     if (!aborted) throw new FileValidationError('The upload changed concurrently; ask uploadStatus and try again');
     if (session.providerUploadId === PRESIGNED_SINGLE) await store.delete(session.storageKey, context).catch(() => undefined);
     else await store.abortMultipart(session.storageKey, session.providerUploadId, session.parts, context).catch(() => undefined);
@@ -559,10 +691,10 @@ export class FileService {
     return item;
   }
 
-  private pendingFile(id: string, tenantId: string, owner: string, input: FileBytesInput & { readonly size: number }, storageKey: string, store: FileObjectStore, uploadId: string, lifecycle: Partial<File>): File {
+  private pendingFile(id: string, tenantId: string, owner: string, input: FileBytesInput & { readonly size: number }, storageKey: string, store: FileObjectStore, uploadId: string, lifecycle: Partial<File>, placement: StoragePlacement): File {
     const now = this.now().toISOString();
     return {
-      id, tenantId, applicationId: this.gateway().application, owner, name: input.name, size: input.size, storageKey, objectStore: store.id, status: 'pending', uploadId,
+      id, tenantId, applicationId: this.gateway().application, owner, name: input.name, size: input.size, storageKey, ...this.placementFields(store, placement, input), status: 'pending', uploadId,
       ...(input.contentType ? { contentType: input.contentType } : {}), ...(input.metadata ? { metadata: input.metadata } : {}), ...lifecycle,
       createdAt: now, updatedAt: now, __version: 1,
     };
@@ -591,14 +723,40 @@ export class FileService {
     return `${this.gateway().application}/${tenantId}/${fileId}`;
   }
 
-  private objectStore(): FileObjectStore {
-    if (!this.options.objectStore) throw new FileValidationError('No object store is configured; files keeps metadata only on this host');
-    return this.options.objectStore;
+  /**
+   * The destination of a new file: decided here once, from the placement configuration (or the
+   * single configured store), and persisted with the file and its upload session.
+   */
+  private place(tenantId: string, input: FileBytesInput): { readonly store: FileObjectStore; readonly placement: StoragePlacement } {
+    if (input.category !== undefined && !validPlacementKey(input.category)) throw new FileValidationError('category must be 1-128 letters, digits, ".", "_", ":" or "-"');
+    if (input.placement !== undefined && !this.placement) throw new FileValidationError('This host has no placement configuration; placement cannot be requested');
+    let placement: StoragePlacement;
+    if (this.placement) {
+      try {
+        placement = this.placement.resolve({
+          tenantId, applicationId: this.gateway().application,
+          ...(this.options.environment ? { environment: this.options.environment } : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.placement !== undefined ? { override: input.placement } : {}),
+        });
+      } catch (error) {
+        if (error instanceof PlacementError) throw new FileValidationError(error.message);
+        throw error;
+      }
+    } else {
+      if (!this.options.objectStore) throw new FileValidationError('No object store is configured; files keeps metadata only on this host');
+      placement = { store: this.options.objectStore.id, rule: 'default' };
+    }
+    return { store: this.storeById(placement.store), placement };
+  }
+
+  private placementFields(store: FileObjectStore, placement: StoragePlacement, input: FileBytesInput): Partial<File> {
+    return { objectStore: store.id, provider: store.provider ?? store.id, placement, ...(input.category !== undefined ? { category: input.category } : {}) };
   }
 
   private storeById(id: string): FileObjectStore {
-    const store = this.objectStore();
-    if (store.id !== id) throw new FileValidationError(`The file's bytes are in the "${id}" object store, which this host does not configure`);
+    const store = this.stores.get(id);
+    if (!store) throw new FileValidationError(this.stores.size ? `The file's bytes are in the "${id}" object store, which this host does not configure` : 'No object store is configured; files keeps metadata only on this host');
     return store;
   }
 
@@ -708,10 +866,20 @@ function mutableFields(input: Partial<Record<(typeof MUTABLE_FILE_FIELDS)[number
 
 type FileAuditEventType = 'file.created' | 'file.updated' | 'file.deleted' | 'file.uploaded' | 'file.upload.aborted' | 'file.expired';
 
+/** Attributes AuthBoundry sees for a placement: an explicit override is visible to policy. */
+function placementAttributes(placement: StoragePlacement): Record<string, string> {
+  return { placementRule: placement.rule, ...(placement.rule === 'override' ? { placementOverride: placement.store } : {}) };
+}
+
+/** `type/subtype`, lower case, without parameters. */
+function mediaType(value: string): string {
+  return value.split(';')[0]!.trim().toLowerCase();
+}
+
 function uploadView(session: FileUpload): FileUploadView {
   const received = session.parts.map((part) => part.partNumber).sort((a, b) => a - b);
   return {
-    uploadId: session.id, fileId: session.fileId, status: session.status, size: session.size, partSize: session.partSize, partCount: session.partCount,
+    uploadId: session.id, fileId: session.fileId, status: session.status === 'aborting' ? 'aborted' : session.status, size: session.size, partSize: session.partSize, partCount: session.partCount,
     receivedParts: received, missingParts: missingParts(session), receivedBytes: session.parts.reduce((sum, part) => sum + part.size, 0),
     expiresAt: session.expiresAt, objectStore: session.objectStore,
   };

@@ -27,6 +27,32 @@ export interface PresignedRequest {
   /** Headers the client must send with the request (none for a plain presigned URL). */
   readonly headers: Readonly<Record<string, string>>;
   readonly expiresAt: string;
+  /**
+   * Exact body length the store will accept, when the request is constrained to one size (the
+   * length is part of the signature; browsers send Content-Length themselves).
+   */
+  readonly size?: number;
+}
+
+/** What the store reports about a stored object. */
+export interface ObjectMetadata {
+  readonly size: number;
+  /** Content type the object was stored with, when the store records one. */
+  readonly contentType?: string;
+  /** `sha256:<hex>` of the whole object, when the store reports one. */
+  readonly checksum?: string;
+  /** Store-defined version tag (S3: the ETag). */
+  readonly etag?: string;
+}
+
+/** Constraints a presigned single upload carries; the store enforces those it can sign. */
+export interface PresignPutOptions {
+  readonly expiresSeconds: number;
+  readonly contentType?: string;
+  /** Exact byte length (signed: a body of any other length is refused). */
+  readonly contentLength?: number;
+  /** Refuse the write when an object already exists at the key (no overwrite after completion). */
+  readonly ifNoneMatch?: boolean;
 }
 
 export interface ObjectPart {
@@ -45,6 +71,8 @@ export interface ObjectPart {
 export interface FileObjectStore {
   /** Recorded on each file (`objectStore`) and in evidence as the provider. */
   readonly id: string;
+  /** Provider kind (`feltdb`, `s3`), recorded on each file beside the store id. Default: the id. */
+  readonly provider?: string;
   /** Credential reference the store needs (S3 secret access key); resolved per operation. */
   readonly credentialRef?: string;
   /** Smallest part (other than the last) a resumable upload may use. */
@@ -53,8 +81,8 @@ export interface FileObjectStore {
   readonly maxPartSize: number;
   put(key: string, bytes: Uint8Array, options: { readonly contentType?: string }, context: ObjectStoreContext): Promise<{ readonly size: number }>;
   get(key: string, context: ObjectStoreContext): Promise<Uint8Array>;
-  /** Size of a stored object, or null when absent. */
-  head(key: string, context: ObjectStoreContext): Promise<{ readonly size: number } | null>;
+  /** What the store reports about an object (size at least), or null when absent. */
+  head(key: string, context: ObjectStoreContext): Promise<ObjectMetadata | null>;
   delete(key: string, context: ObjectStoreContext): Promise<void>;
   /** Start a multipart (resumable) upload; returns the store's upload id. */
   createMultipart(key: string, options: { readonly contentType?: string }, context: ObjectStoreContext): Promise<string>;
@@ -62,7 +90,7 @@ export interface FileObjectStore {
   completeMultipart(key: string, uploadId: string, parts: readonly ObjectPart[], context: ObjectStoreContext): Promise<{ readonly size: number }>;
   abortMultipart(key: string, uploadId: string, parts: readonly ObjectPart[], context: ObjectStoreContext): Promise<void>;
   /** Presigned single-request upload. Absent: the store cannot presign (FeltDB). */
-  presignPut?(key: string, options: { readonly expiresSeconds: number; readonly contentType?: string }, context: ObjectStoreContext): Promise<PresignedRequest>;
+  presignPut?(key: string, options: PresignPutOptions, context: ObjectStoreContext): Promise<PresignedRequest>;
   presignGet?(key: string, options: { readonly expiresSeconds: number; readonly filename?: string; readonly contentType?: string }, context: ObjectStoreContext): Promise<PresignedRequest>;
   presignPart?(key: string, uploadId: string, partNumber: number, options: { readonly expiresSeconds: number }, context: ObjectStoreContext): Promise<PresignedRequest>;
 }
@@ -106,6 +134,7 @@ export const DEFAULT_FELTDB_CHUNK_BYTES = 512 * 1024;
  */
 export class FeltDbObjectStore implements FileObjectStore {
   readonly id = 'feltdb';
+  readonly provider = 'feltdb';
   readonly minPartSize = 1;
   readonly maxPartSize = 64 * 1024 * 1024;
   private readonly chunkBytes: number;
@@ -139,9 +168,9 @@ export class FeltDbObjectStore implements FileObjectStore {
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
-  async head(key: string, context: ObjectStoreContext): Promise<{ readonly size: number } | null> {
+  async head(key: string, context: ObjectStoreContext): Promise<ObjectMetadata | null> {
     const manifest = await this.manifest(context.tenantId, key);
-    return manifest ? { size: manifest.size } : null;
+    return manifest ? { size: manifest.size, checksum: manifest.checksum, ...(manifest.contentType ? { contentType: manifest.contentType } : {}) } : null;
   }
 
   async delete(key: string, context: ObjectStoreContext): Promise<void> {

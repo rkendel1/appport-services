@@ -24,7 +24,7 @@ verified against AWS's published examples.
 | --- | --- | --- |
 | `upload({ name, data \| dataBase64, contentType?, owner?, metadata?, retainUntil?, expiresAt? })` | `files.write` / `upload` | one call, up to `MAX_INLINE_UPLOAD_BYTES` (64 MiB) |
 | `download(tenantId, id)` → `{ file, bytes }` | `files.read` / `download` | |
-| `createUploadUrl({ name, size, ... , expiresInSeconds? })` → `{ file, upload }`, then `confirmUpload(tenantId, fileId)` | `files.write` / `presign-upload`, `confirm-upload` | S3; the file is `pending` until the stored size is checked |
+| `createUploadUrl({ name, size, contentType?, checksum?, category?, placement?, ... , expiresInSeconds? })` → `{ file, upload }`, then `confirmUpload(tenantId, fileId)` | `files.write` / `presign-upload`, `confirm-upload` | S3; direct upload (below); the file is `pending` until the stored object is verified |
 | `createDownloadUrl(tenantId, id, { expiresInSeconds?, filename? })` | `files.read` / `presign-download` | S3 |
 | `beginUpload({ name, size, partSize?, ... })` → `FileUploadView` | `files.write` / `upload` | resumable |
 | `uploadPart(tenantId, uploadId, partNumber, bytes \| base64)` | `files.write` / `upload-part` | re-sending a part replaces it |
@@ -33,13 +33,78 @@ verified against AWS's published examples.
 | `completeUpload(tenantId, uploadId, { parts? })` | `files.write` / `complete-upload` | `parts`: ETags of presigned parts |
 | `abortUpload(tenantId, uploadId)` | `files.write` / `abort-upload` | releases parts and quota |
 | `usage(tenantId)` → `{ bytes, files, quota? }` | `files.read` / `usage` | |
-| `sweep(tenantId, { limit? })` → `{ deleted, retained, abortedUploads, complete }` | `files.delete` / `lifecycle` | run it from a schedule |
+| `sweep(tenantId, { limit? })` → `{ deleted, retained, abortedUploads, releasedBytes?, complete }` | `files.delete` / `lifecycle` | run it from a schedule |
 
 Through `invoke`, the same operations are `files.write` / `files.read` / `files.delete` with
 `operation` in the input (bytes as `dataBase64`).
 
 Resumable uploads are durable (`file_uploads`): the session holds the store's multipart upload id,
 the part size and every part received. Each part except the last is exactly `partSize` bytes.
+
+## Placement
+
+Destinations can be described as data (`ObjectStoreConfig`: `{ provider: 's3', id, bucket, region,
+endpoint?, forcePathStyle?, accessKeyId, credentialRef, prefix? }`) and built with `createObjectStore`;
+`files.objectStores` accepts either form. Runtimes that host applications pass configurations
+through and carry no provider code. Only `s3` (AWS S3 and S3-compatible stores) is provided.
+
+A host may configure several object stores (`files.objectStores`, each with its own `id` and
+credential) and a placement configuration that chooses where each **new** file's bytes go:
+
+```ts
+createServices({ files: {
+  objectStores: [primaryS3, euS3, archiveS3],
+  environment: 'production',
+  placement: {
+    default: 'primary',                       // platform default
+    organizations: { 'tenant-eu': 'eu' },      // tenant (organization)
+    applications: { meetings: 'primary' },     // application
+    environments: { staging: 'archive' },      // environment
+    categories: { exports: 'archive' },        // file category (the caller's `category`)
+    overridable: ['archive'],                  // stores a caller may name in `placement`
+  },
+} });
+```
+
+Precedence, highest first: explicit override, category, environment, application, organization,
+default (`STORAGE_PLACEMENT_PRECEDENCE`); a level without a matching entry inherits from the next.
+Resolution is deterministic. An explicit `placement` is accepted only for stores listed in
+`overridable`, and the write carries `placementOverride: <store>` as a resource attribute, so
+AuthBoundry policy can refuse it; every byte write carries `placementRule`. A host may pass its own
+`StoragePlacementResolver` instead of the configuration.
+
+The decision is made once, when the upload begins, and persisted with the file (`objectStore`,
+`provider`, `placement: { store, rule, key? }`, `category`) and its upload session. Downloads,
+presigned downloads and deletes always use the recorded store. Changing the configuration places new
+files elsewhere and never moves existing files or changes their ids; a store that still holds files
+must stay configured. Moving existing bytes is a separate, explicit operation (not provided yet).
+
+## Direct uploads (browser to storage)
+
+`createUploadUrl` returns a presigned single `PUT` for the chosen store. The URL is short-lived
+(`presignExpiresSeconds`, default 900) and signed over the exact length (`upload.size`; the client's
+HTTP stack sends `Content-Length`), the declared content type, and `If-None-Match: *` (no overwrite
+once the object exists). The client must send `upload.headers` exactly; a request that differs is
+refused by the store. The object key is `<application>/<tenant>/<random uuid>`. No credential,
+credential reference or session token is returned: the store's secret stays in custody and is used
+only to sign. The bucket needs a CORS rule allowing `PUT` with `content-type` and `if-none-match`
+from the application's origin; buckets stay private (downloads use presigned `GET`).
+
+`confirmUpload` does not trust the client: it inspects the stored object and requires the declared
+size, the declared content type (when the store reports one) and the checksum. The checksum is the
+store's own when it reports one, otherwise the service reads the object and computes it (direct
+uploads up to `MAX_VERIFIED_DIRECT_UPLOAD_BYTES`, 64 MiB; a larger direct upload may not declare a
+checksum and is verified by size and type, larger files should use resumable uploads). The verified
+checksum is recorded on the file. A mismatch, or an intent past its expiry, discards the upload and
+releases its quota. Confirmation is idempotent: confirming a file that is already ready returns it.
+
+An abandoned direct upload (aborted, rejected, or expired) whose URL might still be used is kept as
+`aborting` until the URL has expired; `sweep` then removes whatever was written under the key and
+marks it `aborted` (`releasedBytes`). Keys are only ever issued with an intent, so no object exists
+without a record.
+
+**Contract change (0.25):** the presigned upload is now constrained; a client that sent the `PUT`
+without `upload.headers` is refused. FeltKit and AppBoundry did not use `createUploadUrl` before this.
 
 ## Quotas
 
@@ -54,3 +119,8 @@ refused with `QUOTA_EXCEEDED` (HTTP 413) before any byte is written.
 extended, never shortened. `expiresAt`: `sweep` deletes the file after then (once retention allows) and
 releases its bytes when no other live file names the same storage key. Open uploads past their expiry
 are aborted by `sweep`.
+
+Deletion is a durable soft delete first (`deletedAt`), then the byte release. If the release fails
+(the store is unreachable), the record stays deleted and not served, and holds its bytes until a
+retry: calling `delete` again (an outbox's retry) or `sweep` releases them and records
+`bytesReleasedAt`. Bytes that another live record still names are never deleted.

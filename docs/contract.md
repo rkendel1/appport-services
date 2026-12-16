@@ -23,7 +23,7 @@ const contract = {
 | `SERVICE_COLLECTIONS` | Every collection the services store, by name, declared once: each field's FeltDB type, `required`, `nullable`. |
 | `SERVICE_REQUIREMENTS` | Per service: the collections it stores and the services it needs. |
 | `SERVICE_NAMES`, `ServiceName` | `files`, `notifications`, `configuration`, `apiKeys`, `webhooks`, `jobs`, `schedules`, `intelligence`. |
-| `SERVICES_CONTRACT_VERSION` | Bumped when a declaration changes in a way a promoted contract must follow. 2 (0.13.1): `job_audit_events.jobType` and `webhook_audit_events.eventType`, written by the transaction context. 3 (0.18.0): `files_by_storage_key`. 4 (unreleased): `notifications_by_recipient` and `notifications_by_recipient_type`. |
+| `SERVICES_CONTRACT_VERSION` | Bumped when a declaration changes in a way a promoted contract must follow. 2 (0.13.1): `job_audit_events.jobType` and `webhook_audit_events.eventType`, written by the transaction context. 3 (0.18.0): `files_by_storage_key`. 4: `notifications_by_recipient` and `notifications_by_recipient_type`. 5: file bytes, uploads, usage and intelligence metering (see the source comment). 6 (unreleased): storage placement and verified direct uploads (`files.[provider, placement, category, bytesReleasedAt]`, `file_uploads.[contentType, checksum, category, placement]`). |
 
 What a service stores:
 

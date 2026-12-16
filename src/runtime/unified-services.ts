@@ -15,6 +15,8 @@ import { readCredentialBindings, type CredentialBindingsOptions, type Credential
 import { FeltDbObjectStore, type FileObjectStore } from '../files/objects.js';
 import { FeltDbFileUploadStore, FeltDbFileUsageStore } from '../files/uploads.js';
 import type { FileQuotaPolicy } from '../files/service.js';
+import type { StoragePlacementConfig, StoragePlacementResolver } from '../files/placement.js';
+import { createObjectStore, type ObjectStoreConfig } from '../files/stores.js';
 import type { IntelligenceProviderAdapter } from '../intelligence/providers.js';
 import { FeltDbIntelligenceUsageStore, type IntelligencePrice } from '../intelligence/usage.js';
 import { SERVICE_CAPABILITY_MANIFEST, type ServiceCapability } from '../authority/manifest.js';
@@ -202,8 +204,20 @@ export interface CreateServicesOptions extends FeltDBOptions {
   files?: {
     /** Where bytes live. Default: `FeltDbObjectStore` on the services' FeltDB instance. `false`: metadata only. */
     readonly objectStore?: FileObjectStore | false;
+    /** Further destinations, selected per file by `placement`: adapters, or configurations (`createObjectStore`). */
+    readonly objectStores?: readonly (FileObjectStore | ObjectStoreConfig)[];
+    /** Where new files go: configuration (precedence: override, category, environment, application, organization, default) or a resolver. */
+    readonly placement?: StoragePlacementConfig | StoragePlacementResolver;
+    /** The environment these services run in, for placement's `environments` level. */
+    readonly environment?: string;
     /** Per-tenant quota (fixed, or looked up per tenant). Enforced before every write. */
     readonly quota?: FileQuotaPolicy;
+    /**
+     * Destination policy for the object stores only (reading back, deleting, uploading from the host). Default:
+     * `outboundDestinationPolicy`. A host whose operator configured a store on a private or loopback address
+     * admits it here, without widening integrations, webhooks or intelligence. Trusted host code only.
+     */
+    readonly destinationPolicy?: WebhookDestinationPolicy;
     readonly presignExpiresSeconds?: number;
     readonly uploadExpiresSeconds?: number;
     readonly partSize?: number;
@@ -319,10 +333,14 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     store: new FeltDbFileStore(db),
     auditSink: new FeltDbFileAuditSink(db),
     ...(authority ? { authority } : {}),
-    ...(objectStore ? { objectStore, uploads: new FeltDbFileUploadStore(db) } : {}),
+    ...(objectStore || filesOptions?.objectStores?.length ? { uploads: new FeltDbFileUploadStore(db) } : {}),
+    ...(objectStore ? { objectStore } : {}),
+    ...(filesOptions?.objectStores?.length ? { objectStores: filesOptions.objectStores.map((store) => ('provider' in store && !('put' in store) ? createObjectStore(store) : store as FileObjectStore)) } : {}),
+    ...(filesOptions?.placement ? { placement: filesOptions.placement } : {}),
+    ...(filesOptions?.environment ? { environment: filesOptions.environment } : {}),
     usage: new FeltDbFileUsageStore(db),
     ...(filesOptions?.quota ? { quota: filesOptions.quota } : {}),
-    ...(outboundPolicy ? { destinationPolicy: outboundPolicy } : {}),
+    ...(filesOptions?.destinationPolicy ?? outboundPolicy ? { destinationPolicy: filesOptions?.destinationPolicy ?? outboundPolicy } : {}),
     ...(filesOptions?.presignExpiresSeconds ? { presignExpiresSeconds: filesOptions.presignExpiresSeconds } : {}),
     ...(filesOptions?.uploadExpiresSeconds ? { uploadExpiresSeconds: filesOptions.uploadExpiresSeconds } : {}),
     ...(filesOptions?.partSize ? { partSize: filesOptions.partSize } : {}),

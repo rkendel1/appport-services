@@ -17,7 +17,7 @@ export interface MockS3 {
   close(): Promise<void>;
 }
 
-export async function mockS3(options: { readonly bucket: string; readonly region: string; readonly credentials: SigV4Credentials }): Promise<MockS3> {
+export async function mockS3(options: { readonly bucket: string; readonly region: string; readonly credentials: SigV4Credentials; readonly port?: number }): Promise<MockS3> {
   const objects = new Map<string, Buffer>();
   const multipart = new Map<string, Map<number, Buffer>>();
   const requests: MockS3['requests'] = [];
@@ -82,7 +82,7 @@ export async function mockS3(options: { readonly bucket: string; readonly region
     if (req.method === 'GET') return reply(200, object as unknown as string, { 'content-type': 'application/octet-stream', ...(url.searchParams.get('response-content-disposition') ? { 'content-disposition': url.searchParams.get('response-content-disposition')! } : {}) });
     reply(405);
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
   endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { endpoint, objects, requests, multipart, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }

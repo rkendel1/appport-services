@@ -69,8 +69,10 @@ export const SERVICE_NAMES: readonly ServiceName[] = Object.freeze(['files', 'no
  * (`intelligence_usage`); new fields `files.[objectStore, status, uploadId, retainUntil, expiresAt]`,
  * `jobs.runAs`, `job_schedules.runAs`, `notifications.contact`, `webhook_deliveries.[applicationId,
  * replayedBy, replayedAt]`, `service_effect_evidence.enqueuedBy`, `jobs.[idempotencyKey, inputHash, refusal]`.
+ * 6: storage placement and verified direct uploads: `files.[provider, placement, category, bytesReleasedAt]`,
+ * `file_uploads.[contentType, checksum, category, placement]`.
  */
-export const SERVICES_CONTRACT_VERSION = 5;
+export const SERVICES_CONTRACT_VERSION = 6;
 
 const collection = (name: string, spec: string): ServicesContractCollection => Object.freeze({
   name,
@@ -88,11 +90,12 @@ export const SERVICE_COLLECTIONS: Readonly<Record<string, ServicesContractCollec
     credentialVersion:integer service:text provider:text requestId:text startedAt:text completedAt:text outcome:text failureCode:text`),
   collection('files', `id:text tenantId:text applicationId:text owner:text name:text contentType:text size:integer checksum:text
     storageKey:text metadata:json createdAt:text updatedAt:text deletedAt:text objectStore:text status:text uploadId:text retainUntil:text
-    expiresAt:text`),
+    expiresAt:text provider:text placement:json category:text bytesReleasedAt:text`),
   collection('file_objects', 'id:text tenantId:text storageKey:text size:integer checksum:text contentType:text chunks:json createdAt:text'),
   collection('file_object_chunks', 'id:text tenantId:text objectId:text index:integer size:integer data:text'),
   collection('file_uploads', `id:text tenantId:text applicationId:text fileId:text owner:text storageKey:text objectStore:text providerUploadId:text
-    size:integer partSize:integer partCount:integer parts:json status:text createdAt:text updatedAt:text expiresAt:text createdBy:text`),
+    size:integer partSize:integer partCount:integer parts:json status:text createdAt:text updatedAt:text expiresAt:text createdBy:text
+    contentType:text checksum:text category:text placement:json`),
   collection('file_usage', 'id:text tenantId:text applicationId:text bytes:integer files:integer updatedAt:text'),
   collection('intelligence_usage', `id:text tenantId:text applicationId:text environment:text modality:text provider:text model:text unit:text
     units:number estimated:boolean costMicros:integer currency:text priced:boolean requests:integer principalId:text requestId:text createdAt:text`),

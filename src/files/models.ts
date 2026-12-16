@@ -1,3 +1,5 @@
+import type { StoragePlacement } from './placement.js';
+
 export interface File {
   readonly id: string;
   readonly tenantId: string;
@@ -19,6 +21,21 @@ export interface File {
    * metadata-only record whose bytes the host keeps.
    */
   readonly objectStore?: string;
+  /** Provider kind of `objectStore` (`feltdb`, `s3`). */
+  readonly provider?: string;
+  /**
+   * Where the bytes were placed and why, decided once when the upload began. Never changed by a
+   * later configuration change: reads, downloads and deletes use this destination.
+   */
+  readonly placement?: StoragePlacement;
+  /** Caller-declared category the placement considered. */
+  readonly category?: string;
+  /**
+   * Set once a deleted file's claim on its bytes is released (the object deleted, or kept because
+   * another live file names it). A deleted file without it still holds bytes: `delete` and
+   * `sweep` retry the release.
+   */
+  readonly bytesReleasedAt?: string;
   /** `pending` while an upload is in progress (not served); `ready` once the bytes are stored. Absent: ready. */
   readonly status?: 'pending' | 'ready';
   /** The resumable upload producing this file, while pending. */
@@ -81,6 +98,10 @@ export interface FileBytesInput {
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly retainUntil?: string;
   readonly expiresAt?: string;
+  /** File category, considered by placement (for example `avatars`). */
+  readonly category?: string;
+  /** Explicit placement (a store id). Only stores the placement configuration lists as overridable, and only when AuthBoundry allows it. */
+  readonly placement?: string;
 }
 
 /** `files.upload`: bytes in one call (in process `data`, or `dataBase64` through invoke). */
@@ -93,6 +114,8 @@ export interface UploadFileInput extends FileBytesInput {
 export interface CreateUploadUrlInput extends FileBytesInput {
   /** Exact size the client will upload. Reserved against the quota now. */
   readonly size: number;
+  /** Expected `sha256:<hex>` of the bytes. Verified against the stored object when the upload is confirmed. */
+  readonly checksum?: string;
   readonly expiresInSeconds?: number;
 }
 
@@ -134,6 +157,8 @@ export interface FileSweepResult {
   readonly retained: readonly string[];
   /** Expired open uploads aborted. */
   readonly abortedUploads: readonly string[];
+  /** Deleted files whose bytes were released on retry, and abandoned direct-upload objects removed. */
+  readonly releasedBytes?: readonly string[];
   /** False when the sweep stopped at its limit: run it again. */
   readonly complete: boolean;
 }
