@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromEnvironment, startDemo } from "./start.mjs";
 
+export { answerOf } from "./activepieces/mcp.mjs";
+
 export async function until(what, check, seconds = 60) {
   const end = Date.now() + seconds * 1000;
   for (;;) {
@@ -28,11 +30,4 @@ export async function floorUnderTest(t, over = {}) {
     history: async (code) => (await rows("select kind, summary from fulfillment.journal where package = $1 order by id", code)).map((row) => `${row.kind}: ${row.summary}`),
     decision: async (code) => (await rows("select * from fulfillment.decisions where package = $1 order by created_at desc limit 1", code))[0],
   };
-}
-
-/** What an MCP tool of this server answered, out of the text around it. */
-export function answerOf(result) {
-  const text = result.content.map((part) => part.text ?? "").join("\n");
-  const json = /```json\n([\s\S]*?)\n```/.exec(text)?.[1];
-  return { text, value: json === undefined ? undefined : JSON.parse(json).body?.response };
 }

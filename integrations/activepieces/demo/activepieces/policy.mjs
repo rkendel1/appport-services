@@ -23,7 +23,7 @@ export const code = async ({ record, lane, wantsPerson }) => {
   if (plain(found.label_says) !== plain(found.ship_to)) return answer('refuse', 'The label says ' + found.label_says + ', and the order ships to ' + found.ship_to + '.');
   if (Number(found.on_hand) < Number(found.quantity)) return answer('refuse', 'The inventory says there are ' + found.on_hand + ' left, and the package holds ' + found.quantity + '.');
   if (Number(found.value_usd) >= ${APPROVAL_FROM_USD}) return answer('approval', 'The order is worth $' + found.value_usd + '. From $${APPROVAL_FROM_USD}, a person approves it.');
-  if (wantsPerson === true || wantsPerson === 'true') return answer('approval', 'The assistant asked for a person.');
+  if (wantsPerson === true || wantsPerson === 'true') return answer('approval', 'The proposal asks for a person.');
   return answer('allow', 'Order ' + found.order_id + ' is paid, in stock, and the label is right.');
 };
 `;
@@ -35,6 +35,21 @@ export const code = async ({ said }) => {
   const known = lanes[said?.decision];
   if (!known) return { lane: 'inspect', wantsPerson: false, by: 'rule', reason: 'The assistant made no usable proposal.' };
   return { lane: known[0], wantsPerson: known[1], by: 'assistant (' + said.model + ')', reason: String(said.reason ?? '') };
+};
+`;
+
+/**
+ * What is proposed when no assistant did: there is none, or it was too slow. Whatever can be compared, the policy compares
+ * anyway. What it cannot do is read a note, so where there is one, a person is asked to.
+ */
+export const rule = `
+export const code = async ({ record, asked }) => {
+  const found = Array.isArray(record) ? record[0] : undefined;
+  const why = asked === true || asked === 'true' ? 'The assistant made no proposal in time' : 'There is no assistant';
+  if (!found?.order_id) return { lane: 'inspect', wantsPerson: false, reason: why + ', and no order names this package.' };
+  const note = String(found.note ?? '').trim();
+  if (note !== '') return { lane: 'ship', wantsPerson: true, reason: why + ', and somebody has to read the note: ' + note };
+  return { lane: 'ship', wantsPerson: false, reason: why + ', and the order has no note to read.' };
 };
 `;
 

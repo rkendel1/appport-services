@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const PAGE = new URL("./board.html", import.meta.url);
 
-export async function startBoard({ floor, activepieces, database, assistant, simulator, secret, port = 0 }) {
+export async function startBoard({ floor, activepieces, database, assistant, simulator, secret, port = 0, bind = "127.0.0.1" }) {
   const watchers = new Set();
   const notifications = [];
   const operations = [];
@@ -50,7 +50,7 @@ export async function startBoard({ floor, activepieces, database, assistant, sim
       activepieces.get(`/flow-runs?projectId=${activepieces.projectId}&limit=12`),
     ]);
     return {
-      simulated: simulator !== undefined, application: manifest.application, capabilities, operations, packages, decisions, journal, steps, products, notifications,
+      simulated: simulator !== undefined, assistant: assistant.present, application: manifest.application, capabilities, operations, packages, decisions, journal, steps, products, notifications,
       station: { availability: station.availability, ...Object.fromEntries(Object.entries(station.properties).map(([name, reading]) => [name, reading.value])) },
       runs: runs.data.map(({ id, flowId, status, startTime, finishTime, created }) => ({ id, flow: flowNames.get(flowId) ?? "Another flow", status, at: startTime ?? created, finished: finishTime ?? null })),
     };
@@ -68,7 +68,7 @@ export async function startBoard({ floor, activepieces, database, assistant, sim
   const toStation = simulator && ((action, body) => fetch(`${simulator.url}/${action}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json()));
   const actions = {
     ...(toStation ? { "/place": (body) => toStation("place", body), "/override": (body) => toStation("override", body), "/power": (body) => toStation("power", body) } : {}),
-    "/ask": ({ question }) => fetch(`${assistant.url}/ask`, { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ question }) }).then((r) => r.json()),
+    ...Object.fromEntries(["/ask", "/use"].map((path) => [path, (body) => fetch(`${assistant.url}${path}`, { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify(body) }).then((r) => r.json())])),
     async "/answer"({ decision, approve }) {
       const [found] = (await database.query("select approval_link from fulfillment.decisions where id = $1 and approved is null", [decision])).rows;
       if (!found?.approval_link) throw new Error("Nobody is waiting for that answer");
@@ -103,6 +103,6 @@ export async function startBoard({ floor, activepieces, database, assistant, sim
     return action(JSON.parse(text)).then((body) => answer(200, body), (error) => answer(409, { error: error.message }));
   });
   server.requestTimeout = 0;
-  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  await new Promise((resolve) => server.listen(port, bind, resolve));
   return { url: `http://127.0.0.1:${server.address().port}`, snapshot, notifications, async close() { stopped = true; await loop; for (const res of watchers) res.end(); server.closeAllConnections(); server.close(); } };
 }

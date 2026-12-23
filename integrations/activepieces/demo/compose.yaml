@@ -1,0 +1,38 @@
+# The whole demo on one machine: `npx @appport/activepieces-demo`, which fills in the passwords.
+# All of it shares one network, Activepieces' own, so that every part has the same address inside and in your browser.
+# Nothing is kept: each start is a new Activepieces.
+name: appport-activepieces-demo
+services:
+  activepieces:
+    image: ghcr.io/activepieces/activepieces:${ACTIVEPIECES_VERSION:-0.95.0}
+    ports: ["127.0.0.1:4730:4730", "127.0.0.1:4720:4720"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AP_PORT: "4730"
+      AP_FRONTEND_URL: http://localhost:4730
+      AP_DB_TYPE: PGLITE
+      AP_REDIS_TYPE: MEMORY
+      AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY:?start this with npx @appport/activepieces-demo}
+      AP_JWT_SECRET: ${AP_JWT_SECRET:?}
+      AP_EXECUTION_MODE: UNSANDBOXED
+      AP_TELEMETRY_ENABLED: "false"
+      AP_TRIGGER_DEFAULT_POLL_INTERVAL: "1"
+  orders:
+    image: postgres:16-alpine
+    network_mode: service:activepieces
+    environment: { POSTGRES_USER: fulfillment, POSTGRES_PASSWORD: "${ORDERS_PASSWORD:?}", POSTGRES_DB: fulfillment }
+  floor:
+    build: .
+    init: true
+    network_mode: service:activepieces
+    depends_on: [activepieces, orders]
+    environment:
+      AP_URL: http://localhost:4730
+      AP_EMAIL: demo@example.com
+      AP_PASSWORD: ${AP_PASSWORD:?}
+      DATABASE_URL: postgres://fulfillment:${ORDERS_PASSWORD}@127.0.0.1:5432/fulfillment
+      BOARD_BIND: 0.0.0.0
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_EXTRA: ${LLM_EXTRA:-}

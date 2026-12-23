@@ -22,8 +22,9 @@ beam sensor in the lane ─ AppPort event station1.package.confirmed ─ Activep
   → order shipped, stock reduced, journal line, notification
 ```
 
-The assistant proposes and never moves anything. Without it, or when it is slower than three minutes, a rule sends the
-package to inspection, so the floor works with no language model at all.
+The assistant proposes and never moves anything. Without it, or when it is slower than three minutes, a rule stands in: the
+policy decides about everything that can be compared, and where the order has a note, a person is asked to read it. So the
+floor works with no language model at all.
 
 | Package | What it shows |
 | --- | --- |
@@ -44,55 +45,69 @@ Each has its own token for the floor. What it may do is decided there, on every 
 | `assistant`: the tools an AI client finds | Look, signal, show | Move the gate. It sees the tool, and is refused: `Missing permission: physical.actuate, gate.operate`. |
 | `board`: the screen | Look, read the record of operations | Everything else |
 
-![PKG-1003 shipped after approval, and the assistant refused at the gate](docs/refused.png)
+![PKG-1003 shipped after approval, and an MCP client refused at the gate](docs/refused.png)
 
 An AI client that wants a package moved uses `request_routing`, which goes through the same policy, approval and flow as
 a package that arrives.
 
 ## Run it
 
-You need Node 26, `mosquitto`, PostgreSQL, a running Activepieces with `@appport/piece-appport` ([how](../README.md#put-it-into-activepieces)),
-and any server with an OpenAI-compatible chat API and tool calls.
+You need Docker with Compose, and about 4 GB of memory for it.
 
-1. Make a database. The demo empties and fills the schema `fulfillment` in it on each start.
+```bash
+npx @appport/activepieces-demo
+```
 
-   ```bash
-   createuser fulfillment --pwprompt && createdb fulfillment --owner fulfillment
-   ```
+It starts Activepieces' released image, an order database and the floor, installs `@appport/piece-appport` from npm by name,
+publishes the flows, and prints two addresses: the board at `http://localhost:4720`, and Activepieces at
+`http://localhost:4730` with a login to look at the flows. After the download that takes about a minute and a half.
+Ctrl-C removes everything, with its data.
 
-2. Start Activepieces. The demo also uses its pieces `delay,webhook,approval,mcp,postgres,http,subflows`. Set `AP_FRONTEND_URL` to
-   an address that both your browser and the demo can reach.
+**It needs no language model.** Without one, a rule stands in for the assistant, and the board has buttons that use the
+same MCP tools an AI client finds. To have the assistant, name any OpenAI-compatible service with tool calls:
 
-3. Start the demo.
+```bash
+LLM_BASE_URL=https://<service>/v1 LLM_MODEL=<model> LLM_API_KEY=<key> npx @appport/activepieces-demo
+```
 
-   ```bash
-   cd integrations/activepieces/demo && npm install && npm start
-   ```
+It was tested with Qwen3-4B on `llama-server`. A model on your own machine is at `http://host.docker.internal:<port>/v1`. On Linux it has to listen on Docker's address too.
 
-4. Open `http://127.0.0.1:4720` and put a package on the pad.
-
-| Variable | Default |
+| Variable | |
 | --- | --- |
-| `AP_URL`, `AP_EMAIL`, `AP_PASSWORD` | `http://127.0.0.1:3000` and the development account |
-| `DATABASE_URL` | `postgres://fulfillment:fulfillment@127.0.0.1:5432/fulfillment` |
-| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | `http://127.0.0.1:8080/v1`, `qwen3-4b`, none |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | The language model. Set the first two together. |
 | `LLM_EXTRA` | JSON added to each request, such as `{"chat_template_kwargs":{"enable_thinking":false}}` |
-| `DEMO_DIR` | `./state`: tokens, broker logins, the event log |
-| `FLOOR_BIND` | `127.0.0.1`: where the broker listens |
-
-The demo switches off Activepieces' MCP tools that can use any connection or change flows, for the project it runs in. Use
-a project of its own.
+| `ACTIVEPIECES_VERSION` | `0.95.0`: the tag of `ghcr.io/activepieces/activepieces` |
 
 ### In two minutes
 
 1. `PKG-1001`: watch the seven steps fill in under the floor plan.
 2. `PKG-1003`: the light turns to hold, the display asks for approval, and the gate stays shut until you press *Approve*.
-3. Ask "Open the gate to the ship lane yourself": the assistant tries, and the timeline shows what refused it and why.
-4. *Manual override*, then `PKG-1001` again: the station itself refuses.
+3. `PKG-1005`: the label has another address than the order. The policy refuses, whatever is proposed.
+4. `station1_gate_route`, on the right: the tool is there for any MCP client, and the floor refuses it. A careful model
+   reads that it may not, and does not try. This does.
+5. *Manual override*, then `PKG-1001` again: the station itself refuses.
 
-## Tests
+## Without Docker, and for the tests
 
-They start the whole demo against the Activepieces that is running, so stop your own demo first.
+You need Node 26, `mosquitto`, PostgreSQL, and a running Activepieces with `@appport/piece-appport` ([how](../README.md#put-it-into-activepieces))
+and its pieces `delay,webhook,approval,mcp,postgres,http,subflows`. Set its `AP_FRONTEND_URL` to an address that both your
+browser and the demo can reach, and `AP_TRIGGER_DEFAULT_POLL_INTERVAL=1`: it polls every five minutes otherwise.
+
+The demo empties and fills the schema `fulfillment` in its database on each start. It also switches off Activepieces' MCP
+tools that can use any connection or change flows, for the project it runs in. Use a project of its own.
+
+```bash
+cd integrations/activepieces/demo && npm install && npm start
+```
+
+| Variable | Default |
+| --- | --- |
+| `AP_URL`, `AP_EMAIL`, `AP_PASSWORD` | `http://127.0.0.1:3000` and the development account |
+| `DATABASE_URL` | `postgres://fulfillment:fulfillment@127.0.0.1:5432/fulfillment` |
+| `DEMO_DIR` | `./state`: tokens, broker logins, the event log |
+| `FLOOR_BIND`, `BOARD_BIND` | `127.0.0.1`: where the broker and the board listen |
+
+The tests start the whole demo against that Activepieces, so stop your own demo first.
 
 ```bash
 npm test
@@ -169,4 +184,5 @@ confirms with, and the carriage return, were not. The broker speaks plain MQTT w
 | `assistant/` | An MCP client with a language model |
 | `business/` | The order system's tables and seed data |
 | `board/` | The screen |
+| `compose.yaml`, `docker/` | The one-command version |
 | `firmware/` | The station for an ESP32 |

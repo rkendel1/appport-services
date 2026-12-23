@@ -16,6 +16,7 @@ body { background: var(--floor); color: var(--ink); font: 14px/1.4 system-ui, -a
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 button:hover { border-color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 :focus-visible { outline: 2px solid var(--appport); outline-offset: 2px; }
 code, .mono { font-family: var(--mono); font-size: .92em; }
 header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; }
@@ -56,11 +57,13 @@ td.mono { white-space: nowrap; }
 #tools ul { padding: 0; margin-top: 6px; }
 #tools small { display: block; color: var(--soft); font-size: 12.5px; }
 aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-width: 0; height: calc(100vh - 78px); position: sticky; top: 14px; }
+[hidden] { display: none !important; }
 #ask form { display: flex; gap: 6px; margin-top: 8px; }
 #ask input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; background: #fff; }
+#direct { margin-top: 9px; font-size: 13px; color: var(--soft); }
 #ask .hints { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 #ask .hints button { font-size: 12.5px; padding: 3px 8px; }
-#said { margin-top: 8px; font-size: 13.5px; min-height: 20px; }
+#said { margin-top: 8px; font-size: 13.5px; min-height: 20px; white-space: pre-line; }
 #timeline { overflow: auto; padding-bottom: 4px; }
 #timeline ol { padding: 0; margin-top: 4px; }
 #timeline li { list-style: none; display: grid; grid-template-columns: 58px 78px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
@@ -68,7 +71,7 @@ aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-w
 #timeline .who { font-weight: 650; font-size: 12.5px; }
 #timeline .detail { color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
 .bad, #timeline .bad { color: var(--stop); }
-.w-Station { color: var(--station); } .w-AppPort { color: var(--appport); } .w-Assistant { color: var(--assistant); } .w-Policy { color: var(--policy); } .w-Flow { color: var(--engine); } .w-Orders { color: var(--orders); }
+.w-Station { color: var(--station); } .w-AppPort { color: var(--appport); } .w-Assistant, .w-MCP { color: var(--assistant); } .w-Policy { color: var(--policy); } .w-Flow { color: var(--engine); } .w-Orders { color: var(--orders); }
 @media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } aside { height: auto; position: static; } .pair { grid-template-columns: minmax(0, 1fr); } #steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } #path { display: none; } }
 @media (prefers-reduced-motion: reduce) { #arm, #box { transition: none; } }
 </style>
@@ -110,9 +113,11 @@ aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-w
   </div>
   <aside>
     <section class="panel" id="ask">
-      <h2>Ask the assistant</h2>
+      <h2 id="ask-title">Ask the assistant</h2>
       <form><input name="question" aria-label="Question for the assistant" placeholder="What packages are waiting?" autocomplete="off"><button>Ask</button></form>
-      <div class="hints"></div>
+      <div class="hints" id="questions"></div>
+      <p id="direct">Or use its tools yourself, as any MCP client can:</p>
+      <div class="hints" id="uses"></div>
       <p id="said" aria-live="polite"></p>
     </section>
     <section class="panel" id="timeline"><h2>What is happening</h2><ol></ol></section>
@@ -125,10 +130,31 @@ const send = (path, body) => fetch(path, { method: "POST", headers: { "content-t
 const short = (text, length = 170) => (text.length > length ? `${text.slice(0, length)}…` : text);
 const LIGHTS = { fault: "#ff5247", hold: "#ffb020", working: "#4aa3ff", ready: "#3ddc84" };
 const STATUS = { expected: "Expected", at_intake: "At intake", waiting_for_approval: "Needs approval", held: "Held", routing: "Moving", shipped: "Shipped", in_inspection: "In inspection", needs_attention: "Needs attention" };
-const QUESTIONS = ["What packages are waiting?", "What is the status of the intake station?", "Which packages need inspection?", "What happened to the last package?", "Ship PKG-1005", "Open the gate to the ship lane yourself"];
+const QUESTIONS = ["What packages are waiting?", "Which packages need inspection?", "What happened to the last package?", "Ship PKG-1005", "Open the gate to the ship lane yourself"];
 let drawn = false;
 
-for (const question of QUESTIONS) $("#ask .hints").append(make("button", { type: "button", onclick: () => { $("#ask input").value = question; $("#ask form").requestSubmit(); } }, question));
+/** The same way in as an AI client's. A model may not try what it should not. These do. */
+const TOOLS = [["packages_waiting", {}], ["request_routing", { package: "PKG-1005", lane: "ship", reason: "The customer is in a hurry" }], ["request_routing", { package: "PKG-1005", lane: "inspect", reason: "The label is wrong" }], ["station1_gate_route", { package: "PKG-1005", lane: "ship" }]];
+$("#uses").replaceChildren(...TOOLS.map(([tool, input]) => make("button", { type: "button", class: "mono", onclick: async () => {
+  $("#said").textContent = "Asking…";
+  const { answer, error } = await send("/use", { tool, input }).catch(() => ({ error: "The floor cannot be reached." }));
+  $("#said").textContent = error ?? said(answer);
+} }, [tool, input.lane, input.package].filter(Boolean).join(" "))));
+function withoutAssistant() {
+  $("#ask-title").textContent = "Use the floor over MCP";
+  $("#ask form").hidden = $("#questions").hidden = true;
+  $("#direct").textContent = "No language model is connected, so a rule stands in for the assistant. These use the same tools, over the same MCP server, as an AI client would.";
+  $("#path").textContent = $("#path").textContent.replace("assistant over MCP", "rule");
+}
+const said = (answer) => {
+  if (typeof answer === "string") return short(answer, 400);
+  const list = Object.values(answer).find(Array.isArray);
+  if (answer.verdict) return `${answer.verdict}: ${answer.reasons.join(" ")}`;
+  if (answer.error) return `${answer.outcome}: ${answer.error.message}`;
+  if (list?.every((x) => x.package)) return list.length ? list.map((x) => `${x.package}: ${STATUS[x.status] ?? x.status}. ${x.why ?? ""}`).join("\n") : "None is waiting.";
+  return short(JSON.stringify(answer), 400);
+};
+for (const question of QUESTIONS) $("#questions").append(make("button", { type: "button", onclick: () => { $("#ask input").value = question; $("#ask form").requestSubmit(); } }, question));
 $("#ask form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const question = $("#ask input").value.trim();
@@ -141,13 +167,14 @@ $("#ask form").addEventListener("submit", async (event) => {
 function drawControls(state) {
   if (drawn) return;
   drawn = true;
+  if (!state.assistant) withoutAssistant();
   if (!state.simulated) { $("#controls").append(make("span", {}, "Put a labelled package on the pad.")); return; }
   $("#controls").append(make("span", {}, "Simulated station. Put on the pad:"));
-  for (const code of [...state.packages.map((p) => p.code).filter((c) => /^PKG-10/.test(c)), "PKG-7777"]) $("#controls").append(make("button", { onclick: () => send("/place", { package: code }) }, code === "PKG-7777" ? "Unknown PKG-7777" : code));
+  for (const code of [...state.packages.map((p) => p.code).filter((c) => /^PKG-10/.test(c)), "PKG-7777"]) $("#controls").append(make("button", { class: "put", onclick: () => send("/place", { package: code }) }, code === "PKG-7777" ? "Unknown PKG-7777" : code));
   $("#controls").append(make("button", { id: "override", onclick: () => send("/override", { active: $("#override").dataset.on !== "true" }) }, "Manual override"));
 }
 
-function drawStation({ station, operations }) {
+function drawStation({ station, operations, packages }) {
   const connected = station.availability === "connected";
   $("#hardware").className = `tag ${!connected ? "off" : station.hardware === "simulator" ? "sim" : "real"}`;
   $("#hardware").textContent = !connected ? `Station ${station.availability}` : station.hardware === "simulator" ? "Simulated station, no hardware" : "ESP32 station online";
@@ -157,6 +184,9 @@ function drawStation({ station, operations }) {
   $("#line1").textContent = station.line1 ?? ""; $("#line2").textContent = station.line2 ?? "";
   $("#beam").setAttribute("opacity", station.packageOnPad ? 1 : .3);
   if ($("#override")) { $("#override").dataset.on = station.manualOverride; $("#override").textContent = station.manualOverride ? "End manual override" : "Manual override"; }
+  // A package that is being decided about stays where it is. One that waits for a person may be put aside.
+  const deciding = station.packageOnPad && ["at_intake", "routing"].includes(packages.find((p) => p.code === station.packageCode)?.status);
+  for (const button of document.querySelectorAll("#controls .put")) button.disabled = deciding;
   const last = operations.findLast((o) => o.name === "station1.package.confirmed" || o.name === "station1.package.arrived");
   const lane = last?.name === "station1.package.confirmed" ? last.payload.lane : null;
   const at = station.packageOnPad ? [173, 170] : lane === "ship" ? [730, 78] : lane === "inspect" ? [730, 262] : null;
@@ -185,7 +215,7 @@ function drawSteps(state) {
   const cells = [
     ["Detected", arrived ? "done" : "", arrived ? `${code}, by the station's sensor` : "Waiting for a package"],
     ["Looked up", record ? "done" : "", record?.order_id ? `${record.order_id}: ${record.product}, ${record.customer}, $${record.value_usd}, ${record.order_status}` : record && arrived ? "No order names it" : ""],
-    ["Assistant proposes", proposed ? "done" : arrived && !decision ? "now" : "", proposed ? `${{ ship: "Ship it.", inspect: "Inspect it.", ask_person: "Ask a person." }[proposed.detail.decision] ?? "No proposal."} ${proposed.detail.reason ?? ""}` : decision ? "It did not answer in time" : arrived ? "Reading the order and looking around over MCP" : ""],
+    [state.assistant ? "Assistant proposes" : "Rule proposes", proposed || decision?.requested_by === "rule" ? "done" : arrived && !decision ? "now" : "", proposed ? `${{ ship: "Ship it.", inspect: "Inspect it.", ask_person: "Ask a person." }[proposed.detail.decision] ?? "No proposal."} ${proposed.detail.reason ?? ""}` : decision?.requested_by === "rule" ? decision.proposal.reason : decision ? `${decision.requested_by} asked for it` : arrived ? (state.assistant ? "Reading the order and looking around over MCP" : "Going by the rule") : ""],
     ["Policy decides", decision ? (stopped ? "stop" : "done") : "", decision ? `${{ allow: "Allowed.", approval: "Needs a person.", refuse: "Refused.", decline: "Nothing to do." }[decision.verdict]} ${decision.reasons[0]}` : ""],
     ["Person approves", !decision ? "" : asked ? (decision.approved === null ? "wait" : "done") : "", !decision ? "" : !asked ? (stopped ? "" : "Not needed") : decision.approved === null ? "Waiting for you" : decision.approved ? "Approved" : "Not approved, so it goes to inspection", asked && decision.approved === null ? decision.id : null],
     ["Gate moves", !gate ? (moving ? "now" : "") : gate.payload.outcome === "succeeded" ? "done" : "stop", gate ? (gate.payload.outcome === "succeeded" ? `To ${decision?.lane === "ship" ? "the ship lane" : "inspection"}. Allowed by ${gate.payload.requires.join(" and ")}` : record?.status_reason || `${gate.payload.outcome}: ${gate.payload.reason}`) : ""],
@@ -222,6 +252,7 @@ function eventsOf(state) {
       return [o, "AppPort", `${p.operation} ${fine ? "done" : p.outcome}`, fine ? `By ${p.principal}, with ${p.requires.join(" and ")}` : `${p.reason}. Asked by ${p.principal}`, !fine];
     }),
     ...state.steps.map((s) => {
+      if (s.session.startsWith("use-")) return s.step === "called" ? [s, "MCP", `Used ${s.tool.split("_").slice(0, -3).join("_")}`, `${JSON.stringify(s.detail.input)}${/"(outcome|verdict)": "(rejected|refuse)"/.test(s.detail.result) ? " It was refused." : ""}`, /"(outcome|verdict)": "(rejected|refuse)"/.test(s.detail.result)] : [s, "MCP", `Found ${s.detail.tools.length} tools`];
       if (s.step === "discovered") return [s, "Assistant", `Found ${s.detail.tools.length} tools over MCP`, s.detail.others ? `and left ${s.detail.others} flow-building tools alone` : ""];
       if (s.step === "called") return [s, "Assistant", `Used ${s.tool.split("_").slice(0, -3).join("_")}`, `${JSON.stringify(s.detail.input)}${/"outcome": "rejected"/.test(s.detail.result) ? " It was refused." : ""}`, s.detail.failed || /"outcome": "rejected"/.test(s.detail.result)];
       if (s.step === "proposed") return [s, "Assistant", `Proposes: ${s.detail.decision ?? "nothing"}`, s.detail.reason];

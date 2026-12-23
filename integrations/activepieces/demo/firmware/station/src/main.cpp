@@ -264,6 +264,9 @@ void watchLanes() {
     lane = ship ? "ship" : "inspect";
     event("confirmed", [](JsonDocument& body) { body["package"] = inTransit; body["lane"] = lane; });
     inTransit = "";
+    // The gate has nothing left to be open for, and the next package may already be on the pad.
+    moveGate("home");
+    report();
   }
   if (millis() > transitUntil) inTransit = "";
 }

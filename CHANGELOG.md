@@ -10,6 +10,13 @@ New: a piece that turns the capabilities and events of any AppPort application i
 [Activepieces](integrations/activepieces/README.md) steps, triggers and MCP tools. `npm run publish:packages` packs and
 publishes it. With it come its contract tests and a demo of a small fulfillment center.
 
+### `@appport/activepieces-demo` 0.1.0
+
+New: `npx @appport/activepieces-demo` starts that demo with Docker: Activepieces' released image, an order database and the
+floor, with the piece and everything else from npm. The station is simulated. A language model is optional. Fixed on the
+way: the gate stayed open after a package had passed, so one that followed within four seconds was refused; the assistant
+sent settings that current models of some providers reject.
+
 ### `@appport/physical` 0.2.0
 
 - **Typed operations** (`@appport/physical/typed`): the capabilities and events of chosen resources as AppPort

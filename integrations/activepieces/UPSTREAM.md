@@ -5,7 +5,7 @@ from outside its core team and closes them automatically. It asks others to publ
 
 1. The piece is a package of our own, `@appport/piece-appport`, which any Activepieces can install by name. This needs
    nobody's permission.
-2. Talk to the maintainers first, with the demo and the questions below. If they want it, they put `keep-open` on the pull
+2. Talk to the maintainers first, with the demo, which `npx @appport/activepieces-demo` starts, and the questions below. If they want it, they put `keep-open` on the pull
    request.
 3. Then run `./install.sh <their checkout>` on a branch, commit, and use the text below.
 
@@ -97,7 +97,7 @@ uses `oneOf` between shapes becomes a JSON field. The logo has to be put on the 
 
 - Unit tests: `packages/pieces/community/appport`, `vitest run`
 - Contract tests: the built piece against real AppPort servers over HTTP, and against webhooks signed by the real sender
-- In Activepieces CE, built from this repository: connecting, dynamic lists and fields, both triggers, all four actions,
+- In Activepieces CE, built from this repository, and in the released 0.95.0 image: connecting, dynamic lists and fields, both triggers, all four actions,
   the generic MCP tools, and flows published as MCP tools
 - Not tested: EE, Cloud
 

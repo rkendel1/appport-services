@@ -79,3 +79,5 @@ done
 if [ -n "$piece" ]; then
   publish_package "./$piece/dist"
 fi
+# Last: it installs the piece and the packages above from npm when it starts.
+publish_package ./integrations/activepieces/demo

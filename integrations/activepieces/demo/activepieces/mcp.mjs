@@ -8,3 +8,10 @@ export async function mcpClient(activepieces, name) {
   await client.connect(new StreamableHTTPClientTransport(new URL(mcpServerUrl), { requestInit: { headers: { authorization: `Bearer ${mcpToken}` } } }));
   return client;
 }
+
+/** What an MCP tool of this server answered, out of the text around it. */
+export function answerOf(result) {
+  const text = result.content.map((part) => part.text ?? "").join("\n");
+  const json = /```json\n([\s\S]*?)\n```/.exec(text)?.[1];
+  return { text, value: json === undefined ? undefined : JSON.parse(json).body?.response };
+}
