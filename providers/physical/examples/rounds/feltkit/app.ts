@@ -1,6 +1,6 @@
 /**
  * An inspector's rounds, as an AppBoundry artifact: a WebAssembly guest with no network, no credential and no device
- * code. It names the capabilities it needs; the operator binds them to whoever provides them (here, the facility).
+ * code. It names the capabilities it needs; the operator binds them to whoever provides them (here, the plant).
  */
 import { feltkit, s } from "@feltdb/feltkit";
 

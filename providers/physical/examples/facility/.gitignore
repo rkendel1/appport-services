@@ -3,3 +3,4 @@ dist
 .feltkit
 feltkit/_generated
 .env*
+*.app

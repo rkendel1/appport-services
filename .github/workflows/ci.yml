@@ -112,7 +112,8 @@ jobs:
       - run: npm test
 
   # @appport/physical (providers/physical): the provider against a real Mosquitto broker and an HTTP gateway simulator,
-  # then its example applications: FeltKit as a process of its own, and an AppBoundry guest on the published host.
+  # then the applications built on it (examples/): on FeltKit, and as artifacts on the published AppBoundry host in its
+  # production environment, through crashes, a broker that stops, and an authority that changes its mind.
   physical-provider:
     runs-on: ubuntu-24.04
     defaults:
@@ -128,6 +129,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mosquitto && sudo systemctl disable --now mosquitto
       - run: npm ci
       - run: npm test
+      - run: npm ci
+        working-directory: providers/physical/examples/plant
       - run: npm ci && npx feltkit codegen && npm run typecheck
         working-directory: providers/physical/examples/rounds
       - run: npm ci && npx feltkit codegen && npm run typecheck && npm test

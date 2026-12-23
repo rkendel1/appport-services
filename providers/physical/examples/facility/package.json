@@ -5,14 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "feltkit dev",
-    "devices": "node devices/pump.mjs",
+    "demo": "npm run build:appboundry && node tests/demo.mjs",
     "build": "feltkit build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=2 tests/*.test.mjs"
+    "test": "npm run build:appboundry && node --test --test-concurrency=2 tests/*.test.mjs",
+    "build:appboundry": "feltkit build --target appboundry"
   },
   "dependencies": {
     "@appport/physical": "file:../..",
+    "@appport/schema": "1.2.4",
     "@feltdb/feltkit": "0.6.13",
+    "@stack-ui/core": "0.13.0",
+    "@stack-ui/react": "0.13.0",
+    "@stack-ui/tokens": "0.13.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"

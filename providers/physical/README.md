@@ -140,15 +140,15 @@ A confirming device gets `{ id, capability, input, at, expiresAt }` and answers 
 | an unknown outcome | sent, and no answer in time. **Not a failure to retry** |
 
 Store your request with `invocationId(...)` from `@appport/physical/invocation` before asking. A late answer arrives as an
-`invocation.completed` or `invocation.failed` event that names it. `examples/facility/feltkit/equipment.ts` is the whole
-pattern.
+`invocation.completed` or `invocation.failed` event that names it. `examples/facility/feltkit/operations.ts` is the whole
+pattern, with who asked, who agreed, and what was seen to come of it.
 
 ## Taking events
 
 `physical.events.read` returns events and a `cursor`. Store both in one transaction, then pass the cursor back: that is
 what confirms them. Until then the broker keeps them, across a restart of your application too
 (`sessionExpirySeconds`, a day unless set). Delivery is at least once; store an event under its `id`.
-`examples/facility/feltkit/ingest.ts` and `ingest/component.ts` are the whole pattern.
+`examples/facility/feltkit/observe.ts` is the whole pattern, with what to read again after a gap.
 
 One consumer per tenant, or one for all: a caller that works in no tenant takes every tenant's events, each marked with
 its tenant. Give `physical.consume` in no tenant only to the application itself.

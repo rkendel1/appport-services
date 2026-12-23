@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "feltkit", "ingest", "vite.config.ts"]
+  "include": ["src", "feltkit", "eve", "vite.config.ts"]
 }

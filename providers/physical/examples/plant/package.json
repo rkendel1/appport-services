@@ -1,0 +1,20 @@
+{
+  "name": "physical-example-plant",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { "./host": "./host.mjs", "./config": "./config.mjs", "./devices/pump": "./devices/pump.mjs", "./devices/gateway": "./devices/gateway.mjs" },
+  "scripts": {
+    "start": "node host.mjs",
+    "pump": "node devices/pump.mjs",
+    "gateway": "node devices/gateway.mjs"
+  },
+  "dependencies": {
+    "@appport/core": "^1.15.1",
+    "@appport/physical": "file:../..",
+    "@appport/server": "^1.5.4",
+    "@appport/services": "file:../../../..",
+    "@authboundry/local": "^0.3.0",
+    "mqtt": "5.18.1"
+  }
+}

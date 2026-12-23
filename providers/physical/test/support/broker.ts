@@ -12,6 +12,8 @@ const ACL = `
 user appport
 topic read plant/#
 topic write plant/pump-1/commands
+topic write plant/pump-2/commands
+topic write plant/pump-9/commands
 topic write plant/sign-1/text
 topic read announce/#
 user pump
