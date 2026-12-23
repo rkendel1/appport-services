@@ -12,7 +12,7 @@ import { physicalConfiguration, type PhysicalConfiguration } from "./config.js";
 import { invocationResultSchema, resourceEventSchema, resourceSchema, resourceStateSchema } from "./contract.js";
 import { Hub, type Caller } from "./hub.js";
 
-export const PHYSICAL_PROVIDER_VERSION = "0.1.0";
+export const PHYSICAL_PROVIDER_VERSION = "0.2.0";
 
 export interface PhysicalRuntime { readonly hub: Hub }
 
@@ -20,7 +20,7 @@ export interface PhysicalRuntime { readonly hub: Hub }
 export const PHYSICAL_CREDENTIALS = ["connection-1", "connection-2", "connection-3", "connection-4"] as const;
 
 type Context = ProviderCallContext<PhysicalRuntime>;
-const caller = (context: Context): Caller => ({
+export const callerOf = (context: Context): Caller => ({
   principal: context.principal ?? context.session?.principal,
   has: (permission) => context.authorization.has(permission),
   requestId: context.requestId,
@@ -31,7 +31,7 @@ const hub = (context: Context) => context.provider.runtime.hub;
 const command = s.object({ resource: s.string({ minLength: 1 }), capability: s.string({ minLength: 1 }), input: s.record(s.unknown()) });
 /** For a host that decides per call (AppPort Services): the inputs its policy is told, so it can grant one pump and not another. */
 const BY_RESOURCE = { authorizationInputs: ["resource", "capability"] };
-const UNKNOWN_IS_FINAL = "An answer that never came is reported as an unknown outcome and is not sent again: look, or wait for its `invocation.completed` event.";
+export const UNKNOWN_IS_FINAL = "An answer that never came is reported as an unknown outcome and is not sent again: look, or wait for its `invocation.completed` event.";
 
 const acting = (name: "physical.advise" | "physical.actuate", effect: "advisory" | "actuation", description: string) =>
   providerCapability<PhysicalRuntime, any, any>({
@@ -40,7 +40,7 @@ const acting = (name: "physical.advise" | "physical.actuate", effect: "advisory"
     authorization: [name], authority: name, attributes: BY_RESOURCE,
     idempotency: { required: true },
     input: command, output: invocationResultSchema,
-    handler: (input: { resource: string; capability: string; input: Record<string, unknown> }, context: Context) => hub(context).invoke(caller(context), input, effect, context.idempotencyKey!, context.effect),
+    handler: (input: { resource: string; capability: string; input: Record<string, unknown> }, context: Context) => hub(context).invoke(callerOf(context), input, effect, context.idempotencyKey!, context.effect),
     verify: (call, { runtime }) => runtime.hub.verify(call)
   });
 
@@ -50,32 +50,32 @@ export const PHYSICAL_CAPABILITIES = [
     description: "The physical resources registered for the caller's tenant, with their properties, events and capabilities.",
     input: s.object({ type: s.optional(s.string({ description: "A type or its prefix: equipment, equipment.pump" })), location: s.optional(s.string()), label: s.optional(s.string({ description: "key=value" })), cursor: s.optional(s.string()), limit: s.optional(s.integer({ minimum: 1, maximum: 200 })) }),
     output: s.object({ items: s.array(resourceSchema), next: s.optional(s.string()) }),
-    handler: (input: any, context: Context) => hub(context).list(caller(context), input)
+    handler: (input: any, context: Context) => hub(context).list(callerOf(context), input)
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.resources.get", version: 1, effect: "observation", authorization: ["physical.read"], attributes: BY_RESOURCE,
     description: "One registered resource: what it is, and the schemas of what it reports and can do.",
     input: s.object({ resource: s.string({ minLength: 1 }) }), output: resourceSchema,
-    handler: (input: { resource: string }, context: Context) => hub(context).get(caller(context), input.resource)
+    handler: (input: { resource: string }, context: Context) => hub(context).get(callerOf(context), input.resource)
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.resources.state", version: 1, effect: "observation", authorization: ["physical.read"], attributes: BY_RESOURCE,
     description: "What the resource last reported, when, and whether it is reachable. Observed, not guaranteed current: read `at` and `availability`.",
     input: s.object({ resource: s.string({ minLength: 1 }) }), output: resourceStateSchema,
-    handler: (input: { resource: string }, context: Context) => hub(context).state(caller(context), input.resource)
+    handler: (input: { resource: string }, context: Context) => hub(context).state(callerOf(context), input.resource)
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.resources.resolve", version: 1, effect: "observation", authorization: ["physical.read"],
     description: "The registered resource a scanned QR code or NFC tag names, among those the caller may see. Scanning proves nothing about the caller.",
     input: s.object({ scanned: s.string({ minLength: 1, maxLength: 500 }) }),
     output: s.object({ identifier: s.nullable(s.string()), resource: s.nullable(resourceSchema) }),
-    handler: (input: { scanned: string }, context: Context) => hub(context).resolve(caller(context), input.scanned)
+    handler: (input: { scanned: string }, context: Context) => hub(context).resolve(callerOf(context), input.scanned)
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.query", version: 1, effect: "observation", authorization: ["physical.query"], attributes: BY_RESOURCE,
     description: "Asks a resource something now, through one of its `read` capabilities. Changes nothing.",
     input: command, output: s.object({ output: s.record(s.unknown()), at: s.string() }),
-    handler: (input: any, context: Context) => hub(context).query(caller(context), input)
+    handler: (input: any, context: Context) => hub(context).query(callerOf(context), input)
   }),
   acting("physical.advise", "advisory", "Runs an `advisory` capability: it tells people or devices something and changes no process."),
   acting("physical.actuate", "actuation", "Runs an `actuation` capability: it changes physical state."),
@@ -84,7 +84,7 @@ export const PHYSICAL_CAPABILITIES = [
     description: "The next events, waiting up to `waitMs` for one. Passing the last cursor back confirms everything up to it is stored, which releases it. For the application's own consumer, not for people or agents.",
     input: s.object({ cursor: s.optional(s.string({ maxLength: 100 })), limit: s.optional(s.integer({ minimum: 1, maximum: 500 })), waitMs: s.optional(s.integer({ minimum: 0, maximum: 25_000 })) }),
     output: s.object({ events: s.array(resourceEventSchema), cursor: s.string(), dropped: s.integer({ description: "Events lost since start because nothing was taking them and their sender could not keep them" }) }),
-    handler: (input: any, context: Context) => hub(context).readEvents(caller(context), input)
+    handler: (input: any, context: Context) => hub(context).readEvents(callerOf(context), input)
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.events.submit", version: 1, effect: "consequential", authorization: ["physical.submit"], authority: "physical.submit", attributes: BY_RESOURCE,
@@ -92,7 +92,7 @@ export const PHYSICAL_CAPABILITIES = [
     idempotency: { required: true },
     input: s.object({ resource: s.string({ minLength: 1 }), type: s.string({ minLength: 1 }), data: s.record(s.unknown()) }),
     output: s.object({ event: s.string(), duplicate: s.boolean() }),
-    handler: (input: any, context: Context) => hub(context).submit(caller(context), input, context.idempotencyKey!, context.effect),
+    handler: (input: any, context: Context) => hub(context).submit(callerOf(context), input, context.idempotencyKey!, context.effect),
     unverifiable: "The application's own record of the event says whether it was stored; sending it again with the same key is safe."
   }),
   providerCapability<PhysicalRuntime, any, any>({
@@ -100,7 +100,7 @@ export const PHYSICAL_CAPABILITIES = [
     description: "Devices that announced themselves on a connection. What they say is unverified, and finding one registers and permits nothing: an operator adds it to the configuration.",
     input: s.object({}),
     output: s.object({ items: s.array(s.object({ connection: s.string(), source: s.string(), seenAt: s.string(), registered: s.boolean(), id: s.optional(s.string()), type: s.optional(s.string()), name: s.optional(s.string()) })) }),
-    handler: (_input: unknown, context: Context) => ({ items: hub(context).candidates(caller(context)) })
+    handler: (_input: unknown, context: Context) => ({ items: hub(context).candidates(callerOf(context)) })
   }),
   providerCapability<PhysicalRuntime, any, any>({
     name: "physical.health", version: 1, effect: "observation", authorization: ["physical.monitor"],

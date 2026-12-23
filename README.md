@@ -740,6 +740,11 @@ The host mounts no HTTP routes for this. Your application serves the OAuth callb
 See [operations](docs/integrations/OPERATIONS.md), [the provider contract](docs/integrations/PROVIDER_CONTRACT.md),
 [calendar sync](docs/integrations/CALENDAR_SYNC.md) and [Slack](docs/integrations/SLACK.md).
 
+## How do I use an AppPort application in Activepieces?
+
+With [the AppPort piece](integrations/activepieces/README.md). It reads what an application can do from its manifest, and
+receives its events by polling or by this package's signed webhooks.
+
 ## How do I add Google or Apple sign-in?
 
 [`@appport/identity-providers`](packages/identity-providers/README.md) verifies who signed in with Google or Apple. Your

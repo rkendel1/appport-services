@@ -123,6 +123,37 @@ A host publishes these on its own surfaces (FeltKit: `/appport`, `/mcp`), so who
 without going through your functions. It is authorized and recorded there too, but your own record of who asked is not
 made. Grant it to those who may.
 
+## Typed operations
+
+`physical.actuate` takes a resource, a capability and an `input` of anything, because one contract serves every plant.
+Whatever knows only the manifest (a form builder, a workflow editor, an AI client's tool list) then sees an untyped
+`input`. `@appport/physical/typed` gives the resources you choose operations and events of their own:
+
+```ts
+import { publishPhysicalEvents, typedPhysical } from "@appport/physical/typed";
+
+const { provider, events, toEvent } = typedPhysical(plant, { select: ({ resource }) => resource === "pump-1" });
+const instance = await provider.start({ /* … as `physical` */ });
+const application = createApplication({ events, eventLog, capabilities: instantiateProvider(provider, instance, { /* … */ }) /* … */ });
+```
+
+The manifest now has `physical.pump1.setspeed` with the pump's own input and output schema, description, effect
+(`observation` or `consequential`; `integration.effects` says which of `physical.read`, `.advisory`, `.actuation`) and
+permissions. It is the same call with the resource and capability already decided: the permission of `physical.query`,
+`.advise` or `.actuate`, whatever the capability `requires`, the `agents` rule, the idempotency key and the outcomes are
+unchanged, and the same key under either name is one act.
+
+`events` declares `physical.pump1.alarm.raised` with the event's own schema, and the built-in four for all resources.
+`publishPhysicalEvents({ read, emit, toEvent, signal })` moves the provider's events to them: it is the application's one
+consumer of `physical.events.read`, and confirms an event only after `emit` resolved. On an application with an
+`eventLog` (`@appport/core` 1.16) any number of others then read them, each with its own cursor, under the device's own
+event id.
+
+- Choose. A manifest is public and the same for everyone, so a tenant's resources are left out, and choosing one is
+  refused; a plant with thousands of resources keeps using `physical.actuate`.
+- A name is derived from the ids (`station-1.gate` `moveTo` is `physical.station1.gate.moveto`), or returned by `select`.
+  One that is taken or not an AppPort name stops the start.
+
 ## Asking a device to act
 
 A confirming device gets `{ id, capability, input, at, expiresAt }` and answers `{ id, status, output?, error? }`, with

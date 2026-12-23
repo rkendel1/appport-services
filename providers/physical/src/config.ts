@@ -3,6 +3,7 @@
  * It is also the grant of reach: the provider subscribes to, polls and sends to exactly the topics and paths named here,
  * and nothing a device says adds to it.
  */
+import { SEMANTIC_KEYWORDS } from "@appport/protocol";
 import { fromJSONSchema, s, type Infer, type Schema } from "@appport/schema";
 import { CAPABILITY_EFFECTS } from "./contract.js";
 import { parseIdentifier } from "./identity.js";
@@ -123,7 +124,8 @@ export function connectionUrl(name: string, c: ConnectionConfiguration): URL {
 }
 
 const ENFORCED = new Set("$ref $defs additionalProperties allOf anyOf const enum exclusiveMaximum exclusiveMinimum items maxItems maxLength maximum minItems minLength minimum multipleOf not oneOf pattern properties propertyNames required type uniqueItems".split(" "));
-const ANNOTATIONS = new Set(["title", "description", "default", "examples", "$comment", "format", "$schema"]);
+/** AppPort's own (`x-appport-unit` and the like) say what a value means, so a client can show "degrees" beside a number. */
+const ANNOTATIONS = new Set<string>(["title", "description", "default", "examples", "$comment", "format", "$schema", ...Object.values(SEMANTIC_KEYWORDS)]);
 
 /** A limit written with a keyword AppPort does not check would silently not hold, so it is refused. */
 function checkKeywords(where: string, schema: unknown): void {

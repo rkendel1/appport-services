@@ -2,6 +2,22 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
+## Unreleased
+
+### AppPort for Activepieces
+
+[`integrations/activepieces`](integrations/activepieces/README.md): a piece that turns the capabilities and events of any
+AppPort application into Activepieces steps, triggers and MCP tools, its contract tests, and a demo of a small fulfillment
+center. Not part of this package.
+
+### `@appport/physical` 0.2.0
+
+- **Typed operations** (`@appport/physical/typed`): the capabilities and events of chosen resources as AppPort
+  capabilities and events with their own names, descriptions and schemas, so a client that knows only the manifest can
+  show a form or a tool for a device. Same permissions, agent rule, idempotency and outcomes as `physical.actuate`.
+- `publishPhysicalEvents` moves the provider's events to the application's own, confirming one only after it was kept.
+- AppPort's `x-appport-*` annotations are accepted in a resource's schemas (a typed input could not say its unit).
+
 ## 0.26.0
 
 Released with `@appport/runtime` 0.25.0 and `create-appport` 0.1.38, alongside the first release (0.1.0) of
