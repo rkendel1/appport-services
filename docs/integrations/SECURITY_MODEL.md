@@ -28,6 +28,8 @@ Each property names the code that enforces it and the test that shows it. Tests 
 | Slack request authenticity | v0 HMAC over timestamp and raw body, constant time, all current secrets, ±5 min, before the body is parsed; dedupe on event id | Slack package "webhooks"; `slack-host` "bad signature and stale timestamp" |
 | Bearer data not stored | Slack's verification `token` and `response_url`s are stripped before anything is recorded | Slack package "interactions"; `slack-host` "interactions" |
 | Provider-reported revocation | `app_uninstalled`, `tokens_revoked`, and `credential_rejected` answers move connections to `reauthorization_required` | `slack-host` "withdrawn credentials", "credential lifecycle" |
+| Hosted providers: started only by an authorized service principal, secrets only from custody | `integrations.providers.start` per credential reference; config never holds one | `physical-host` "a start the host is not authorized for" |
+| Hosted providers: a call is decided per resource, and an agent can be refused what a person may do | `input.<name>` attributes; the principal's type reaches the provider | `physical-host` "an MQTT device through Services" |
 
 ## Authentication vs delegated authorization
 
@@ -49,6 +51,8 @@ digest to the subscription's own.
 
 ## Known risks
 
+- A hosted provider opens its own connections: the host's egress allow-list does not cover it. Its reach is what the
+  operator's configuration names, which is only as good as the provider's enforcement of it. Install only trusted ones.
 - D-1 is resolved (Services owns connections and custody), but FeltKit's migration has not happened: until it does,
   two OAuth hosts exist and their security behavior can diverge.
 - Graph notifications are authenticated by a shared secret in the body (clientState), not a body signature: a

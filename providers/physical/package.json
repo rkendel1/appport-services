@@ -1,0 +1,73 @@
+{
+  "name": "@appport/physical",
+  "version": "0.1.0",
+  "description": "Physical resources (devices, equipment, spaces, assets) as an AppPort provider: one protocol-independent capability model over MQTT and HTTP adapters, and QR/NFC identification",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./identity": {
+      "types": "./dist/src/identity.d.ts",
+      "import": "./dist/src/identity.js"
+    },
+    "./invocation": {
+      "types": "./dist/src/invocation.d.ts",
+      "import": "./dist/src/invocation.js"
+    },
+    "./client": {
+      "types": "./dist/src/client.d.ts",
+      "import": "./dist/src/client.js"
+    },
+    "./contract": {
+      "types": "./dist/src/contract.d.ts",
+      "import": "./dist/src/contract.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=2 \"dist/test/**/*.test.js\"",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "appport",
+    "provider",
+    "mqtt",
+    "devices",
+    "equipment",
+    "qr",
+    "nfc"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@appport/core": "^1.15.1",
+    "@appport/protocol": "1.9.1",
+    "@appport/schema": "1.2.4",
+    "mqtt-packet": "^9.0.2"
+  },
+  "devDependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/testing": "^1.7.2",
+    "@types/node": "22.10.2",
+    "typescript": "5.6.3",
+    "mqtt": "5.18.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "providers/physical"
+  }
+}

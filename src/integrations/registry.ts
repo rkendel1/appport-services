@@ -42,15 +42,16 @@ export function registerProvider(registration: IntegrationProviderRegistration):
   if (!definition || definition.kind !== 'appport.provider') throw new TypeError('Integration provider: definition must be a defineProvider() result');
   const id = definition.id;
   if (!PROVIDER_ID.test(id)) throw new TypeError(`Integration provider "${id}": id must be a lower-case identifier`);
-  // A host refuses a contract it does not understand; this host needs connections (appport.provider/2).
-  if (providerContract(definition) !== PROVIDER_CONTRACT_V2 || !definition.connections) {
-    throw new TypeError(`Integration provider "${id}": the integration host runs appport.provider/2 providers that declare connections`);
+  // A host refuses a contract it does not understand.
+  if (providerContract(definition) !== PROVIDER_CONTRACT_V2) {
+    throw new TypeError(`Integration provider "${id}": the integration host runs appport.provider/2 providers`);
   }
-  if ((definition.credentials ?? []).some((credential) => credential.required !== false)) {
-    throw new TypeError(`Integration provider "${id}": required start-time credentials are not supported by the integration host; use connections`);
+  if (!definition.connections) checkHosted(registration);
+  else if ((definition.credentials ?? []).some((credential) => credential.required !== false) || registration.credentials || registration.tenantId) {
+    throw new TypeError(`Integration provider "${id}": start-time credentials are for providers without connections; this one uses connections`);
   }
   const strategies = new Map<string, ConnectionStrategy>();
-  for (const strategy of definition.connections.strategies) strategies.set(connectionStrategyId(strategy), strategy);
+  for (const strategy of definition.connections?.strategies ?? []) strategies.set(connectionStrategyId(strategy), strategy);
   const oauth = strategies.get('oauth2') as OAuth2Strategy | undefined;
   if (registration.oauth) {
     if (!oauth) throw new TypeError(`Integration provider "${id}": oauth client given, but the provider declares no oauth2 strategy`);
@@ -64,10 +65,10 @@ export function registerProvider(registration: IntegrationProviderRegistration):
       throw new TypeError(`Integration provider "${id}": oauth.redirectUri must be https (http only on loopback)`);
     }
   }
-  if (!Array.isArray(registration.allowedHosts) || registration.allowedHosts.length === 0) {
+  if (definition.connections && (!Array.isArray(registration.allowedHosts) || registration.allowedHosts.length === 0)) {
     throw new TypeError(`Integration provider "${id}": allowedHosts is required (the exact hosts its requests may reach)`);
   }
-  const allowedHosts = new Set(registration.allowedHosts.map((host) => String(host).toLowerCase().replace(/\.$/, '')));
+  const allowedHosts = new Set((registration.allowedHosts ?? []).map((host) => String(host).toLowerCase().replace(/\.$/, '')));
   for (const host of allowedHosts) if (!HOST.test(host) || host.includes('*')) throw new TypeError(`Integration provider "${id}": allowedHosts must be exact host names`);
   const capabilities = new Map<string, ProviderCapability<any>>();
   for (const capability of definition.capabilities) {
@@ -100,7 +101,29 @@ export function registerProvider(registration: IntegrationProviderRegistration):
   return Object.freeze({ id, definition, registration, strategies, capabilities, allowedHosts });
 }
 
-/** The gateway entries for a provider's operations: authorized per call on the connection they use. */
+/** A provider that declares no connections is started by the host, with credentials from custody. */
+function checkHosted(registration: IntegrationProviderRegistration): void {
+  const { definition } = registration;
+  const where = `Integration provider "${definition.id}"`;
+  for (const field of ['oauth', 'oauthProfile', 'sync', 'events', 'allowedHosts'] as const) {
+    if (registration[field] !== undefined) throw new TypeError(`${where}: ${field} is for providers that declare connections`);
+  }
+  if (definition.webhooks) throw new TypeError(`${where}: inbound webhooks need a provider that declares connections`);
+  if (typeof registration.tenantId !== 'string' || !registration.tenantId) throw new TypeError(`${where}: tenantId is required (the tenant it is started and holds its credentials in)`);
+  const declared = new Map((definition.credentials ?? []).map((credential) => [credential.id, credential]));
+  for (const [credential, ref] of Object.entries(registration.credentials ?? {})) {
+    if (!declared.has(credential)) throw new TypeError(`${where}: it declares no credential "${credential}"`);
+    if (!isCredentialRef(ref)) throw new TypeError(`${where}: credentials.${credential} must be a credential-ref:<id> (never a raw secret)`);
+  }
+  for (const credential of declared.values()) {
+    if (credential.required !== false && !registration.credentials?.[credential.id]) throw new TypeError(`${where}: credential "${credential.id}" is required`);
+  }
+}
+
+/**
+ * The gateway entries for a provider's operations: authorized per call on the connection they use, or on the provider
+ * itself when it is hosted.
+ */
 export function providerServiceCapabilities(provider: RegisteredProvider): ServiceCapability[] {
   return [...provider.capabilities.values()].map((capability) => Object.freeze({
     name: capability.options.name,
@@ -109,7 +132,7 @@ export function providerServiceCapabilities(provider: RegisteredProvider): Servi
     operation: capability.options.name.slice(provider.id.length + 1),
     effect: capability.options.effect === 'observation' ? 'observation' as const : 'consequential' as const,
     invocable: false,
-    authorization: Object.freeze({ required: true as const, resource: 'integration_connection' }),
+    authorization: Object.freeze({ required: true as const, resource: provider.definition.connections ? 'integration_connection' : 'integration_provider' }),
   }));
 }
 
@@ -144,9 +167,14 @@ const EVENT_MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observati
 ];
 export const INTEGRATION_EVENT_CAPABILITIES: readonly string[] = EVENT_MANAGEMENT.map(([name]) => name);
 
-/** The integration host's own management operations (with the sync / event operations when a provider needs them). */
-export function integrationManagementCapabilities(sync = false, events = false): ServiceCapability[] {
-  return [...MANAGEMENT, ...(sync ? SYNC_MANAGEMENT : []), ...(events ? EVENT_MANAGEMENT : [])].map(([name, effect, resource]) => Object.freeze({
+/** Offered when a hosted provider is registered: decided for the application's service principal, never invoked. */
+const HOSTED_MANAGEMENT: ReadonlyArray<readonly [name: string, effect: 'observation' | 'consequential', resource: string]> = [
+  ['integrations.providers.start', 'consequential', 'integration_provider'],
+];
+
+/** The integration host's own management operations (with the sync / event / hosted operations when a provider needs them). */
+export function integrationManagementCapabilities(sync = false, events = false, hosted = false): ServiceCapability[] {
+  return [...MANAGEMENT, ...(sync ? SYNC_MANAGEMENT : []), ...(events ? EVENT_MANAGEMENT : []), ...(hosted ? HOSTED_MANAGEMENT : [])].map(([name, effect, resource]) => Object.freeze({
     name,
     version: 1,
     service: 'integrations',
@@ -175,6 +203,8 @@ export interface ProviderDescriptor {
     readonly available: boolean;
   }[];
   readonly environments?: readonly string[];
+  /** A hosted provider's start-time credentials: which it takes, and whether this host gives it one. Never a value. */
+  readonly credentials?: readonly { readonly id: string; readonly description?: string; readonly required: boolean; readonly configured: boolean }[];
   readonly events: readonly string[];
   readonly capabilities: readonly {
     readonly name: string;
@@ -196,7 +226,7 @@ export function describeProvider(provider: RegisteredProvider): ProviderDescript
     version: definition.version,
     contract: providerContract(definition),
     ...(definition.display ? { display: { ...definition.display } } : {}),
-    owners: [...definition.connections!.owners],
+    owners: [...(definition.connections?.owners ?? [])],
     strategies: [...provider.strategies.entries()].map(([id, strategy]) => ({
       id,
       kind: strategy.kind,
@@ -205,6 +235,11 @@ export function describeProvider(provider: RegisteredProvider): ProviderDescript
       available: strategy.kind !== 'oauth2' || Boolean(registration.oauth),
     })),
     ...(definition.environments ? { environments: [...definition.environments.names] } : {}),
+    ...(definition.connections ? {} : {
+      credentials: (definition.credentials ?? []).map((credential) => ({
+        id: credential.id, ...(credential.description ? { description: credential.description } : {}), required: credential.required !== false, configured: Boolean(registration.credentials?.[credential.id]),
+      })),
+    }),
     events: Object.keys(definition.webhooks?.events ?? {}).map((name) => `${provider.id}.${name}`),
     capabilities: [...provider.capabilities.values()].map((capability) => {
       const idempotency = providerIdempotencyOf(capability);

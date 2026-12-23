@@ -138,7 +138,11 @@ export interface OAuthClientConfiguration {
 
 /** One provider the host installs (`createServices({ integrations: { providers } })`). Trusted host code. */
 export interface IntegrationProviderRegistration {
-  /** An `appport.provider/2` definition that declares `connections`. */
+  /**
+   * An `appport.provider/2` definition. With `connections`, each call runs on a connection someone made. Without, the
+   * provider is *hosted*: started once with this registration's `config` and `credentials`, it holds its own long-lived
+   * connections (a device broker), and every call is authorized on the provider itself.
+   */
   readonly definition: ProviderDefinition<any, any>;
   /** Configuration for the provider's `start` (validated by the provider's schema). */
   readonly config?: unknown;
@@ -146,11 +150,14 @@ export interface IntegrationProviderRegistration {
   readonly oauth?: OAuthClientConfiguration;
   /**
    * Exact hosts the provider's requests may reach. Every `connection.fetch` to any other host is refused
-   * before a credential is read. Required: there is no default.
+   * before a credential is read. Required for a provider with `connections`: there is no default. Refused for a hosted
+   * one, whose traffic the host does not carry: its `config` names every address it may reach.
    */
-  readonly allowedHosts: readonly string[];
-  /** Start-time credentials the provider declares (`definition.credentials`), as references. */
+  readonly allowedHosts?: readonly string[];
+  /** Hosted providers: the start-time credentials it declares (`definition.credentials`), as references into custody. */
   readonly credentials?: Readonly<Record<string, CredentialRef>>;
+  /** Hosted providers: the tenant whose custody holds `credentials`, and in which starting it is authorized. */
+  readonly tenantId?: string;
   /**
    * The provider package's calendar sync adapter (e.g. `googleCalendarSync`): how to read changes, subscribe, renew,
    * unsubscribe and read notifications with the provider's own capabilities. Enables `integrations.subscriptions.*`.
@@ -172,6 +179,8 @@ export interface IntegrationProviderRegistration {
 
 export interface IntegrationsOptions {
   readonly providers: readonly IntegrationProviderRegistration[];
+  /** Where hosted providers' log lines go. Default: nowhere. */
+  readonly log?: { info(message: string): void; warn(message: string): void; error(message: string): void };
   /** How long a started authorization may wait for its callback. Default 10 minutes. */
   readonly authorizationTtlMs?: number;
   /** Renew an access credential this long before it expires. Default 60 s. */

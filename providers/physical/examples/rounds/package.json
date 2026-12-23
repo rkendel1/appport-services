@@ -1,0 +1,9 @@
+{
+  "name": "physical-example-rounds",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "build": "feltkit build --target appboundry", "typecheck": "tsc --noEmit" },
+  "dependencies": { "@feltdb/feltkit": "0.6.13" },
+  "devDependencies": { "@types/node": "26.6.6", "typescript": "7.0.2" }
+}

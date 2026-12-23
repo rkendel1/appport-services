@@ -10,6 +10,16 @@ provider registration needs `allowedHosts`, and OAuth providers an OAuth client 
 3. Grant capabilities in AuthBoundry: `integrations.*` for whoever manages connections, `<provider>.<op>` for each
    consumer. Nothing is allowed by default.
 
+A hosted provider (`@appport/physical`) is registered with `config`, `credentials` and `tenantId` instead:
+
+```ts
+providers: [{ definition: physical, tenantId: "acme", config: plant, credentials: { "connection-1": "credential-ref:plant" } }]
+```
+
+Grant the service principal `integrations.providers.start`, call `services.integrations.startProviders()` when the
+process starts so that events are taken before anyone asks, and `close()` when it stops. `integrations.health()` answers
+`not_started`, `ready`, `degraded` or `failed` for it. After a failed start the next call tries again.
+
 Timing options: `authorizationTtlMs` (10 min), `refreshSkewMs` (60 s), `refreshLeaseMs` (30 s), `requestTimeoutMs`
 (30 s).
 
@@ -46,6 +56,8 @@ These collections are service-owned (reserved): applications cannot write them.
 | Slack events `unrouted` | no connection of this tenant/application holds that workspace (or app id differs): check installations; unrouted events are kept, never delivered |
 | Investigate a call | `integrations.calls.read`, then the gateway evidence by request id |
 | Unknown outcome (`effect_outcome_unknown`) | do not retry blindly; run the capability's declared verification (e.g. `googlecalendar.events.get` by `reference`) |
+| Hosted provider `degraded` | `<provider>.health` names the connection and why (broker unreachable, credential refused) |
+| Hosted provider's credential rotation | store the new value under the same reference, restart the process |
 
 ## Calendar sync
 
