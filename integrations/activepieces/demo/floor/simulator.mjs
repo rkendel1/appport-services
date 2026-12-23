@@ -22,7 +22,7 @@ export async function startSimulator({ broker, login, id = "station-1", port = 0
   const state = { hardware: "simulator", intake: { present: false, code: "" }, gate: "home", override: false, light: "ready", display: { line1: "STATION 1", line2: "READY" } };
   const answered = new Map();
   const acted = [];
-  let fault = null, client = null, closing = null;
+  let fault = null, client = null, closing = null, passing = Promise.resolve();
 
   const send = (what, body, options = { qos: 1 }) => client?.connected && client.publish(topic(what), typeof body === "string" ? body : JSON.stringify(body), options);
   const report = () => send("state", { ts: new Date().toISOString(), ...state }, { qos: 0, retain: true });
@@ -43,7 +43,8 @@ export async function startSimulator({ broker, login, id = "station-1", port = 0
       await new Promise((r) => setTimeout(r, SWING_MS));
       state.gate = lane;
       closing = setTimeout(home, openSeconds * 1000);
-      if (fault !== "stuck") setTimeout(() => { state.intake = { present: false, code: "" }; report(); event("confirmed", { package: code, lane }); }, TRAVEL_MS);
+      // Once the lane's sensor has seen it, the gate has nothing left to be open for.
+      if (fault !== "stuck") passing = new Promise((passed) => setTimeout(() => { state.intake = { present: false, code: "" }; home(); event("confirmed", { package: code, lane }); passed(); }, TRAVEL_MS));
       return { status: "completed", output: { lane, openSeconds } };
     },
   };
@@ -72,7 +73,8 @@ export async function startSimulator({ broker, login, id = "station-1", port = 0
   const reports = setInterval(report, 2000);
 
   const controls = {
-    place: ({ package: code = "" }) => { state.intake = { present: true, code }; report(); event("arrived", { package: code }); },
+    // Whoever puts packages down waits until the one before it is through.
+    place: ({ package: code = "" }) => passing.then(() => { state.intake = { present: true, code }; report(); event("arrived", { package: code }); }),
     remove: () => { state.intake = { present: false, code: "" }; report(); },
     override: ({ active }) => { state.override = active === true; if (active) home(); report(); event("override", { active: active === true }); },
     power: ({ on }) => power(on === true),

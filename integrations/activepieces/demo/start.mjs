@@ -19,7 +19,7 @@ import { startBroker } from "./floor/broker.mjs";
 import { startFloor } from "./floor/host.mjs";
 import { startSimulator } from "./floor/simulator.mjs";
 
-export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", ap, databaseUrl, model, patienceSeconds, ports = {}, log = () => {} }) {
+export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", boardBind, ap, databaseUrl, model, patienceSeconds, ports = {}, log = () => {} }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const secretFile = join(dir, "secrets.json");
   if (!existsSync(secretFile)) writeFileSync(secretFile, JSON.stringify({ webhook: randomBytes(32).toString("hex"), services: randomBytes(32).toString("hex") }), { mode: 0o600 });
@@ -41,7 +41,7 @@ export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", ap,
     services: { secret: secrets.services, assistant: assistant.url, board: `http://127.0.0.1:${boardPort}`, activepieces: ap.url },
   });
   assistant.sendProposalsTo(proposals);
-  const board = await startBoard({ floor, activepieces: flowEngine, database, assistant, simulator, secret: secrets.services, port: boardPort });
+  const board = await startBoard({ floor, activepieces: flowEngine, database, assistant, simulator, secret: secrets.services, port: boardPort, bind: boardBind });
   return {
     board, broker, floor, host, simulator, assistant, database, flowEngine,
     async close() { await board.close(); await assistant.close(); await simulator?.close(); await host.close(); await broker.close(); await database.end(); },
@@ -53,7 +53,8 @@ export const fromEnvironment = (env = process.env) => ({
   bind: env.FLOOR_BIND ?? "127.0.0.1",
   databaseUrl: env.DATABASE_URL ?? "postgres://fulfillment:fulfillment@127.0.0.1:5432/fulfillment",
   ap: { url: env.AP_URL ?? "http://127.0.0.1:3000", email: env.AP_EMAIL ?? "dev@ap.com", password: env.AP_PASSWORD ?? "12345678" },
-  model: { url: env.LLM_BASE_URL ?? "http://127.0.0.1:8080/v1", name: env.LLM_MODEL ?? "qwen3-4b", key: env.LLM_API_KEY, extra: env.LLM_EXTRA ? JSON.parse(env.LLM_EXTRA) : {} },
+  boardBind: env.BOARD_BIND,
+  model: env.LLM_BASE_URL ? { url: env.LLM_BASE_URL, name: env.LLM_MODEL, key: env.LLM_API_KEY, extra: env.LLM_EXTRA ? JSON.parse(env.LLM_EXTRA) : {} } : undefined,
 });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

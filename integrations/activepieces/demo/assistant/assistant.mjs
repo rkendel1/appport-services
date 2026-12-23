@@ -5,12 +5,14 @@
  *
  *   POST /decide { id, package, record }  answers 202, and later posts a proposal to Activepieces. The policy there decides.
  *   POST /ask { question }                answers a person's question, and may ask for something to be done.
+ *   POST /use { tool, input }             uses one tool that a person picked: the same way in, without a model.
  *
- * Any OpenAI-compatible endpoint will do: LLM_BASE_URL, LLM_MODEL, and LLM_API_KEY where one is needed.
+ * Any OpenAI-compatible endpoint will do: LLM_BASE_URL, LLM_MODEL, and LLM_API_KEY where one is needed. Without one there
+ * is no assistant: it says so at once, and the floor goes by its rule.
  */
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { mcpClient } from "../activepieces/mcp.mjs";
+import { answerOf, mcpClient } from "../activepieces/mcp.mjs";
 
 const MAX_STEPS = 8;
 /** While deciding, it proposes and does not act: these are not shown to it then. */
@@ -45,11 +47,16 @@ export async function startAssistant({ activepieces, database, model, secret, po
     } finally { await client.close().catch(() => undefined); }
   }
 
-  async function converse({ client, tools, note, messages, finish, only }) {
+  async function converse({ client, tools, note, messages, finish }) {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const { tool_calls: calls, content } = await complete(model, { messages, tools, ...(only ? { tool_choice: only } : {}) });
+      const { tool_calls: calls, content } = await complete(model, { messages, tools });
       messages.push({ role: "assistant", content: content || null, ...(calls?.length ? { tool_calls: calls } : {}) });
-      if (!calls?.length) return finish.said?.(content ?? "");
+      if (!calls?.length) {
+        if (finish.said) return finish.said(content ?? "");
+        // Many models cannot be made to call a tool, so it is reminded.
+        messages.push({ role: "user", content: finish.reminder });
+        continue;
+      }
       for (const call of calls) {
         const { name } = call.function;
         const input = parse(call.function.arguments);
@@ -71,9 +78,9 @@ export async function startAssistant({ activepieces, database, model, secret, po
     return withFloor(session, code, async ({ client, published, note }) => {
       const tools = asFunctions(published.filter((tool) => !ACTS.some((name) => tool.name.startsWith(name))));
       const proposal = await converse({
-        client, note, tools: [...tools, PROPOSE], only: "required",
+        client, note, tools: [...tools, PROPOSE],
         messages: [{ role: "system", content: DECIDE }, { role: "user", content: `The package on the pad is ${code}. The business record says:\n${JSON.stringify(record, null, 1)}` }],
-        finish: { called: (name, input) => (name === "propose" ? input : undefined) },
+        finish: { called: (name, input) => (name === "propose" ? input : undefined), reminder: "Call propose now, with what you know." },
       });
       await note("proposed", null, proposal ?? { decision: null, reason: "It gave no proposal" });
       return { ...(proposal ?? {}), session, model: model.name };
@@ -98,6 +105,14 @@ export async function startAssistant({ activepieces, database, model, secret, po
     });
   }
 
+  const use = ({ tool, input = {} }) => withFloor(`use-${randomUUID()}`, undefined, async ({ client, published, note }) => {
+    const found = published.find(({ name }) => name.startsWith(tool));
+    if (!found) throw new Error(`There is no tool ${tool}`);
+    const { text, value } = answerOf(await client.callTool({ name: found.name, arguments: input }, undefined, { timeout: 90_000 }));
+    await note("called", found.name, { input, result: text.slice(0, 4000) });
+    return { answer: value ?? text };
+  });
+
   const expected = Buffer.from(`Bearer ${secret}`);
   const server = createServer(async (req, res) => {
     const answer = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -105,7 +120,9 @@ export async function startAssistant({ activepieces, database, model, secret, po
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return answer(401, { error: "Not for you" });
     let text = "";
     for await (const chunk of req) text += chunk;
-    if (req.method !== "POST" || !["/decide", "/ask"].includes(req.url)) return answer(404, { error: "No such thing" });
+    if (req.method !== "POST" || !["/decide", "/ask", "/use"].includes(req.url)) return answer(404, { error: "No such thing" });
+    if (req.url === "/use") return use(JSON.parse(text)).then((said) => answer(200, said), (error) => answer(502, { error: error.message }));
+    if (!model) return answer(503, { error: "No language model is connected. Start the demo with LLM_BASE_URL and LLM_MODEL to have one." });
     if (req.url === "/decide") {
       propose(JSON.parse(text)).catch((error) => console.error(`no proposal: ${error.message}`));
       return answer(202, { accepted: true });
@@ -114,13 +131,14 @@ export async function startAssistant({ activepieces, database, model, secret, po
   });
   server.requestTimeout = 0;
   await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, decide, ask, sendProposalsTo(url) { proposals.url = url; }, close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) };
+  return { url: `http://127.0.0.1:${server.address().port}`, present: model !== undefined, decide, ask, sendProposalsTo(url) { proposals.url = url; }, close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) };
 }
 
 async function complete({ url, name, key, extra = {} }, request) {
   const response = await fetch(`${url.replace(/\/$/, "")}/chat/completions`, {
     method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({ model: name, temperature: 0, max_tokens: 500, ...request, ...extra }), signal: AbortSignal.timeout(180_000),
+    // Only what every service takes. Whatever a model wants besides goes into LLM_EXTRA.
+    body: JSON.stringify({ model: name, ...request, ...extra }), signal: AbortSignal.timeout(180_000),
   });
   if (!response.ok) throw new Error(`The model answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
   const { choices } = await response.json();

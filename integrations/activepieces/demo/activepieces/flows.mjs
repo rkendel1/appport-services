@@ -1,6 +1,6 @@
 /** The flows of the floor. What decides and what moves anything is all here, and all of it can be opened in the editor. */
 import { code, piece, router, trigger } from "./steps.mjs";
-import { newRequest, policy, proposal, settle } from "./policy.mjs";
+import { newRequest, policy, proposal, rule, settle } from "./policy.mjs";
 
 const POSTGRES = "@activepieces/piece-postgres";
 const SUBFLOWS = "@activepieces/piece-subflows";
@@ -101,7 +101,8 @@ from p left join fulfillment.packages k on k.code = p.code left join fulfillment
             sql("open", "Still undecided?", "select case when exists (select from fulfillment.decisions where id = $1) then 'no' else 'yes' end as open", "{{trigger['eventId']}}"),
             router("late", "Decide without it?",
               ["Undecided", ["{{open[0]['open']}}", "yes"],
-                call(routeId, "route", "Route it to inspection", { id: "{{trigger['eventId']}}", package: "{{arrived[0]['code']}}", lane: "inspect", wantsPerson: false, by: "rule", reason: "The assistant made no proposal in time.", dryRun: false }, false)],
+                code("rule", "Go by the rule", rule, { record: "{{arrived}}", asked: "{{assistant['status'] === 202}}" }),
+                call(routeId, "route", "Route the package", { id: "{{trigger['eventId']}}", package: "{{arrived[0]['code']}}", lane: "{{rule['lane']}}", wantsPerson: "{{rule['wantsPerson']}}", by: "rule", reason: "{{rule['reason']}}", dryRun: false }, false)],
               ["Decided", null])],
           ["Repeated", null])),
     },

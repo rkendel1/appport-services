@@ -17,6 +17,15 @@ capability with its own fields. There is no catalog in the piece and nothing to 
 | **New Event** (trigger) | Polls the application's event log from where it left off |
 | **Event Delivered** (trigger) | Receives signed webhook deliveries |
 
+## See it
+
+```bash
+npx @appport/activepieces-demo
+```
+
+Activepieces' released image, an order database and [a small fulfillment center](demo/README.md), on your machine, with
+Docker. The devices are simulated. No language model is needed.
+
 ## Contents
 
 | Path | |
@@ -32,7 +41,8 @@ capability with its own fields. There is no catalog in the piece and nothing to 
 ## Put it into Activepieces
 
 In the platform settings, open **Pieces**, press **Install piece**, stay on **From npm**, and enter
-`@appport/piece-appport`. It is one bundled file with no dependencies.
+`@appport/piece-appport`. Activepieces 0.95 and before also ask for the version: `0.1.0`. It is one bundled file with no
+dependencies.
 
 **To work on the piece,** put it into a checkout of Activepieces instead. This copies it to
 `packages/pieces/community/appport`, adds its path to `tsconfig.base.json`, and builds it. Add `appport` to

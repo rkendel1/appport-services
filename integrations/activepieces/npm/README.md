@@ -10,9 +10,13 @@ capability with its own fields. There is nothing to update when the application 
 ## Install
 
 In Activepieces' platform settings, open **Pieces**, press **Install piece**, stay on **From npm**, and enter
-`@appport/piece-appport`.
+`@appport/piece-appport`. Activepieces 0.95 and before also ask for its version.
 
-It is one bundled file with no dependencies. It was tested with Activepieces Community Edition 0.96.0.
+It is one bundled file with no dependencies. It was tested with Activepieces Community Edition 0.95.0 and 0.96.0.
+
+**To see it at work,** `npx @appport/activepieces-demo` starts Activepieces in Docker with a miniature fulfillment center: a
+sensor event starts a flow, a policy decides, a person approves, a gate moves, and an AI client that tries to move it
+itself is refused. The devices are simulated.
 
 ## Connect an application
 

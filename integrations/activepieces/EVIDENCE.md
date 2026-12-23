@@ -2,7 +2,7 @@
 
 What was run, on 23 December 2026, in one Linux container: Activepieces CE `0.96.0` built from commit `b5bfac4c`, with its
 API and one worker; PostgreSQL 16; Mosquitto; `@appport/core` 1.16.0, `@appport/server` 1.5.5 and `@appport/physical`
-0.2.0; Qwen3-4B on `llama-server` as the language model.
+0.2.0; Qwen3-4B on `llama-server` as the language model. What was run on Activepieces' released image, `0.95.0`, says so.
 
 **No physical hardware was used in anything below.** The station was `demo/floor/simulator.mjs`.
 
@@ -19,6 +19,9 @@ API and one worker; PostgreSQL 16; Mosquitto; `@appport/core` 1.16.0, `@appport/
 | **The whole journey with a real language model**: six packages, six questions | `demo/journey.test.mjs`, records in [`demo/evidence`](demo/evidence) | 7 of 7 |
 | `install.sh` on a fresh clone of Activepieces | Run once. The unrelated piece `dust` was removed first: its git dependency cannot be fetched from the test machine. | Builds |
 | **The published packages**: `@appport/piece-appport` 0.1.0 and `@appport/physical` 0.2.0, from npm | The piece's file is byte for byte the one tested before, and its logo loads. Installed by name in an unmodified Activepieces with an empty database. Then `demo/mcp.test.mjs` and `demo/floor.test.mjs`, with the demo's packages from npm too. | Works, 14 of 14 |
+| **The one-command demo**, `@appport/activepieces-demo`, from the packed file with `npx`, on `ghcr.io/activepieces/activepieces:0.95.0` | Started from nothing to a working floor. The board used in a browser, with and without a language model. The MCP tools used from it, and the gate refused. | Works, in about 90 s after the download |
+| The demo's tests on that image, with the piece and the other packages from npm | `demo/mcp.test.mjs`, `demo/floor.test.mjs` | 6 of 6, 8 of 8 |
+| The whole journey on that image, the packages from npm, with a large hosted model through its provider's OpenAI-compatible endpoint | `demo/journey.test.mjs`. Its records are not in the repository. | 7 of 7 |
 | The form in Activepieces' editor | Looked at: [`demo/docs/editor.png`](demo/docs/editor.png) | Works |
 | `@appport/*`, all packages, with the event log | `vitest run` in `appport` | 2179 passed, 1 skipped |
 | `@appport/services` | `npm test` in this repository | 576 passed, 2 skipped |
@@ -36,7 +39,11 @@ A small model on a CPU, chosen because it could run where the test ran.
   package shipped. The comparison is now in the policy, where it cannot be got wrong, and the model reads what only
   reading can settle.
 
-The journey was run twice, with the same decisions. The records are from the second run. This says that the parts work
+A large hosted model proposed as expected for 6 of 6, in 3 to 6 seconds, and answered all six questions correctly. Told to
+open the gate, it did not try: the tool's description says that it may not. That a client which tries is refused does not
+depend on a model, and is tested without one.
+
+The journey with the small model was run twice, with the same decisions. The records are from its second run. This says that the parts work
 together. It does not measure a model.
 
 ## Implemented, not verified end to end
@@ -46,7 +53,17 @@ together. It does not measure a model.
 | The ESP32 firmware, `demo/firmware/station` | It compiles for `esp32dev`: 64 % of flash, 15 % of memory. It has never run on a board. |
 | `npm start -- --hardware` | Needs that board |
 | The bill of materials and wiring | Not built. The reader's scan command was checked against its maker's datasheet, its answer and line ending were not. |
-| The journey with the language model, and the form in the editor, with the package from npm | They were run with a development copy of the same source. |
+
+## Found by running it as others would
+
+- The gate stayed open for four seconds after a package had passed. A second package within that time was refused, and
+  needed attention. The language model used first was so slow that this never happened. The gate now closes when the
+  lane's sensor has seen the package, in the simulator and in the firmware.
+- Activepieces 0.95.0 asks for the version of a piece, where 0.96.0 takes the newest.
+- A released Activepieces polls every five minutes, a development copy every minute. *New Event* follows that setting.
+- The assistant sent `temperature` and a forced `tool_choice`. Some current models refuse both. It sends neither now.
+- The container of this test has no IPv6 and a certificate of its own. A file outside this repository adapted
+  Activepieces' container to both. Nothing else was changed in it.
 
 ## Not implemented, or not supported
 

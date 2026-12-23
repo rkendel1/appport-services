@@ -38,12 +38,15 @@ test("the same event delivered again, and a delivery nobody signed, start nothin
   assert.equal(await floor.status("PKG-1005"), "expected");
 });
 
-test("without an assistant the package is not left waiting: the rule sends it to inspection", async () => {
-  await floor.settled("PKG-1001", "in_inspection", PATIENCE + 40);
+test("without an assistant no package is left waiting: the policy decides, and where there is a note a person is asked", async () => {
+  await floor.settled("PKG-1001", "shipped", PATIENCE + 40);
   const decision = await floor.decision("PKG-1001");
   assert.equal(decision.requested_by, "rule");
   assert.equal(decision.outcome, "succeeded");
-  assert.deepEqual(floor.acted.length, 1);
+  await place("PKG-1002");
+  await floor.settled("PKG-1002", "waiting_for_approval", PATIENCE + 40);
+  assert.match((await floor.decision("PKG-1002")).proposal.reason, /read the note: Customer wrote/);
+  assert.deepEqual(floor.acted, [{ code: "PKG-1001", lane: "ship" }]);
 });
 
 async function decide(code, approve) {

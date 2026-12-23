@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { after, before, test } from "node:test";
+import { fromEnvironment } from "./start.mjs";
 import { floorUnderTest, until } from "./test-support.mjs";
 
 const PACKAGES = [
@@ -24,7 +25,7 @@ const closing = [];
 const proposals = [];
 const answers = [];
 let floor;
-before(async () => { floor = await floorUnderTest({ after: (close) => closing.push(close) }); });
+before(async () => { assert.ok(fromEnvironment().model, "Set LLM_BASE_URL and LLM_MODEL: this test is about a real model"); floor = await floorUnderTest({ after: (close) => closing.push(close) }); });
 after(async () => {
   if (floor) {
     const dir = new URL("./evidence/", import.meta.url);
