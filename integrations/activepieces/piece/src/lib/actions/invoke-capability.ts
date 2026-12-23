@@ -38,7 +38,7 @@ export const invokeCapability = createAction({
     idempotencyKey: Property.ShortText({
       displayName: 'Idempotency Key',
       description:
-        "Identifies the intent, for example '{{trigger.eventId}}-hold'. If the flow runs again with the same key, the application repeats its first answer instead of acting twice. Only for capabilities that accept a key. Inside a loop, include the item in the key.",
+        "Identifies the intent, for example '{{trigger.eventId}}-hold'. If the flow runs again with the same key, the application repeats its first answer instead of acting twice. Only for capabilities that accept a key. Inside a loop, include the item in the key. Leave empty to act anew on every run.",
       required: false,
     }),
     approvalReference: Property.ShortText({

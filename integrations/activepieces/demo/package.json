@@ -1,0 +1,24 @@
+{
+  "name": "appport-activepieces-fulfillment-demo",
+  "private": true,
+  "type": "module",
+  "description": "A miniature fulfillment center run by Activepieces flows over AppPort",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "start": "node start.mjs",
+    "journey": "node --test --test-concurrency=1 journey.test.mjs"
+  },
+  "dependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/core": "file:../vendor/appport-core-1.16.0.tgz",
+    "@appport/physical": "file:../vendor/appport-physical-0.2.0.tgz",
+    "@appport/protocol": "1.9.1",
+    "@appport/server": "file:../vendor/appport-server-1.5.5.tgz",
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "mqtt": "^5.14.0",
+    "pg": "^8.16.0"
+  },
+  "overrides": {
+    "@appport/core": "file:../vendor/appport-core-1.16.0.tgz"
+  }
+}

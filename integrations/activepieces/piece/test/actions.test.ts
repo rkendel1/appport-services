@@ -135,6 +135,19 @@ describe('using a capability', () => {
     });
   });
 
+  it('sends a new key with every run when none is given, so a capability that demands one can be used', async () => {
+    const application = await start({ answer: succeed });
+    const hold = () => run({ application, action: 'invoke_capability', props: { capability: 'orders.hold@1', input: { orderId: 'ord_1' } } });
+    await hold();
+    await hold();
+    await run({ application, action: 'invoke_capability', props: { capability: 'gate.open@1', input: {} } });
+    const [first, second, gate] = application.calls();
+    expect(first['idempotencyKey']).toBe(first['requestId']);
+    expect(second['idempotencyKey']).toBe(second['requestId']);
+    expect(first['idempotencyKey']).not.toBe(second['idempotencyKey']);
+    expect(gate).not.toHaveProperty('idempotencyKey');
+  });
+
   it('refuses a key the capability would ignore, before anything runs', async () => {
     const application = await start({ answer: succeed });
     await expect(run({ application, action: 'invoke_capability', props: { capability: 'gate.open@1', input: {}, idempotencyKey: 'k' } })).rejects.toThrow('does not accept an idempotency key');

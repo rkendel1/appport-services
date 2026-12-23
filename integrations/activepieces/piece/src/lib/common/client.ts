@@ -26,12 +26,18 @@ async function discover({ connection }: { connection: AppPortConnection }): Prom
 }
 
 async function invoke({ connection, target, capability, input, options }: InvokeParams): Promise<AppPortOutcome> {
+  const requestId = newRequestId();
   const outcome = await send({
     connection,
     endpoint: target.endpoint,
+    requestId,
     capability: { name: capability.name, version: capability.version },
     input,
-    options: { ...options, timeoutMs: options.timeoutMs ?? capability.timeoutMs },
+    options: {
+      ...options,
+      idempotencyKey: options.idempotencyKey ?? (capability.acceptsIdempotencyKey ? requestId : undefined),
+      timeoutMs: options.timeoutMs ?? capability.timeoutMs,
+    },
   });
   if (outcome.outcome !== 'unknown' || capability.effect === 'observation' || !appportManifest.serves({ manifest: target.manifest, name: STATUS_CAPABILITY })) {
     return outcome;
@@ -89,8 +95,7 @@ async function readEvents({ connection, target, query }: ReadEventsParams): Prom
   return { events: page['events'].filter(json.isRecord), cursor, gap: page['gap'] === true, more: page['more'] === true };
 }
 
-async function send({ connection, endpoint, capability, input, options }: SendParams): Promise<AppPortOutcome> {
-  const requestId = `req_${randomUUID()}`;
+async function send({ connection, endpoint, capability, input, options, requestId = newRequestId() }: SendParams): Promise<AppPortOutcome> {
   try {
     const response = await httpClient.sendRequest({
       method: HttpMethod.POST,
@@ -120,6 +125,10 @@ async function send({ connection, endpoint, capability, input, options }: SendPa
     const message = networkMessage(error);
     return neverConnected(error) ? appportOutcome.notSent({ requestId, message }) : appportOutcome.noAnswer({ requestId, message });
   }
+}
+
+function newRequestId(): string {
+  return `req_${randomUUID()}`;
 }
 
 async function getJson({ url, connection }: { url: string; connection: AppPortConnection }): Promise<unknown> {
@@ -247,4 +256,5 @@ type SendParams = {
   capability: { name: string; version: number };
   input: unknown;
   options: InvocationOptions;
+  requestId?: string;
 };
