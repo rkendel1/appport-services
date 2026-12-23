@@ -13,7 +13,8 @@ const DELAY = "@activepieces/piece-delay";
 /** How long the assistant has. After it the rule decides, and a proposal that comes later finds the package gone. */
 const PATIENCE_MINUTES = 3;
 
-export const RECORD = `select p.code, p.status, p.status_reason, p.quantity, p.label_says, p.order_id, o.customer, o.status as order_status, o.value_usd, o.ship_to, o.note, p.sku, s.name as product, s.on_hand
+const RECORD = `select p.code, p.status, p.status_reason, p.quantity, p.label_says, p.order_id, o.customer, o.status as order_status, o.value_usd, o.ship_to, o.note, p.sku, s.name as product, s.on_hand,
+  exists (select from fulfillment.journal this join fulfillment.journal later on later.package = p.code and later.kind = 'arrived' and later.id > this.id where this.event_id = $2) as put_down_again
 from fulfillment.packages p left join fulfillment.orders o on o.id = p.order_id left join fulfillment.products s on s.sku = p.sku where p.code = $1`;
 
 export function flows({ versionOf, connections, services }) {
@@ -41,7 +42,7 @@ export function flows({ versionOf, connections, services }) {
       displayName: "Asked to route a package", pieceName: SUBFLOWS, triggerName: "callableFlow",
       input: { mode: "advanced", exampleData: { sampleData: { id: "evt-1", package: "PKG-1001", lane: "ship", wantsPerson: false, by: "assistant", reason: "", dryRun: false } } },
     },
-      sql("record", "Look up its order", RECORD, "{{trigger['data']['package']}}"),
+      sql("record", "Look up its order", RECORD, "{{trigger['data']['package']}}", "{{trigger['data']['id']}}"),
       code("policy", "Policy", policy, { record: "{{record}}", lane: "{{trigger['data']['lane']}}", wantsPerson: "{{trigger['data']['wantsPerson']}}" }),
       step("answer", "Answer who asked", SUBFLOWS, "returnResponse", { mode: "advanced", response: { response: { package: "{{trigger['data']['package']}}", verdict: "{{policy['verdict']}}", lane: "{{policy['lane']}}", reasons: "{{policy['reasons']}}", nextAuthorized: "{{policy['nextAuthorized']}}" } } }),
       router("act", "What the policy says",

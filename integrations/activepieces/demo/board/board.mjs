@@ -28,7 +28,7 @@ export async function startBoard({ floor, activepieces, database, assistant, sim
 
   const manifest = await fetch(`${floor.url}/appport/manifest`).then((r) => r.json());
   const meaning = manifest.attributes["appport.integration/1"].capabilities;
-  const capabilities = manifest.capabilities.filter((c) => c.name.startsWith("station1.")).map((c) => ({ name: c.name, description: c.description, effect: meaning[`${c.name}@1`]?.effects?.[0]?.type ?? c.effect, permissions: c.authorization }));
+  const capabilities = manifest.capabilities.filter((c) => !c.name.startsWith("appport.")).map((c) => ({ name: c.name, description: c.description, effect: meaning[`${c.name}@1`]?.effects?.[0]?.type ?? c.effect, permissions: c.authorization }));
   const flowNames = new Map((await activepieces.get(`/flows?projectId=${activepieces.projectId}&limit=100`)).data.map((flow) => [flow.id, flow.version.displayName]));
 
   async function snapshot() {

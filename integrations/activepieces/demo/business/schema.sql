@@ -32,11 +32,13 @@ create table assistant_steps (
 insert into products values ('MUG-01', 'Enamel mug', 40), ('LAMP-07', 'Desk lamp', 12), ('LENS-85', '85 mm camera lens', 3), ('BOOK-22', 'Field guide', 25);
 insert into orders (id, customer, status, value_usd, ship_to, note) values
   ('SO-501', 'Ines Okafor', 'paid', 38.00, '14 Mill Lane, Austin TX', ''),
-  ('SO-502', 'Theo Lindqvist', 'paid', 64.50, '9 Harbor St, Denver CO', 'Customer moved. Address was changed to Denver after the label was printed.'),
+  ('SO-502', 'Theo Lindqvist', 'paid', 64.50, '9 Harbor St, Denver CO', 'Customer wrote: the last lamp you sent had a cracked shade, please have someone look at this one before it leaves.'),
   ('SO-503', 'Mara Castellanos', 'paid', 1940.00, '220 Pine Ave, Portland OR', ''),
-  ('SO-504', 'Jun Watanabe', 'cancelled', 22.00, '5 Orchard Rd, Boise ID', 'Cancelled by the customer.');
+  ('SO-504', 'Jun Watanabe', 'cancelled', 22.00, '5 Orchard Rd, Boise ID', 'Cancelled by the customer.'),
+  ('SO-505', 'Ada Brightwater', 'paid', 44.00, '31 Quarry Rd, Salem OR', 'Gift wrap, please.');
 insert into packages (code, order_id, sku, quantity, label_says) values
   ('PKG-1001', 'SO-501', 'MUG-01', 2, '14 Mill Lane, Austin TX'),
-  ('PKG-1002', 'SO-502', 'LAMP-07', 1, '77 Congress Ave, Austin TX'),
+  ('PKG-1002', 'SO-502', 'LAMP-07', 1, '9 Harbor St, Denver CO'),
   ('PKG-1003', 'SO-503', 'LENS-85', 1, '220 Pine Ave, Portland OR'),
-  ('PKG-1004', 'SO-504', 'BOOK-22', 1, '5 Orchard Rd, Boise ID');
+  ('PKG-1004', 'SO-504', 'BOOK-22', 1, '5 Orchard Rd, Boise ID'),
+  ('PKG-1005', 'SO-505', 'MUG-01', 1, '8 Quay St, Dover DE');

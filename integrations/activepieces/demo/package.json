@@ -6,7 +6,8 @@
   "engines": { "node": ">=26" },
   "scripts": {
     "start": "node start.mjs",
-    "journey": "node --test --test-concurrency=1 journey.test.mjs"
+    "test": "node --test --test-concurrency=1 mcp.test.mjs floor.test.mjs",
+    "journey": "node --test journey.test.mjs"
   },
   "dependencies": {
     "@appport/authorization": "1.4.2",

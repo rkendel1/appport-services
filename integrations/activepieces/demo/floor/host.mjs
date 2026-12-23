@@ -106,7 +106,7 @@ export async function startFloor({ dir, broker, login, port = 0, log = () => {} 
     deliver({ dir, eventLog, signal: stopping.signal, log }),
   ];
   return {
-    url: running.url, port: running.port, application,
+    url: running.url, port: running.port, application, eventLog,
     async close() { stopping.abort(); await running.close(); await instance.close?.(); await Promise.allSettled(loops); },
   };
 }

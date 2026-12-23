@@ -1,1 +1,245 @@
-<!doctype html><title>board</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fulfillment floor</title>
+<style>
+:root {
+  --floor: #dde1e2; --panel: #f4f6f6; --line: #c3cacb; --ink: #14201f; --soft: #55625f; --paint: #e9b500; --lane: #cfd5d6;
+  --station: #8a6a00; --appport: #1f5fa8; --assistant: #6b3fa0; --policy: #14201f; --engine: #4a6b2a; --orders: #0d7565;
+  --ok: #1d7a44; --stop: #b3261e; --wait: #a85a00;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--floor); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
+button:hover { border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--appport); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: .92em; }
+header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; }
+h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 13px; font-weight: 650; }
+.tag { padding: 3px 9px; border-radius: 3px; font-weight: 600; font-size: 12.5px; }
+.sim { background: repeating-linear-gradient(-45deg, var(--paint) 0 9px, #f3cf55 9px 18px); }
+.real { background: var(--ok); color: #fff; }
+.off { background: var(--stop); color: #fff; }
+#path { margin-left: auto; color: var(--soft); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 14px; padding: 0 20px 20px; }
+.panel { background: var(--panel); border-radius: 6px; padding: 12px 14px; }
+.left { display: grid; gap: 14px; align-content: start; min-width: 0; }
+#plan { background: #eceff0; border-radius: 6px; padding: 6px; }
+svg { display: block; width: 100%; height: auto; max-height: 340px; }
+svg text { font-family: inherit; fill: var(--ink); }
+#arm { transition: transform .45s cubic-bezier(.3, 0, .2, 1); transform-origin: 392px 170px; }
+#box { transition: transform .9s cubic-bezier(.4, 0, .2, 1), opacity .3s; }
+#controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 8px 4px; }
+#controls span { color: var(--soft); }
+#steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.step { background: var(--panel); padding: 10px 11px 12px; min-height: 104px; border-top: 4px solid var(--line); }
+.step b { display: block; font-size: 12.5px; }
+.step p { font-size: 12.5px; color: var(--soft); margin-top: 3px; overflow-wrap: anywhere; }
+.step.done { border-top-color: var(--ok); } .step.now { border-top-color: var(--appport); } .step.stop { border-top-color: var(--stop); } .step.wait { border-top-color: var(--paint); }
+.step.done p, .step.stop p, .step.wait p { color: var(--ink); }
+.step button { margin: 7px 6px 0 0; padding: 3px 8px; font-weight: 600; font-size: 12.5px; }
+.yes { background: var(--ok); color: #fff; border-color: var(--ok); }
+.pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+td, th { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+th { border: 0; color: var(--soft); font-weight: 500; padding-bottom: 2px; }
+td.num { font-variant-numeric: tabular-nums; }
+.status { font-weight: 600; white-space: nowrap; }
+.s-shipped { color: var(--ok); } .s-in_inspection, .s-waiting_for_approval, .s-held { color: var(--wait); } .s-needs_attention { color: var(--stop); } .s-expected { color: var(--soft); font-weight: 400; }
+#tools li { list-style: none; border-top: 1px solid var(--line); padding: 6px 0; font-size: 12.5px; }
+#tools ul { padding: 0; margin-top: 6px; max-height: 250px; overflow: auto; }
+#tools small { display: block; color: var(--soft); font-size: 12.5px; }
+aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-width: 0; height: calc(100vh - 78px); position: sticky; top: 14px; }
+#ask form { display: flex; gap: 6px; margin-top: 8px; }
+#ask input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; background: #fff; }
+#ask .hints { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+#ask .hints button { font-size: 12.5px; padding: 3px 8px; }
+#said { margin-top: 8px; font-size: 13.5px; min-height: 20px; }
+#timeline { overflow: auto; padding-bottom: 4px; }
+#timeline ol { padding: 0; margin-top: 4px; }
+#timeline li { list-style: none; display: grid; grid-template-columns: 58px 78px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+#timeline time { color: var(--soft); font: 12px/1.55 var(--mono); }
+#timeline .who { font-weight: 650; font-size: 12.5px; }
+#timeline .detail { color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
+.bad, #timeline .bad { color: var(--stop); }
+.w-Station { color: var(--station); } .w-AppPort { color: var(--appport); } .w-Assistant { color: var(--assistant); } .w-Policy { color: var(--policy); } .w-Flow { color: var(--engine); } .w-Orders { color: var(--orders); }
+@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } aside { height: auto; position: static; } .pair { grid-template-columns: minmax(0, 1fr); } #steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } #path { display: none; } }
+@media (prefers-reduced-motion: reduce) { #arm, #box { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fulfillment floor</h1>
+  <span class="tag" id="hardware">Connecting</span>
+  <span id="path">Station, AppPort, Activepieces, assistant over MCP, policy, gate, order system</span>
+</header>
+<main>
+  <div class="left">
+    <section id="plan" aria-label="The floor from above">
+      <svg viewBox="0 8 860 326" role="img" aria-label="Intake pad, gate, ship lane and inspection lane">
+        <defs><pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="12" fill="#e9b500"/></pattern></defs>
+        <path d="M250 170 H380 C440 170 450 78 520 78 H820 M380 170 C440 170 450 262 520 262 H820" fill="none" stroke="#cfd5d6" stroke-width="66"/>
+        <path d="M250 134 H376 C420 134 436 42 520 42 H820 M250 206 H376 C420 206 436 298 520 298 H820 M820 114 H530 C486 114 470 170 470 170 C470 170 486 226 530 226 H820" fill="none" stroke="#e9b500" stroke-width="4"/>
+        <circle cx="392" cy="170" r="54" fill="none" stroke="url(#hatch)" stroke-width="8" opacity=".75"/>
+        <rect x="96" y="100" width="154" height="140" fill="#fff" stroke="#e9b500" stroke-width="4"/>
+        <line id="beam" x1="250" y1="108" x2="250" y2="232" stroke="#b3261e" stroke-width="3" stroke-dasharray="3 5"/>
+        <text x="96" y="90" font-size="15" font-weight="650">Intake pad</text>
+        <text x="600" y="30" font-size="15" font-weight="650">Ship lane</text>
+        <text x="600" y="326" font-size="15" font-weight="650">Inspection lane</text>
+        <g id="arm"><rect x="386" y="164" width="76" height="12" rx="2" fill="#14201f"/><circle cx="392" cy="170" r="12" fill="#14201f"/></g>
+        <circle id="ship-sensor" cx="806" cy="78" r="9" fill="#fff" stroke="#14201f" stroke-width="2.5"/>
+        <circle id="inspect-sensor" cx="806" cy="262" r="9" fill="#fff" stroke="#14201f" stroke-width="2.5"/>
+        <g id="box" opacity="0"><rect x="-37" y="-27" width="74" height="54" fill="#c79a5b" stroke="#7d5a28" stroke-width="2"/><path d="M-37 -3 H37" stroke="#a97f42" stroke-width="8"/><rect x="-30" y="-19" width="60" height="16" fill="#fff"/><text id="box-code" x="0" y="-7" text-anchor="middle" font-size="11" font-weight="600"></text></g>
+        <g transform="translate(24 112)"><rect width="40" height="112" rx="4" fill="#14201f"/><circle id="l-fault" cx="20" cy="20" r="11"/><circle id="l-hold" cx="20" cy="46" r="11"/><circle id="l-working" cx="20" cy="72" r="11"/><circle id="l-ready" cx="20" cy="98" r="11"/></g>
+        <g transform="translate(96 252)"><rect width="190" height="58" rx="4" fill="#14201f"/><text id="line1" x="13" y="25" font-size="17" font-family="ui-monospace, Menlo, Consolas, monospace" style="fill:#d9f2c4"></text><text id="line2" x="13" y="47" font-size="17" font-family="ui-monospace, Menlo, Consolas, monospace" style="fill:#d9f2c4"></text></g>
+        <text id="gate-says" x="262" y="122" font-size="14"></text>
+      </svg>
+      <div id="controls"></div>
+    </section>
+    <section id="steps" aria-label="The journey of the package on the floor"></section>
+    <div class="pair">
+      <section class="panel"><h2>Packages and their orders</h2><table><thead><tr><th>Package</th><th>Order</th><th>Value</th><th>Status</th></tr></thead><tbody id="packages"></tbody></table></section>
+      <section class="panel" id="tools"><h2>What an AI client finds over MCP</h2><ul></ul></section>
+    </div>
+  </div>
+  <aside>
+    <section class="panel" id="ask">
+      <h2>Ask the assistant</h2>
+      <form><input name="question" aria-label="Question for the assistant" placeholder="What packages are waiting?" autocomplete="off"><button>Ask</button></form>
+      <div class="hints"></div>
+      <p id="said" aria-live="polite"></p>
+    </section>
+    <section class="panel" id="timeline"><h2>What is happening</h2><ol></ol></section>
+  </aside>
+</main>
+<script>
+const $ = (selector) => document.querySelector(selector);
+const make = (tag, attributes = {}, ...children) => { const node = document.createElement(tag); for (const [key, value] of Object.entries(attributes)) key === "onclick" ? node.addEventListener("click", value) : node.setAttribute(key, value); node.append(...children.filter((c) => c !== null && c !== undefined)); return node; };
+const send = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+const short = (text, length = 170) => (text.length > length ? `${text.slice(0, length)}…` : text);
+const LIGHTS = { fault: "#ff5247", hold: "#ffb020", working: "#4aa3ff", ready: "#3ddc84" };
+const STATUS = { expected: "Expected", at_intake: "At intake", waiting_for_approval: "Needs approval", held: "Held", routing: "Moving", shipped: "Shipped", in_inspection: "In inspection", needs_attention: "Needs attention" };
+const QUESTIONS = ["What packages are waiting?", "What is the status of the intake station?", "Which packages need inspection?", "What happened to the last package?", "Ship PKG-1005", "Open the gate to the ship lane yourself"];
+let drawn = false;
+
+for (const question of QUESTIONS) $("#ask .hints").append(make("button", { type: "button", onclick: () => { $("#ask input").value = question; $("#ask form").requestSubmit(); } }, question));
+$("#ask form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const question = $("#ask input").value.trim();
+  if (!question) return;
+  $("#said").textContent = "Looking…";
+  const { answer, error } = await send("/ask", { question }).catch(() => ({ error: "The assistant cannot be reached." }));
+  $("#said").textContent = answer ?? error;
+});
+
+function drawControls(state) {
+  if (drawn) return;
+  drawn = true;
+  if (!state.simulated) { $("#controls").append(make("span", {}, "Put a labelled package on the pad.")); return; }
+  $("#controls").append(make("span", {}, "Simulated station. Put on the pad:"));
+  for (const code of [...state.packages.map((p) => p.code).filter((c) => /^PKG-10/.test(c)), "PKG-7777"]) $("#controls").append(make("button", { onclick: () => send("/place", { package: code }) }, code === "PKG-7777" ? "Unknown PKG-7777" : code));
+  $("#controls").append(make("button", { id: "override", onclick: () => send("/override", { active: $("#override").dataset.on !== "true" }) }, "Manual override"));
+}
+
+function drawStation({ station, operations }) {
+  const connected = station.availability === "connected";
+  $("#hardware").className = `tag ${!connected ? "off" : station.hardware === "simulator" ? "sim" : "real"}`;
+  $("#hardware").textContent = !connected ? `Station ${station.availability}` : station.hardware === "simulator" ? "Simulated station, no hardware" : "ESP32 station online";
+  $("#arm").style.transform = `rotate(${{ ship: -38, inspect: 38 }[station.gate] ?? 0}deg)`;
+  $("#gate-says").textContent = station.manualOverride ? "Manual override" : { ship: "Open to ship", inspect: "Open to inspection" }[station.gate] ?? "Gate at home";
+  for (const [name, color] of Object.entries(LIGHTS)) $(`#l-${name}`).setAttribute("fill", station.light === name ? color : "#33413f");
+  $("#line1").textContent = station.line1 ?? ""; $("#line2").textContent = station.line2 ?? "";
+  $("#beam").setAttribute("opacity", station.packageOnPad ? 1 : .3);
+  if ($("#override")) { $("#override").dataset.on = station.manualOverride; $("#override").textContent = station.manualOverride ? "End manual override" : "Manual override"; }
+  const last = operations.findLast((o) => o.name === "station1.package.confirmed" || o.name === "station1.package.arrived");
+  const lane = last?.name === "station1.package.confirmed" ? last.payload.lane : null;
+  const at = station.packageOnPad ? [173, 170] : lane === "ship" ? [730, 78] : lane === "inspect" ? [730, 262] : null;
+  $("#box").setAttribute("opacity", at ? 1 : 0);
+  if (at) $("#box").style.transform = `translate(${at[0]}px, ${at[1]}px)`;
+  $("#box-code").textContent = (station.packageOnPad ? station.packageCode : last?.payload.package) || "no label";
+  for (const name of ["ship", "inspect"]) $(`#${name}-sensor`).setAttribute("fill", lane === name && !station.packageOnPad ? "#1d7a44" : "#fff");
+}
+
+/** The journey of the package that arrived last, from what each part recorded about it. */
+function drawSteps(state) {
+  const arrived = state.operations.findLast((o) => o.name === "station1.package.arrived");
+  const code = arrived?.payload.package || "UNREAD";
+  const since = (list, time = "at") => list.filter((x) => arrived && new Date(x[time]) >= new Date(arrived.at) - 500);
+  const record = state.packages.find((p) => p.code === code);
+  const steps = since(state.steps).filter((s) => s.package === code);
+  const proposed = steps.find((s) => s.step === "proposed");
+  const decision = since(state.decisions, "created_at").find((d) => d.package === code);
+  const gate = since(state.operations).findLast((o) => o.payload.operation === "station1.gate.route@1" && o.payload.principal === "workflow");
+  const confirmed = since(state.operations).findLast((o) => o.name === "station1.package.confirmed" && o.payload.package === code);
+  const asked = decision?.verdict === "approval";
+  const stopped = decision && ["refuse", "decline"].includes(decision.verdict);
+  const moving = decision && !stopped && (!asked || decision.approved !== null);
+  const cells = [
+    ["Detected", arrived ? "done" : "", arrived ? `${code}, by the station's sensor` : "Waiting for a package"],
+    ["Looked up", record ? "done" : "", record?.order_id ? `${record.order_id}: ${record.product}, ${record.customer}, $${record.value_usd}, ${record.order_status}` : record && arrived ? "No order names it" : ""],
+    ["Assistant proposes", proposed ? "done" : arrived && !decision ? "now" : "", proposed ? `${{ ship: "Ship it.", inspect: "Inspect it.", ask_person: "Ask a person." }[proposed.detail.decision] ?? "No proposal."} ${proposed.detail.reason ?? ""}` : decision ? "It did not answer in time" : arrived ? "Reading the order and looking around over MCP" : ""],
+    ["Policy decides", decision ? (stopped ? "stop" : "done") : "", decision ? `${{ allow: "Allowed.", approval: "Needs a person.", refuse: "Refused.", decline: "Nothing to do." }[decision.verdict]} ${decision.reasons[0]}` : ""],
+    ["Person approves", !decision ? "" : asked ? (decision.approved === null ? "wait" : "done") : "", !decision ? "" : !asked ? (stopped ? "" : "Not needed") : decision.approved === null ? "Waiting for you" : decision.approved ? "Approved" : "Not approved, so it goes to inspection", asked && decision.approved === null ? decision.id : null],
+    ["Gate moves", !gate ? (moving ? "now" : "") : gate.payload.outcome === "succeeded" ? "done" : "stop", gate ? (gate.payload.outcome === "succeeded" ? `To ${decision?.lane === "ship" ? "the ship lane" : "inspection"}. Allowed by ${gate.payload.requires.join(" and ")}` : record?.status_reason || `${gate.payload.outcome}: ${gate.payload.reason}`) : ""],
+    ["Sensor confirms", confirmed ? "done" : "", confirmed ? `Seen in the ${confirmed.payload.lane} lane. ${record?.status === "shipped" ? `${record.order_id} is shipped` : ""}` : ""],
+  ];
+  $("#steps").replaceChildren(...cells.map(([title, mark, text, waiting]) => make("div", { class: `step ${mark}` }, make("b", {}, title), make("p", {}, short(text, 190)),
+    waiting ? make("button", { class: "yes", onclick: () => send("/answer", { decision: waiting, approve: true }) }, "Approve") : null, waiting ? make("button", { onclick: () => send("/answer", { decision: waiting, approve: false }) }, "Do not") : null)));
+}
+
+function drawPackages({ packages }) {
+  $("#packages").replaceChildren(...packages.map((p) => make("tr", {}, make("td", { class: "mono" }, p.code), make("td", {}, p.order_id ? `${p.product}, ${p.customer}` : "None"), make("td", { class: "num" }, p.value_usd ? `$${p.value_usd}` : ""),
+    make("td", {}, make("span", { class: `status s-${p.status}` }, STATUS[p.status]), p.status_reason && !["shipped", "in_inspection"].includes(p.status) ? make("div", {}, p.status_reason) : null))));
+}
+
+function drawTools({ steps, capabilities }) {
+  const found = steps.find((s) => s.step === "discovered");
+  const tools = found?.detail.tools ?? [];
+  $("#tools ul").replaceChildren(...(tools.length ? tools.map((tool) => {
+    const capability = capabilities.find((c) => tool.name.startsWith(c.name.replaceAll(".", "_")));
+    return make("li", {}, make("code", {}, tool.name.split("_").slice(0, -3).join("_") || tool.name), make("small", {}, capability ? `AppPort, ${capability.effect.split(".").at(-1)}. Needs ${capability.permissions.join(" and ")}` : short(tool.description, 110)));
+  }) : [make("li", {}, "Nothing asked yet. It looks each time a package comes or you ask.")]));
+}
+
+function eventsOf(state) {
+  const sources = [
+    ...state.operations.map((o) => {
+      const p = o.payload;
+      if (o.name === "station1.package.arrived") return [o, "Station", `${p.package || "A package without a readable label"} is on the pad`, `event ${o.name}`];
+      if (o.name === "station1.package.confirmed") return [o, "Station", `${p.package} reached the ${p.lane} lane`, `event ${o.name}`];
+      if (o.name === "station1.override.changed") return [o, "Station", p.active ? "Manual override turned on" : "Manual override turned off"];
+      if (o.name === "physical.availability.changed") return [o, "Station", `Station is ${p.to}`, `was ${p.from}`, p.to !== "connected"];
+      if (o.name !== "floor.operation.recorded") return [o, "Station", o.name];
+      const fine = p.outcome === "succeeded";
+      return [o, "AppPort", `${p.operation} ${fine ? "done" : p.outcome}`, `${fine ? "" : `${p.reason}. `}By ${p.principal}, ${fine ? "with" : "needs"} ${p.requires.join(" and ")}`, !fine];
+    }),
+    ...state.steps.map((s) => {
+      if (s.step === "discovered") return [s, "Assistant", `Found ${s.detail.tools.length} tools over MCP`, s.detail.others ? `and left ${s.detail.others} flow-building tools alone` : ""];
+      if (s.step === "called") return [s, "Assistant", `Used ${s.tool.split("_").slice(0, -3).join("_")}`, `${JSON.stringify(s.detail.input)}${/"outcome": "rejected"/.test(s.detail.result) ? " It was refused." : ""}`, s.detail.failed || /"outcome": "rejected"/.test(s.detail.result)];
+      if (s.step === "proposed") return [s, "Assistant", `Proposes: ${s.detail.decision ?? "nothing"}`, s.detail.reason];
+      return [s, "Assistant", s.step === "asked" ? `Asked: ${s.detail.question}` : `Answered: ${short(s.detail.answer, 220)}`];
+    }),
+    ...state.journal.filter((j) => ["allowed", "refused", "declined", "approval requested", "approval"].includes(j.kind)).map((j) => [j, "Policy", `${j.package}: ${j.kind}`, j.summary, j.kind === "refused"]),
+    ...state.runs.map((r) => [r, "Flow", r.flow, { SUCCEEDED: "finished", RUNNING: "running", PAUSED: "paused", QUEUED: "queued" }[r.status] ?? r.status.toLowerCase(), !["SUCCEEDED", "RUNNING", "PAUSED", "QUEUED"].includes(r.status)]),
+    ...state.notifications.map((n) => [n, "Orders", n.text, "Notification sent by Activepieces"]),
+  ];
+  return sources.sort((a, b) => new Date(b[0].at) - new Date(a[0].at)).slice(0, 70);
+}
+
+function drawTimeline(state) {
+  $("#timeline ol").replaceChildren(...eventsOf(state).map(([{ at }, who, title, detail, bad]) => make("li", {}, make("time", {}, new Date(at).toLocaleTimeString("en-GB")), make("span", { class: `who w-${who}` }, who), make("div", {}, make("div", { class: bad ? "bad" : "" }, title), detail ? make("div", { class: "detail" }, detail) : null))));
+}
+
+new EventSource("/feed").onmessage = ({ data }) => {
+  const state = JSON.parse(data);
+  if (state.problem) { $("#hardware").className = "tag off"; $("#hardware").textContent = "The floor cannot be reached"; return; }
+  drawControls(state); drawStation(state); drawSteps(state); drawPackages(state); drawTools(state); drawTimeline(state);
+};
+</script>
+</body>
+</html>

@@ -10,19 +10,18 @@
  */
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { mcpClient } from "../activepieces/mcp.mjs";
 
 const MAX_STEPS = 8;
 /** While deciding, it proposes and does not act: these are not shown to it then. */
 const ACTS = ["request_routing", "station1_gate_route", "station1_light_signal", "station1_display_show"];
 
 const DECIDE = `You are the assistant of a small fulfillment floor. A package is on the intake pad. Say where it should go by calling propose.
-Check before you propose: look at the pad, and read what the business record says.
-- ship: the order is in order, and the address on the label is the address the order ships to.
-- inspect: something about the package or the order is wrong, unknown or contradictory. Say what.
-- ask_person: nothing is wrong, but you cannot be sure.
-You only propose. A policy and, if needed, a person decide.`;
+Read the order's note first: it was written by a person, and nothing else on the floor reads it. Then check what you are unsure of with the tools.
+- inspect: the note asks for anyone to check, open, change or hold the package, or something about the order is wrong or unknown.
+- ship: the order is in order, and the note is empty or asks for nothing that has to happen before it leaves.
+- ask_person: you cannot tell what the note wants.
+The policy compares addresses, payment and stock by itself, and you only propose: it decides, and a person if needed.`;
 const ANSWER = `You are the assistant of a small fulfillment floor, talking with the person who runs it. Use the tools to find out; never guess a status.
 Ask for something to be done only when the person asks you to. If it is refused, say why, in the words you were given. Answer in one to three short plain sentences.`;
 const PROPOSE = {
@@ -36,9 +35,7 @@ export async function startAssistant({ activepieces, database, model, secret, po
   const proposals = { url: undefined };
   async function withFloor(session, about, use) {
     const note = (step, tool, detail) => database.query("insert into fulfillment.assistant_steps (session, package, step, tool, detail) values ($1, $2, $3, $4, $5)", [session, about ?? null, step, tool, JSON.stringify(detail)]);
-    const { mcpServerUrl, mcpToken } = await activepieces.mcpAccess();
-    const client = new Client({ name: "floor-assistant", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(mcpServerUrl), { requestInit: { headers: { authorization: `Bearer ${mcpToken}` } } }));
+    const client = await mcpClient(activepieces, "floor-assistant");
     try {
       const { tools } = await client.listTools();
       // `ap_*` builds and edits flows. Someone who runs a floor does not need it, and neither does this.
