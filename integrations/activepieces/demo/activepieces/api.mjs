@@ -29,10 +29,11 @@ export async function activepieces({ url, email, password }) {
       const { options } = await request("POST", "/pieces/options", { projectId, pieceName, pieceVersion: versionOf(pieceName), actionOrTriggerName: stepName, propertyName, input });
       return options;
     },
-    /** A flow with this name, exactly as given, published and on. */
+    /** A flow with this name, exactly as given, published and on. Runs of an earlier one that still wait are cancelled: they are about a floor that is gone. */
     async publish({ displayName, trigger }) {
       const { data } = await request("GET", `/flows?projectId=${projectId}&limit=100&name=${encodeURIComponent(displayName)}`);
       const flow = data.find((f) => f.version.displayName === displayName) ?? (await request("POST", "/flows", { projectId, displayName }));
+      await request("POST", "/flow-runs/cancel", { projectId, flowId: [flow.id], status: ["PAUSED", "QUEUED"] });
       const imported = await request("POST", `/flows/${flow.id}`, { type: "IMPORT_FLOW", request: { displayName, trigger, schemaVersion: null, notes: null } });
       if (!imported.version.valid) throw new Error(`"${displayName}" is not valid: ${invalid(imported.version.trigger).join(", ") || "see it in the editor"}`);
       await request("POST", `/flows/${flow.id}`, { type: "LOCK_AND_PUBLISH", request: { status: "ENABLED" } });

@@ -19,7 +19,7 @@ import { startBroker } from "./floor/broker.mjs";
 import { startFloor } from "./floor/host.mjs";
 import { startSimulator } from "./floor/simulator.mjs";
 
-export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", ap, databaseUrl, model, ports = {}, log = () => {} }) {
+export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", ap, databaseUrl, model, patienceSeconds, ports = {}, log = () => {} }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const secretFile = join(dir, "secrets.json");
   if (!existsSync(secretFile)) writeFileSync(secretFile, JSON.stringify({ webhook: randomBytes(32).toString("hex"), services: randomBytes(32).toString("hex") }), { mode: 0o600 });
@@ -37,7 +37,7 @@ export async function startDemo({ dir, hardware = false, bind = "127.0.0.1", ap,
   const assistant = await startAssistant({ activepieces: flowEngine, database, model, secret: secrets.services, port: ports.assistant ?? 4710 });
   const boardPort = ports.board ?? 4720;
   const { proposals } = await setUp({
-    ap: flowEngine, floor, database: new URL(databaseUrl), mcpTools: ["ap_run_action", "ap_test_flow", "ap_test_step", "ap_retry_run", "ap_build_flow", "ap_create_flow", "ap_apply_flow_operations", "ap_update_step", "ap_change_flow_status", "ap_lock_and_publish", "ap_delete_flow"],
+    ap: flowEngine, floor, patienceSeconds, database: new URL(databaseUrl), mcpTools: ["ap_run_action", "ap_test_flow", "ap_test_step", "ap_retry_run", "ap_build_flow", "ap_create_flow", "ap_apply_flow_operations", "ap_update_step", "ap_change_flow_status", "ap_lock_and_publish", "ap_delete_flow"],
     services: { secret: secrets.services, assistant: assistant.url, board: `http://127.0.0.1:${boardPort}`, activepieces: ap.url },
   });
   assistant.sendProposalsTo(proposals);

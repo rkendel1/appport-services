@@ -60,10 +60,11 @@ Steady intake(pins::kIntakeBeam, limits::kPadStillMs), shipBeam(pins::kShipBeam,
 
 Answer remembered[limits::kRemembered];
 int nextAnswer = 0;
-String gate = "home", light = "ready", line1 = "STATION 1", line2 = "STARTING", onPad, inTransit;
+String gate = "home", light = "ready", line1 = "STATION 1", line2 = "STARTING", onPad, inTransit, label;
 std::deque<String> pending;  // Handed over by the MQTT callback: nothing may be published from inside it.
 unsigned long closesAt = 0, readsUntil = 0, reportAt = 0, transitUntil = 0, retryAt = 0;
 bool reading = false;
+int skip = 0;
 
 String topic(const char* what) { return String("floor/") + STATION_ID + "/" + what; }
 
@@ -218,27 +219,40 @@ void keepConnected() {
   report();
 }
 
+void startReading() {
+  while (reader.available()) reader.read();
+  label = "";
+  skip = 0;
+  // GM65: read one label now. The module has to be in command-triggered mode, 9600 baud, with a carriage return at the end.
+  const uint8_t scan[] = {0x7E, 0x00, 0x08, 0x01, 0x00, 0x02, 0x01, 0xAB, 0xCD};
+  reader.write(scan, sizeof scan);
+  readsUntil = millis() + limits::kReadLabelMs;
+}
+
+// The module first confirms the command, with 02 00 00 01 00 33 31. The last two bytes read as "31", so all seven are left out.
+bool labelIsRead() {
+  while (reader.available()) {
+    const int byte = reader.read();
+    if (skip > 0) { skip -= 1; continue; }
+    if (byte == 0x02 && label.isEmpty()) { skip = 6; continue; }
+    if (byte == '\r') return !label.isEmpty();
+    if (isPrintable(byte) && label.length() < 40) label += static_cast<char>(byte);
+  }
+  return false;
+}
+
 void watchPad() {
   if (intake.changed()) {
     onPad = "";
     reading = intake.on();
     if (reading) {
-      while (reader.available()) reader.read();
-      const uint8_t scan[] = {0x7E, 0x00, 0x08, 0x01, 0x00, 0x02, 0x01, 0xAB, 0xCD};  // GM65: read one label now
-      reader.write(scan, sizeof scan);
-      reader.setTimeout(20);
-      readsUntil = millis() + limits::kReadLabelMs;
+      startReading();
     }
     report();
   }
-  if (!reading) return;
-  String text = reader.available() ? reader.readStringUntil('\r') : String();
-  // The reader answers the command itself with seven bytes; a label is printable text.
-  while (!text.isEmpty() && !isPrintable(text[0])) text.remove(0, 1);
-  text.trim();
-  if (text.length() < 3 && millis() < readsUntil) return;
+  if (!reading || !(labelIsRead() || millis() > readsUntil)) return;
   reading = false;
-  onPad = text.length() < 3 ? String() : text.substring(0, 40);
+  onPad = label;
   report();
   event("arrived", [](JsonDocument& body) { body["package"] = onPad; });
 }

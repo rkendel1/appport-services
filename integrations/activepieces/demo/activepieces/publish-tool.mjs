@@ -31,7 +31,7 @@ export async function publishCapability(ap, { capability, connection, notice = "
   const flow = trigger(ap.versionOf,
     {
       displayName: "MCP Tool", pieceName: MCP, triggerName: "mcp_tool",
-      input: { toolName: name.replaceAll(".", "_"), toolDescription: [about.description.replaceAll("**", "").replaceAll("\n\n", " "), notice].filter(Boolean).join(" "), inputSchema: parameters.map(({ key: _, ...parameter }) => parameter), returnsResponse: true },
+      input: { toolName: name.replaceAll(".", "_"), toolDescription: [about.description.replaceAll("**", "").split("\n\n").map((part) => (/[.!?]$/.test(part) ? part : `${part}.`)).join(" "), notice].filter(Boolean).join(" "), inputSchema: parameters.map(({ key: _, ...parameter }) => parameter), returnsResponse: true },
     },
     step("use", name, APPPORT, actionName, { auth, capability, input: Object.fromEntries(parameters.map((p) => [p.key, `{{trigger['${p.name}']}}`])), ...(readOnly ? {} : { onFailure: "continue" }) },
       { schemas: { input: { type: "MANUAL", schema: { "/about": about, ...fields } } } }),

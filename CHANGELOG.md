@@ -4,6 +4,12 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+### AppPort for Activepieces
+
+[`integrations/activepieces`](integrations/activepieces/README.md): a piece that turns the capabilities and events of any
+AppPort application into Activepieces steps, triggers and MCP tools, its contract tests, and a demo of a small fulfillment
+center. Not part of this package.
+
 ### `@appport/physical` 0.2.0
 
 - **Typed operations** (`@appport/physical/typed`): the capabilities and events of chosen resources as AppPort

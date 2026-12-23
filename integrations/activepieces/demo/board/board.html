@@ -42,17 +42,18 @@ svg text { font-family: inherit; fill: var(--ink); }
 .step p { font-size: 12.5px; color: var(--soft); margin-top: 3px; overflow-wrap: anywhere; }
 .step.done { border-top-color: var(--ok); } .step.now { border-top-color: var(--appport); } .step.stop { border-top-color: var(--stop); } .step.wait { border-top-color: var(--paint); }
 .step.done p, .step.stop p, .step.wait p { color: var(--ink); }
-.step button { margin: 7px 6px 0 0; padding: 3px 8px; font-weight: 600; font-size: 12.5px; }
+.step button { margin: 7px 2px 0 0; white-space: nowrap; padding: 3px 7px; font-weight: 600; font-size: 12.5px; }
 .yes { background: var(--ok); color: #fff; border-color: var(--ok); }
 .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
 table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 td, th { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); vertical-align: top; font-size: 13px; }
 th { border: 0; color: var(--soft); font-weight: 500; padding-bottom: 2px; }
 td.num { font-variant-numeric: tabular-nums; }
+td.mono { white-space: nowrap; }
 .status { font-weight: 600; white-space: nowrap; }
 .s-shipped { color: var(--ok); } .s-in_inspection, .s-waiting_for_approval, .s-held { color: var(--wait); } .s-needs_attention { color: var(--stop); } .s-expected { color: var(--soft); font-weight: 400; }
 #tools li { list-style: none; border-top: 1px solid var(--line); padding: 6px 0; font-size: 12.5px; }
-#tools ul { padding: 0; margin-top: 6px; max-height: 250px; overflow: auto; }
+#tools ul { padding: 0; margin-top: 6px; }
 #tools small { display: block; color: var(--soft); font-size: 12.5px; }
 aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-width: 0; height: calc(100vh - 78px); position: sticky; top: 14px; }
 #ask form { display: flex; gap: 6px; margin-top: 8px; }
@@ -103,7 +104,7 @@ aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-w
     </section>
     <section id="steps" aria-label="The journey of the package on the floor"></section>
     <div class="pair">
-      <section class="panel"><h2>Packages and their orders</h2><table><thead><tr><th>Package</th><th>Order</th><th>Value</th><th>Status</th></tr></thead><tbody id="packages"></tbody></table></section>
+      <section class="panel"><h2>Packages and their orders</h2><table><thead><tr><th>Package</th><th>Order</th><th>Value</th><th>Stock</th><th>Status</th></tr></thead><tbody id="packages"></tbody></table></section>
       <section class="panel" id="tools"><h2>What an AI client finds over MCP</h2><ul></ul></section>
     </div>
   </div>
@@ -160,8 +161,10 @@ function drawStation({ station, operations }) {
   const lane = last?.name === "station1.package.confirmed" ? last.payload.lane : null;
   const at = station.packageOnPad ? [173, 170] : lane === "ship" ? [730, 78] : lane === "inspect" ? [730, 262] : null;
   $("#box").setAttribute("opacity", at ? 1 : 0);
-  if (at) $("#box").style.transform = `translate(${at[0]}px, ${at[1]}px)`;
-  $("#box-code").textContent = (station.packageOnPad ? station.packageCode : last?.payload.package) || "no label";
+  if (at) {
+    $("#box").style.transform = `translate(${at[0]}px, ${at[1]}px)`;
+    $("#box-code").textContent = (station.packageOnPad ? station.packageCode : last.payload.package) || "no label";
+  }
   for (const name of ["ship", "inspect"]) $(`#${name}-sensor`).setAttribute("fill", lane === name && !station.packageOnPad ? "#1d7a44" : "#fff");
 }
 
@@ -189,11 +192,11 @@ function drawSteps(state) {
     ["Sensor confirms", confirmed ? "done" : "", confirmed ? `Seen in the ${confirmed.payload.lane} lane. ${record?.status === "shipped" ? `${record.order_id} is shipped` : ""}` : ""],
   ];
   $("#steps").replaceChildren(...cells.map(([title, mark, text, waiting]) => make("div", { class: `step ${mark}` }, make("b", {}, title), make("p", {}, short(text, 190)),
-    waiting ? make("button", { class: "yes", onclick: () => send("/answer", { decision: waiting, approve: true }) }, "Approve") : null, waiting ? make("button", { onclick: () => send("/answer", { decision: waiting, approve: false }) }, "Do not") : null)));
+    waiting ? make("button", { class: "yes", onclick: () => send("/answer", { decision: waiting, approve: true }) }, "Approve") : null, waiting ? make("button", { onclick: () => send("/answer", { decision: waiting, approve: false }) }, "Inspect instead") : null)));
 }
 
-function drawPackages({ packages }) {
-  $("#packages").replaceChildren(...packages.map((p) => make("tr", {}, make("td", { class: "mono" }, p.code), make("td", {}, p.order_id ? `${p.product}, ${p.customer}` : "None"), make("td", { class: "num" }, p.value_usd ? `$${p.value_usd}` : ""),
+function drawPackages({ packages, products }) {
+  $("#packages").replaceChildren(...packages.map((p) => make("tr", {}, make("td", { class: "mono" }, p.code), make("td", {}, p.order_id ? `${p.product}, ${p.customer}` : "None"), make("td", { class: "num" }, p.value_usd ? `$${p.value_usd}` : ""), make("td", { class: "num" }, String(products.find((x) => x.name === p.product)?.on_hand ?? "")),
     make("td", {}, make("span", { class: `status s-${p.status}` }, STATUS[p.status]), p.status_reason && !["shipped", "in_inspection"].includes(p.status) ? make("div", {}, p.status_reason) : null))));
 }
 
@@ -216,7 +219,7 @@ function eventsOf(state) {
       if (o.name === "physical.availability.changed") return [o, "Station", `Station is ${p.to}`, `was ${p.from}`, p.to !== "connected"];
       if (o.name !== "floor.operation.recorded") return [o, "Station", o.name];
       const fine = p.outcome === "succeeded";
-      return [o, "AppPort", `${p.operation} ${fine ? "done" : p.outcome}`, `${fine ? "" : `${p.reason}. `}By ${p.principal}, ${fine ? "with" : "needs"} ${p.requires.join(" and ")}`, !fine];
+      return [o, "AppPort", `${p.operation} ${fine ? "done" : p.outcome}`, fine ? `By ${p.principal}, with ${p.requires.join(" and ")}` : `${p.reason}. Asked by ${p.principal}`, !fine];
     }),
     ...state.steps.map((s) => {
       if (s.step === "discovered") return [s, "Assistant", `Found ${s.detail.tools.length} tools over MCP`, s.detail.others ? `and left ${s.detail.others} flow-building tools alone` : ""];

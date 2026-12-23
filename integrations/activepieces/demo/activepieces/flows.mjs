@@ -11,13 +11,13 @@ const MCP = "@activepieces/piece-mcp";
 const WEBHOOK = "@activepieces/piece-webhook";
 const DELAY = "@activepieces/piece-delay";
 /** How long the assistant has. After it the rule decides, and a proposal that comes later finds the package gone. */
-const PATIENCE_MINUTES = 3;
+const PATIENCE_SECONDS = 180;
 
 const RECORD = `select p.code, p.status, p.status_reason, p.quantity, p.label_says, p.order_id, o.customer, o.status as order_status, o.value_usd, o.ship_to, o.note, p.sku, s.name as product, s.on_hand,
   exists (select from fulfillment.journal this join fulfillment.journal later on later.package = p.code and later.kind = 'arrived' and later.id > this.id where this.event_id = $2) as put_down_again
 from fulfillment.packages p left join fulfillment.orders o on o.id = p.order_id left join fulfillment.products s on s.sku = p.sku where p.code = $1`;
 
-export function flows({ versionOf, connections, services }) {
+export function flows({ versionOf, connections, services, patienceSeconds = PATIENCE_SECONDS }) {
   const { workflow, database } = connections;
   const step = piece(versionOf);
   const sql = (name, displayName, query, ...args) => step(name, displayName, POSTGRES, "run-query", { auth: database, query, args });
@@ -73,10 +73,10 @@ insert into fulfillment.journal (package, kind, summary, detail) select package,
   /** One row in `decisions`, the package's new status, and a line in the journal: in one statement, so never one without the others. */
   function decided(name, displayName, { journal, status, link = "" }) {
     return sql(name, displayName, `with d as (insert into fulfillment.decisions (id, package, requested_by, proposal, verdict, lane, reasons, approval_link)
-  values ($1, $2, $3, jsonb_build_object('lane', $4::text, 'reason', $5::text), $6, $4, jsonb_build_array($7::text), nullif($8, '')) on conflict (id) do nothing returning package, reasons),
+  values ($1, $2, $3, jsonb_build_object('lane', $4::text, 'asksForPerson', coalesce($9::text, '') = 'true', 'reason', $5::text), $6, $4, jsonb_build_array($7::text), nullif($8, '')) on conflict (id) do nothing returning package, reasons),
 p as (update fulfillment.packages set ${status ? `status = '${status}', status_reason = d.reasons ->> 0,` : ""} updated_at = now() from d where code = d.package)
-insert into fulfillment.journal (package, kind, summary, detail) select package, '${journal}', $3 || ' proposed ' || $4 || '. ' || (reasons ->> 0), jsonb_build_object('reason', $5::text) from d returning package`,
-      "{{trigger['data']['id']}}", "{{trigger['data']['package']}}", "{{trigger['data']['by']}}", "{{trigger['data']['lane']}}", "{{trigger['data']['reason']}}", "{{policy['verdict']}}", "{{policy['reasons'][0]}}", link);
+insert into fulfillment.journal (package, kind, summary, detail) select package, '${journal}', $3 || case when coalesce($9::text, '') = 'true' then ' asked for a person' else ' proposed ' || $4 end || '. ' || (reasons ->> 0), jsonb_build_object('reason', $5::text) from d returning package`,
+      "{{trigger['data']['id']}}", "{{trigger['data']['package']}}", "{{trigger['data']['by']}}", "{{trigger['data']['lane']}}", "{{trigger['data']['reason']}}", "{{policy['verdict']}}", "{{policy['reasons'][0]}}", link, "{{trigger['data']['wantsPerson']}}");
   }
 
   const call = (routeId, name, displayName, payload, waitForResponse) => step(name, displayName, SUBFLOWS, "callFlow", { flowId: routeId, mode: "advanced", flowProps: { payload }, waitForResponse });
@@ -97,7 +97,7 @@ from p left join fulfillment.packages k on k.code = p.code left join fulfillment
             // while the assistant looks around would wait for itself. The proposal comes to a flow of its own.
             post("assistant", "Ask the assistant", `${services.assistant}/decide`, { id: "{{trigger['eventId']}}", package: "{{arrived[0]['code']}}", record: "{{arrived[0]}}" }, 15),
             router("asked", "Is it on it?",
-              ["Yes", ["{{assistant['status']}}", "202"], step("patience", "Give it time", DELAY, "delayFor", { unit: "minutes", delayFor: PATIENCE_MINUTES })],
+              ["Yes", ["{{assistant['status']}}", "202"], step("patience", "Give it time", DELAY, "delayFor", { unit: "seconds", delayFor: patienceSeconds })],
               ["No", null]),
             sql("open", "Still undecided?", "select case when exists (select from fulfillment.decisions where id = $1) then 'no' else 'yes' end as open", "{{trigger['eventId']}}"),
             router("late", "Decide without it?",

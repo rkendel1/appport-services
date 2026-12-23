@@ -285,10 +285,10 @@ function describe({ schema, note }: { schema: JsonSchema; note: string | undefin
     limit({ label: 'more than', value: schema['exclusiveMinimum'] }),
     limit({ label: 'maximum', value: schema['maximum'] }),
     limit({ label: 'less than', value: schema['exclusiveMaximum'] }),
-    limit({ label: 'at least', value: schema['minLength'], suffix: ' characters' }),
-    limit({ label: 'at most', value: schema['maxLength'], suffix: ' characters' }),
-    limit({ label: 'at least', value: schema['minItems'], suffix: ' items' }),
-    limit({ label: 'at most', value: schema['maxItems'], suffix: ' items' }),
+    limit({ label: 'at least', value: schema['minLength'], counted: 'character' }),
+    limit({ label: 'at most', value: schema['maxLength'], counted: 'character' }),
+    limit({ label: 'at least', value: schema['minItems'], counted: 'item' }),
+    limit({ label: 'at most', value: schema['maxItems'], counted: 'item' }),
     json.text(schema['x-appport-unit']) === undefined ? undefined : `unit: ${schema['x-appport-unit']}`,
     json.text(schema['format']) === undefined ? undefined : `format: ${schema['format']}`,
     json.text(schema['pattern']) === undefined ? undefined : `pattern: ${schema['pattern']}`,
@@ -297,8 +297,9 @@ function describe({ schema, note }: { schema: JsonSchema; note: string | undefin
   return [json.text(schema['description']), limits.length > 0 ? `(${limits.join(', ')})` : undefined, note].filter(Boolean).join(' ');
 }
 
-function limit({ label, value, suffix = '' }: { label: string; value: unknown; suffix?: string }): string | undefined {
-  return typeof value === 'number' ? `${label} ${value}${suffix}` : undefined;
+function limit({ label, value, counted }: { label: string; value: unknown; counted?: string }): string | undefined {
+  if (typeof value !== 'number') return undefined;
+  return counted === undefined ? `${label} ${value}` : `${label} ${value} ${counted}${value === 1 ? '' : 's'}`;
 }
 
 function withSchema({ description, schema }: { description: string; schema: JsonSchema }): string {

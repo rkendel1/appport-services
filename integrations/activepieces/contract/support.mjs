@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { createApplication, defineCapability, defineEvent, MemoryExternalCallRecorder, MemoryEventLog, MemoryIdempotencyStore } from "@appport/core";
 import { permissionAuthorizer } from "@appport/authorization";
+import { AppPortError } from "@appport/protocol";
 import { createServer } from "@appport/server";
 import { serve } from "@appport/server/node";
 
@@ -32,6 +33,14 @@ export async function orders({ eventLog = new MemoryEventLog(), port = 0 } = {})
           },
         },
         handler: async (input, context) => { ran.push(input); await context.emit({ name: "orders.held", payload: { orderId: input.orderId } }); return { held: true, count: ran.length }; },
+      }),
+      defineCapability({
+        name: "label.print", version: 1, description: "Print a label", effect: "consequential", idempotency: "supported", authorization: ["orders.write"], input: order, output: { type: "object" },
+        handler: async ({ orderId }, context) => {
+          if (context.idempotencyKey === undefined) throw new AppPortError("INVALID_INPUT", "An idempotency key is needed");
+          ran.push(orderId);
+          return { printed: ran.length };
+        },
       }),
       defineCapability({
         name: "gate.open", version: 1, description: "Open the gate", effect: "consequential", authorization: ["gate.actuate"], timeoutMs: 400, output: { type: "object" },

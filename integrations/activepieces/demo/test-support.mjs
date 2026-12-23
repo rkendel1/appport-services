@@ -1,5 +1,5 @@
 /** Starts the whole demo for a test, against the Activepieces that is running. Nothing in it is replaced. */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromEnvironment, startDemo } from "./start.mjs";
@@ -15,8 +15,9 @@ export async function until(what, check, seconds = 60) {
 }
 
 export async function floorUnderTest(t, over = {}) {
-  const demo = await startDemo({ ...fromEnvironment(), dir: mkdtempSync(join(tmpdir(), "floor-")), ...over });
-  t.after(() => demo.close());
+  const dir = mkdtempSync(join(tmpdir(), "floor-"));
+  const demo = await startDemo({ ...fromEnvironment(), dir, ...over });
+  t.after(async () => { await demo.close(); rmSync(dir, { recursive: true, force: true }); });
   const rows = async (query, ...values) => (await demo.database.query(query, values)).rows;
   const status = async (code) => (await rows("select status from fulfillment.packages where code = $1", code))[0]?.status;
   const events = async (name) => { const { entries } = await demo.host.eventLog.read(undefined, 5000); return entries.map((entry) => entry.event).filter((event) => event.event.name === name); };

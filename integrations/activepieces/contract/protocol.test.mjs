@@ -14,6 +14,7 @@ test("capabilities, effects, permissions and approval come from the manifest", a
   const found = await act("describe_application", auth(app.baseUrl, "viewer"), {});
   assert.deepEqual(found.capabilities.map((c) => [c.capability, c.effect, c.permissions, c.needsApproval, c.acceptsIdempotencyKey]), [
     ["gate.open@1", "consequential", ["gate.actuate"], true, false],
+    ["label.print@1", "consequential", ["orders.write"], false, true],
     ["orders.get@1", "observation", ["orders.read"], false, false],
     ["orders.hold@1", "consequential", ["orders.write"], false, true],
   ]);
@@ -54,6 +55,12 @@ test("the same idempotency key has one effect and the same answer", async (t) =>
   assert.deepEqual(second.output, first.output);
   assert.equal(app.ran.length, 1);
   await assert.rejects(act("invoke_capability", auth(app.baseUrl, "clerk"), { capability: "orders.hold@1", idempotencyKey: "evt_1-hold", input: { orderId: "ord_2", reason: "damaged", "review/by": "Kim" } }), /IDEMPOTENCY_KEY_REUSED/);
+});
+
+test("without a key of its own, each run is a new intent, also where the application insists on a key", async (t) => {
+  const app = await orders(); t.after(app.close);
+  const once = () => act("invoke_capability", auth(app.baseUrl, "clerk"), { capability: "label.print@1", input: { orderId: "ord_1" } });
+  assert.deepEqual([(await once()).output, (await once()).output], [{ printed: 1 }, { printed: 2 }]);
 });
 
 test("an effect that started and vanished is unknown, is not repeated, and can be asked about", async (t) => {

@@ -45,15 +45,11 @@ export async function startAssistant({ activepieces, database, model, secret, po
     } finally { await client.close().catch(() => undefined); }
   }
 
-  async function converse({ client, tools, note, messages, finish }) {
+  async function converse({ client, tools, note, messages, finish, only }) {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const { tool_calls: calls, content } = await complete(model, messages, tools);
+      const { tool_calls: calls, content } = await complete(model, { messages, tools, ...(only ? { tool_choice: only } : {}) });
       messages.push({ role: "assistant", content: content || null, ...(calls?.length ? { tool_calls: calls } : {}) });
-      if (!calls?.length) {
-        const done = await finish.said(content ?? "", messages);
-        if (done !== undefined) return done;
-        continue;
-      }
+      if (!calls?.length) return finish.said?.(content ?? "");
       for (const call of calls) {
         const { name } = call.function;
         const input = parse(call.function.arguments);
@@ -74,14 +70,10 @@ export async function startAssistant({ activepieces, database, model, secret, po
     const session = `decide-${id}`;
     return withFloor(session, code, async ({ client, published, note }) => {
       const tools = asFunctions(published.filter((tool) => !ACTS.some((name) => tool.name.startsWith(name))));
-      let reminded = false;
       const proposal = await converse({
-        client, note, tools: [...tools, PROPOSE],
+        client, note, tools: [...tools, PROPOSE], only: "required",
         messages: [{ role: "system", content: DECIDE }, { role: "user", content: `The package on the pad is ${code}. The business record says:\n${JSON.stringify(record, null, 1)}` }],
-        finish: {
-          called: (name, input) => (name === "propose" ? input : undefined),
-          said: (_, messages) => { if (reminded) return null; reminded = true; messages.push({ role: "user", content: "Call propose now." }); return undefined; },
-        },
+        finish: { called: (name, input) => (name === "propose" ? input : undefined) },
       });
       await note("proposed", null, proposal ?? { decision: null, reason: "It gave no proposal" });
       return { ...(proposal ?? {}), session, model: model.name };
@@ -125,10 +117,10 @@ export async function startAssistant({ activepieces, database, model, secret, po
   return { url: `http://127.0.0.1:${server.address().port}`, decide, ask, sendProposalsTo(url) { proposals.url = url; }, close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) };
 }
 
-async function complete({ url, name, key, extra = {} }, messages, tools) {
+async function complete({ url, name, key, extra = {} }, request) {
   const response = await fetch(`${url.replace(/\/$/, "")}/chat/completions`, {
     method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({ model: name, messages, tools, temperature: 0, max_tokens: 500, ...extra }), signal: AbortSignal.timeout(180_000),
+    body: JSON.stringify({ model: name, temperature: 0, max_tokens: 500, ...request, ...extra }), signal: AbortSignal.timeout(180_000),
   });
   if (!response.ok) throw new Error(`The model answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
   const { choices } = await response.json();

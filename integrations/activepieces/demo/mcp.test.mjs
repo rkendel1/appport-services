@@ -105,4 +105,12 @@ test("without publishing anything, a client can find, describe and use a capabil
   const wrong = await use("ap_run_action", { pieceName: piece.pieceName, actionName: "read_capability", connectionExternalId: "floor-workflow", input: { capability: "station1.gate.route@1", input: gate.input } });
   assert.match(wrong, /does not declare it as read-only/);
   assert.equal(floor.acted.length, 1);
+
+  const listed = await use("ap_run_action", { pieceName: piece.pieceName, actionName: "describe_application", connectionExternalId: "floor-assistant", input: { search: "gate lane" } });
+  assert.match(listed, /station1\.gate\.route@1/);
+  assert.match(listed, /gate\.operate/);
+  const [gateRun] = await floor.rows("select appport_request as id from fulfillment.decisions where package = 'PKG-1004' and outcome = 'succeeded'");
+  const outcomeOf = (connection) => use("ap_run_action", { pieceName: piece.pieceName, actionName: "check_outcome", connectionExternalId: connection, input: { requestId: gateRun.id } });
+  assert.match(await outcomeOf("floor-workflow"), /"status":\s*"succeeded"/);
+  assert.match(await outcomeOf("floor-assistant"), /"status":\s*"unrecorded"/, "what one connection did is not told to another");
 });
