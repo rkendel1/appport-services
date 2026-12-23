@@ -18,8 +18,7 @@ API and one worker; PostgreSQL 16; Mosquitto; `@appport/core` 1.16.0, `@appport/
 | **The floor when things go wrong**: an event twice, a forged delivery, no assistant, a person saying no and yes, wrong package, override, a station that does not answer, power loss, polling after the fact | `demo/floor.test.mjs` | 8 of 8 |
 | **The whole journey with a real language model**: six packages, six questions | `demo/journey.test.mjs`, records in [`demo/evidence`](demo/evidence) | 7 of 7 |
 | `install.sh` on a fresh clone of Activepieces | Run once. The unrelated piece `dust` was removed first: its git dependency cannot be fetched from the test machine. | Builds |
-| **A rehearsal of the release**: `npm run publish:packages` against a private registry on the test machine that mirrors npm | Run once, with all its test suites | Published `@appport/physical` 0.2.0 and `@appport/piece-appport` 0.1.0, skipped the nine that npm has |
-| **Installing the piece by name** in Activepieces' web app, version left empty, from that registry. The address of npm is fixed in Activepieces, so the test copy had it changed. | Then `demo/mcp.test.mjs` and `demo/floor.test.mjs` with the installed piece, and the demo's own packages from the registry | Works, 14 of 14 |
+| **The published packages**: `@appport/piece-appport` 0.1.0 and `@appport/physical` 0.2.0, from npm | The piece's file is byte for byte the one tested before, and its logo loads. Installed by name in an unmodified Activepieces with an empty database. Then `demo/mcp.test.mjs` and `demo/floor.test.mjs`, with the demo's packages from npm too. | Works, 14 of 14 |
 | The form in Activepieces' editor | Looked at: [`demo/docs/editor.png`](demo/docs/editor.png) | Works |
 | `@appport/*`, all packages, with the event log | `vitest run` in `appport` | 2179 passed, 1 skipped |
 | `@appport/services` | `npm test` in this repository | 576 passed, 2 skipped |
@@ -47,8 +46,7 @@ together. It does not measure a model.
 | The ESP32 firmware, `demo/firmware/station` | It compiles for `esp32dev`: 64 % of flash, 15 % of memory. It has never run on a board. |
 | `npm start -- --hardware` | Needs that board |
 | The bill of materials and wiring | Not built. The reader's scan command was checked against its maker's datasheet, its answer and line ending were not. |
-| `@appport/physical` 0.2.0 and `@appport/piece-appport` 0.1.0 on npm itself | To be published. Until then `npm install` in `demo/` fails, and the piece has no logo: its address is a file in the package, served by jsDelivr. |
-| The journey with the language model, and the form in the editor, with the installed package | They were run with a development copy of the same source. |
+| The journey with the language model, and the form in the editor, with the package from npm | They were run with a development copy of the same source. |
 
 ## Not implemented, or not supported
 
