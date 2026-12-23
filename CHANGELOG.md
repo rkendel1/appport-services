@@ -2,7 +2,10 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
-## Unreleased
+## 0.26.0
+
+Released with `@appport/runtime` 0.25.0 and `create-appport` 0.1.38, alongside the first release (0.1.0) of
+`@appport/physical`.
 
 ### Integrations: hosted providers
 

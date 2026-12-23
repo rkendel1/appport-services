@@ -1,6 +1,6 @@
 {
   "name": "@appport/runtime",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Contract-driven AppPort application runtime",
   "type": "module",
   "exports": {
@@ -19,7 +19,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@appport/services": "^0.25.0"
+    "@appport/services": "^0.26.0"
   },
   "keywords": [
     "appport",

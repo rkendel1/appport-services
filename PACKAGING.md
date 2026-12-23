@@ -148,7 +148,7 @@ After `npm pack`, the tarball includes:
 ## Version and Compatibility
 
 - **Package Name**: @appport/services
-- **Current Version**: 0.25.0 (see [CHANGELOG.md](CHANGELOG.md))
+- **Current Version**: 0.26.0 (see [CHANGELOG.md](CHANGELOG.md))
 - **Module Format**: ESM (type: "module")
 - **Node.js Target**: ES2022 (suitable for Node 16+)
 - **TypeScript**: Full .d.ts declarations included
@@ -164,7 +164,7 @@ npm run publish:packages
 The release command runs the full test suite, loads `NPM_TOKEN` from
 `.env.local` when present, and publishes every package that is not already on npm at its current version:
 `@appport/services`, `@appport/runtime`, `create-appport`, `@appport/identity-providers` and the provider packages under
-`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`). With
+`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`, `physical`). With
 two-factor auth, use an automation token or set `NPM_OTP`; one OTP may expire before the last package, and
 rerunning the command skips what is already published. The token
 file is excluded from both git and the npm package.
