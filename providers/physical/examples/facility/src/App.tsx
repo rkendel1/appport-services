@@ -1,128 +1,70 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useAction, useMutation, useQueryState, useSession } from "@feltdb/feltkit/react";
-import type { ResultOf } from "@feltdb/feltkit/client";
-import QRCode from "qrcode";
+import { useEffect, useState, type ReactNode } from "react";
+import { useFeltKit, useQueryState, useSession } from "@feltdb/feltkit/react";
+import { Button, EmptyState, ErrorPanel, Form, Loading, PageHeader, Select, Shell, TextField, focusMain, readThemePreference, setThemePreference } from "@stack-ui/react";
 import { api } from "../feltkit/_generated/api";
+import { Asset } from "./Asset";
+import { OperationPage, Waiting } from "./Operation";
+import { Overview } from "./Overview";
+import { useDoing } from "./shared";
 
+/** `/`, `/waiting`, `/a/<asset>`, `/o/<operation>`, and `/t/<token>`, which is what a label opens. */
 export function App() {
   const { session, signInAsDevUser, signOut } = useSession();
   const principal = session?.principal;
-  // A label opens /t/<token>. The address says which asset; the signed-in person decides what is shown.
-  const scanned = location.pathname.startsWith("/t/") ? location.href : null;
-  return (
-    <main>
-      <header>
-        <a href="/">Facility</a>
-        <label>Signed in as
-          <select value={principal?.id ?? ""} onChange={(e) => void (e.target.value ? signInAsDevUser(e.target.value) : signOut())}>
-            <option value="">nobody</option>
-            {session?.devUsers?.map((u) => <option key={u.id} value={u.id}>{u.name ?? u.id}</option>)}
-          </select>
-        </label>
-      </header>
-      {!principal ? <p>Sign in to see {scanned ? "what this label is on" : "the facility"}.</p> : scanned ? <Scanned scanned={scanned} roles={principal.roles} /> : <Assets roles={principal.roles} />}
-    </main>
-  );
-}
-
-function Scanned({ scanned, roles }: { scanned: string; roles: readonly string[] }) {
-  const { data, isLoading } = useQueryState(api.assets.scan, { scanned });
-  if (isLoading) return <p>Looking…</p>;
-  if (!data) return <><h1>Unknown label</h1><p>It is not on any asset here.</p></>;
-  const { asset, space, history } = data;
-  return (
-    <>
-      <h1>{asset.name}</h1>
-      <p className="quiet">{space ? `In ${space}` : "No location recorded"}{asset.note ? ` · ${asset.note}` : ""}</p>
-      {asset.resource && !roles.includes("visitor") && <Equipment resource={asset.resource} operator={roles.includes("operator")} />}
-      {history && <Maintenance asset={asset.id} history={history} />}
-    </>
-  );
-}
-
-function Maintenance({ asset, history }: { asset: string; history: NonNullable<NonNullable<ResultOf<typeof api.assets.scan>>["history"]> }) {
-  const request = useMutation(api.maintenance.request);
-  const finish = useMutation(api.maintenance.finish);
-  const [title, setTitle] = useState("");
-  const submit = (e: FormEvent) => { e.preventDefault(); void request({ asset, title }).then(() => setTitle("")); };
-  return (
-    <section>
-      <h2>Maintenance</h2>
-      {history.length ? <ul>{history.map((m) => <li key={m.id}><span>{m.title}<br /><small className="quiet">{m.requestedBy}, {new Date(m.requestedAt).toLocaleString()}</small></span>{m.status === "open" ? <button onClick={() => void finish({ id: m.id })}>Mark done</button> : <span className="good">Done by {m.doneBy}</span>}</li>)}</ul> : <p>Nothing recorded yet.</p>}
-      <h2>Report a problem</h2>
-      <form onSubmit={submit}><label>What is wrong?<input value={title} minLength={3} required onChange={(e) => setTitle(e.target.value)} /></label><button>Send request</button></form>
-    </section>
-  );
-}
-
-function Equipment({ resource, operator }: { resource: string; operator: boolean }) {
-  const look = useAction(api.equipment.look).run;
-  const operate = useAction(api.equipment.operate);
-  const activity = useQueryState(api.equipment.activity, { resource });
-  const [seen, setSeen] = useState<ResultOf<typeof api.equipment.look> | null>(null);
-  const [rpm, setRpm] = useState("");
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const refresh = useCallback(() => void look({ resource }).then((r) => r && setSeen(r)).catch(() => setSeen(null)), [look, resource]);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 2000); return () => clearInterval(timer); }, [refresh]);
-  if (!seen) return null;
-  const { state } = seen;
-  const here = state.availability === "connected";
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const result = await operate.run({ resource, capability: "setSpeed", input: { rpm: Number(rpm) } }).catch((error: Error) => ({ status: "refused", reason: error.message }));
-    setSaid(result?.status === "completed" ? { ok: true, text: `The pump reports ${rpm} rpm.` } : { ok: false, text: result?.status === "unknown" ? "The pump did not answer. It may have changed speed: check before trying again." : result && "reason" in result && result.reason ? result.reason : `The pump says: ${result?.status}.` });
-    refresh();
+  const [path, setPath] = useState(location.pathname);
+  const [theme, setTheme] = useState(readThemePreference());
+  useEffect(() => { const back = () => setPath(location.pathname); addEventListener("popstate", back); return () => removeEventListener("popstate", back); }, []);
+  const go = (href: string) => { history.pushState(null, "", href); setPath(new URL(href, location.href).pathname); focusMain(); scrollTo(0, 0); };
+  const knows = principal?.roles.some((r) => r === "technician" || r === "operator") ?? false;
+  const [, kind, id] = path.split("/");
+  const page = (): ReactNode => {
+    if (!session) return <Loading what="who you are" />;
+    if (!principal) return <SignIn label={kind === "t"} operatorIssued={!session.devUsers?.length} />;
+    const operator = principal.roles.includes("operator");
+    if (kind === "t") return <Scanned scanned={location.href} knows={knows} operator={operator} />;
+    if (!knows) return <EmptyState title="Scan a label to see what it is on" headingLevel={1} />;
+    if (kind === "a" && id) return <Asset key={id} id={id} operator={operator} />;
+    if (kind === "o" && id) return <OperationPage key={id} id={id} operator={operator} />;
+    if (kind === "waiting") return <Waiting />;
+    return <Overview />;
   };
   return (
-    <section>
-      <h2>Now <span className={here ? "good" : "bad"}>· {state.availability}</span></h2>
-      <dl>{Object.entries(state.properties).map(([name, r]) => <div key={name}><dt>{name === "rpm" ? "Speed" : name === "bearingC" ? "Bearing" : name}</dt><dd>{typeof r.value === "number" ? Math.round(r.value * 10) / 10 : String(r.value)} {r.unit}</dd><small className="quiet">{new Date(r.at).toLocaleTimeString()}</small></div>)}</dl>
-      {operator && <form onSubmit={(e) => void submit(e)}><label>New speed (rpm)<input type="number" min={0} max={3000} required value={rpm} onChange={(e) => setRpm(e.target.value)} /></label><button disabled={!here || operate.running}>{operate.running ? "Waiting for the pump…" : "Set speed"}</button></form>}
-      {said && <p role="status" className={said.ok ? "good" : "bad"}>{said.text}</p>}
-      {activity.data && activity.data.events.some((e) => e.type === "alarm.raised") && <><h2>Alarms</h2><ul>{activity.data.events.filter((e) => e.type === "alarm.raised").map((e) => <li key={e.id}><span>{String(e.data.code)}</span><span className="quiet">{new Date(e.at).toLocaleString()}</span></li>)}</ul></>}
-    </section>
+    <div onClick={(e) => {
+      // Links inside a page are links; an ordinary click on one does not reload the application.
+      const a = (e.target as Element).closest?.("a[data-in]") as HTMLAnchorElement | null;
+      if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); go(a.pathname); }
+    }}>
+      <Shell
+        product={{ name: "Facility Operations", homeHref: "/" }} family={false} otherProducts={[]} onNavigate={go}
+        navigation={knows ? [{ id: "facility", label: "Facility", href: "/", current: path === "/" || kind === "a" }, { id: "waiting", label: "Operations", href: "/waiting", current: kind === "waiting" || kind === "o" }] : [{ id: "facility", label: "Facility", href: "/", current: true }]}
+        theme={{ preference: theme, onChange: (t) => setTheme(setThemePreference(t)) }}
+        account={session?.devUsers?.length ? <Select label="Signed in as" value={principal?.id ?? ""} onChange={(to) => void (to ? signInAsDevUser(to) : signOut())} options={[{ value: "", label: "nobody" }, ...session.devUsers.map((u) => ({ value: u.id, label: u.name ?? u.id }))]} /> : principal && <div className="facility-row"><span className="facility-quiet">{principal.displayName ?? principal.id}</span><Button label="Sign out" variant="ghost" size="sm" onClick={() => void signOut()} /></div>}
+      >{page()}</Shell>
+    </div>
   );
 }
 
-function Assets({ roles }: { roles: readonly string[] }) {
-  const { data } = useQueryState(api.assets.list);
-  const print = useMutation(api.assets.printLabel);
-  const [label, setLabel] = useState<{ name: string; url: string; image: string } | null>(null);
-  const show = async (asset: { id: string; name: string }) => {
-    const url = `${location.origin}/t/${await print({ asset: asset.id })}`;
-    setLabel({ name: asset.name, url, image: await QRCode.toDataURL(url, { width: 240, margin: 2 }) });
-  };
-  return (
-    <>
-      <h1>Assets</h1>
-      {data?.length ? <ul>{data.map((a) => <li key={a.id}><span>{a.name}<br /><small className="quiet">{a.kind}{a.resource ? " · connected" : ""}</small></span>{roles.includes("technician") && <button onClick={() => void show(a)}>New label</button>}</li>)}</ul> : <p>No assets yet.</p>}
-      {roles.includes("technician") && <Register spaces={(data ?? []).filter((a) => a.kind === "space")} />}
-      {label && <section aria-label="Label"><h2>Label for {label.name}</h2><img src={label.image} alt={`QR code for ${label.name}`} width={240} height={240} /><p><a href={label.url}>{label.url}</a></p></section>}
-    </>
-  );
+function Scanned({ scanned, knows, operator }: { scanned: string; knows: boolean; operator: boolean }) {
+  const { data, isLoading, error } = useQueryState(api.assets.scan, { scanned });
+  if (error) return <ErrorPanel message={error.message} />;
+  if (isLoading) return <Loading what="what this label is on" />;
+  if (!data) return <EmptyState title="Unknown label" body="It is not on anything here." headingLevel={1} />;
+  if (knows) return <Asset id={data.asset.id} operator={operator} />;
+  return <div className="facility-page"><PageHeader eyebrow={data.place ?? "No location recorded"} title={data.asset.name} description={data.asset.note} /></div>;
 }
 
-function Register({ spaces }: { spaces: Array<{ id: string; name: string }> }) {
-  const register = useMutation(api.assets.register);
-  const connected = useAction(api.equipment.connected).run;
-  const [resources, setResources] = useState<Array<{ id: string; name: string; type: string }>>([]);
-  useEffect(() => { void connected({}).then((r) => setResources(r ?? [])).catch(() => {}); }, [connected]);
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    void register({ name: f.name!, kind: f.kind as "object", ...(f.in ? { in: f.in } : {}), ...(f.resource ? { resource: f.resource } : {}) }).then(() => form.reset());
-  };
+/** Where people are the operator's to add (AppBoundry in production), they paste the session they were issued. */
+function SignIn({ label, operatorIssued }: { label: boolean; operatorIssued: boolean }) {
+  const client = useFeltKit(), doing = useDoing();
+  const submit = (form: HTMLFormElement) => doing.run(async () => {
+    client.setToken(String(new FormData(form).get("session")).trim());
+    if (!(await client.session()).principal) throw new Error("That session is not valid, has expired, or was taken back. Ask for a new one.");
+  });
   return (
-    <section>
-      <h2>Register an asset</h2>
-      <form onSubmit={submit}>
-        <label>Name<input name="name" required /></label>
-        <label>Kind<select name="kind"><option value="equipment">Equipment</option><option value="space">Space</option><option value="object">Object</option></select></label>
-        <label>In<select name="in"><option value="">nowhere</option>{spaces.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Connected as<select name="resource"><option value="">not connected</option>{resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-        <button>Register</button>
-      </form>
-    </section>
+    <div className="facility-page">
+      <PageHeader title={label ? "Sign in to see what this label is on" : "Sign in to see the facility"} description="A label says which thing this is. What you may see of it and do with it depends on who you are." />
+      {operatorIssued ? <Form submitLabel="Sign in" busy={doing.busy} onSubmit={(e) => void submit(e.target as HTMLFormElement)}><TextField name="session" type="password" autocomplete="off" label="Session" hint="Issued to you by whoever operates this application." required /></Form> : <p className="facility-quiet">Choose someone above.</p>}
+      {doing.shown}
+    </div>
   );
 }

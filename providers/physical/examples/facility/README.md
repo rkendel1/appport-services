@@ -1,42 +1,51 @@
-# Facility
+# Facility Operations
 
-One FeltKit application, three things to try. Nothing in `feltkit/` or `src/` names a protocol.
+Knows a facility: what it is made of, what was observed of it, what was asked of it and what came of that. People and the
+organization's EVE read the same records, and either can ask for equipment to be run differently. Only a person can have it done.
+
+Nothing in `feltkit/` or `src/` names a protocol, an address or a credential. It runs on FeltKit and, unchanged, as an
+AppBoundry artifact; its equipment is reached through [`../plant`](../plant), over MQTT or HTTP.
 
 | | Look at | Test |
 |---|---|---|
-| **A labelled asset**: register a ladder, print its QR code, scan it, see its history, ask for maintenance | `feltkit/assets.ts`, `maintenance.ts` | `tests/asset.test.mjs` |
-| **Connected equipment**: a pump's readings and alarms, and changing its speed with an answer that belongs to the request | `feltkit/equipment.ts`, `ingest.ts`, `ingest/component.ts` | `tests/equipment.test.mjs` |
-| **A room**: what is in it, what of that is connected, what it can do, what needs doing | `feltkit/spaces.ts` | `tests/space.test.mjs` |
+| Facility, rooms, equipment, components; labels; a replaced controller; retirement | `feltkit/assets.ts` | `tests/assets.test.mjs` |
+| Taking what happens, once, and catching up after a gap | `feltkit/observe.ts` | `tests/recovery.test.mjs` |
+| Asking, approving, sending, and finding out whether it happened | `feltkit/operations.ts`, `_outcomes.ts` | `tests/operations.test.mjs`, `recovery.test.mjs` |
+| What EVE may read, say and ask | `eve/connector.ts`, `feltkit/eve.ts` | `tests/eve.test.mjs` |
+| As deployed: production AppBoundry, two tenants, a crash | | `tests/production.test.mjs` |
+| Another application on the same pump: [`../rounds`](../rounds) | | `tests/rounds.test.mjs` |
 
-`tests/appboundry.test.mjs` runs [`../rounds`](../rounds), an AppBoundry artifact that uses this one's pump.
+What each part holds, the order in which authority is asked, and the limits:
+[PHYSICAL_CONNECTIVITY.md §8](../../../../docs/integrations/PHYSICAL_CONNECTIVITY.md).
 
-## Run it
+## See it
 
-Build the provider first (`npm ci && npm run build` in `providers/physical`), then here, with a broker of your own:
-
-```bash
-npm ci
-```
-
-```bash
-mosquitto -p 1883
-```
+Build the provider (`npm ci && npm run build` in `providers/physical`), then `npm ci` in `../plant` and here. It needs
+`mosquitto` on the PATH.
 
 ```bash
-npm run devices
+npm run demo
 ```
+
+It prints an address. Sign in there as Olga: the feed pump runs hot, one operation waits for approval, and the fire pump is one the plant
+lets nobody move.
+
+## Tests
 
 ```bash
-FELTKIT_CREDENTIAL_PLANT=any:thing npm run dev
+npm test
 ```
 
-Sign in as Tariq to register the pump ("Connected as: Feed pump") and make its label. Open the label's address and
-switch to Olga to change the speed. Above 2500 rpm it raises an alarm. Stop the pump and see what is said of it.
+About four minutes: real broker, real processes, killed for real.
 
-`plant.ts` is the operator's part. `PLANT_URL=http://…` switches the pump to an HTTP gateway; that is the only change.
+## Run it for real
 
-## Who does what
+1. The plant's operator starts `../plant` and gives each application its token.
+2. The AppBoundry operator writes a bindings file: each `physical.*` capability, the plant's address, that token, a grant. See `tests/production.mjs`,
+   which does exactly this.
+3. Someone creates the service that observes (role `observer`), and it calls `observe:start` once. The overview says when nothing is observing.
+4. For EVE: an administrator of the organization connects this application (`/eve/manifest.json`), authorizes the capabilities it may use, and
+   puts the issued values in the component's credentials. An operator here then says for whom EVE may read or ask (`eve:allow`).
 
-FeltDB holds which asset a label is on, the maintenance history, what happened and who asked the pump for what. The
-provider holds the connection and what the pump said last. An agent signed in with the operator's permissions can look at
-the pump and is refused its speed, because the pump's configuration does not open that to agents.
+`FACILITY_VERIFY_SECONDS` (30) is how long a change may take to be seen, `FACILITY_STALE_SECONDS` (60) when a reading is old,
+`FACILITY_SILENT_SECONDS` (45) when silence from the plant makes everything unknown.
