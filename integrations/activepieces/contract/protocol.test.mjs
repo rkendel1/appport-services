@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import test from "node:test";
 import { classifyOutcome, ERROR_CODES } from "@appport/protocol";
 import { MemoryEventLog } from "@appport/core";
@@ -81,13 +82,24 @@ test("a deadline that passes while the gate is moving is unknown, not failed", a
 });
 
 test("the piece classifies every error code as the protocol does", async (t) => {
-  const { appportOutcome } = await import("node:module").then(({ createRequire }) => createRequire(import.meta.url)(`${process.env.ACTIVEPIECES_PIECE}/dist/src/lib/common/outcome.js`));
   const reasons = [undefined, "EFFECT_OUTCOME_UNKNOWN", "IDEMPOTENCY_OUTCOME_UNKNOWN", "IDEMPOTENCY_KEY_REUSED"];
   const codes = [...ERROR_CODES, "physical.UNAVAILABLE", "physical.NOT_FOUND", "vendor.CANCELLED", "WAT", "", "Vendor.X", "a.b.TIMEOUT"];
   assert.ok(codes.length > 15, "the protocol's own list was found");
+  // The real application, except that each call is answered with the next error in turn.
+  const app = await orders(); t.after(app.close);
+  let error;
+  const answering = http.createServer(async (request, reply) => {
+    let body = ""; for await (const chunk of request) body += chunk;
+    if (request.method === "POST") return void reply.setHeader("content-type", "application/json").end(JSON.stringify({ protocol: "appport/1", type: "response", requestId: JSON.parse(body).requestId, ok: false, error }));
+    const real = await fetch(app.baseUrl + request.url, { headers: { authorization: request.headers.authorization ?? "" } });
+    reply.writeHead(real.status, { "content-type": real.headers.get("content-type") }).end(await real.text());
+  });
+  await new Promise((ready) => answering.listen(0, "127.0.0.1", ready)); t.after(() => answering.close());
+  const connection = auth(`http://127.0.0.1:${answering.address().port}`, "clerk");
   for (const code of codes) for (const reason of reasons) {
-    const response = { protocol: "appport/1", type: "response", requestId: "req_1", ok: false, error: { code, message: "m", ...(reason ? { details: { reason } } : {}) } };
-    assert.equal(appportOutcome.fromResponse({ response, requestId: "req_1" }).outcome, classifyOutcome(response).kind, `${code} ${reason}`);
+    error = { code, message: "m", ...(reason ? { details: { reason } } : {}) };
+    const { outcome } = await act("invoke_capability", connection, { capability: "orders.get@1", input: { orderId: "ord_1" }, onFailure: "continue" });
+    assert.equal(outcome, classifyOutcome({ protocol: "appport/1", type: "response", requestId: "req_1", ok: false, error }).kind, `${code} ${reason}`);
   }
 });
 

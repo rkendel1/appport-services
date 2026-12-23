@@ -86,7 +86,7 @@ test("without publishing anything, a client can find, describe and use a capabil
   const open = await mcpClient(floor.flowEngine, "test-open");
   t.after(() => open.close());
   const use = async (name, input) => { const result = await open.callTool({ name, arguments: input }, undefined, { timeout: 90_000 }); return result.content.map((part) => part.text ?? "").join("\n"); };
-  const piece = { pieceName: "@activepieces/piece-appport", type: "action" };
+  const piece = { pieceName: floor.flowEngine.appport, type: "action" };
 
   assert.match(await use("ap_research_pieces", { pieceNames: [piece.pieceName] }), /invoke_capability[\s\S]*read_capability|read_capability[\s\S]*invoke_capability/);
   assert.match(await use("ap_list_connections", {}), /floor-assistant/);

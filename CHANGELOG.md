@@ -4,11 +4,11 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
-### AppPort for Activepieces
+### `@appport/piece-appport` 0.1.0
 
-[`integrations/activepieces`](integrations/activepieces/README.md): a piece that turns the capabilities and events of any
-AppPort application into Activepieces steps, triggers and MCP tools, its contract tests, and a demo of a small fulfillment
-center. Not part of this package.
+New: a piece that turns the capabilities and events of any AppPort application into
+[Activepieces](integrations/activepieces/README.md) steps, triggers and MCP tools. `npm run publish:packages` packs and
+publishes it. With it come its contract tests and a demo of a small fulfillment center.
 
 ### `@appport/physical` 0.2.0
 

@@ -15,10 +15,13 @@ export async function activepieces({ url, email, password }) {
   token = signedIn.token;
   const { projectId } = signedIn;
   const pieces = new Map((await request("GET", "/pieces?includeHidden=true")).map((piece) => [piece.name, piece.version]));
+  /** The piece from npm, or else a development copy, which has the name Activepieces gives its own. */
+  const appport = ["@appport/piece-appport", "@activepieces/piece-appport"].find((name) => pieces.has(name));
+  if (!appport) throw new Error("Install @appport/piece-appport in this Activepieces first");
   const versionOf = (name) => pieces.get(name) ?? (() => { throw new Error(`${name} is not installed in this Activepieces`); })();
 
   return {
-    projectId, versionOf, request,
+    projectId, appport, versionOf, request,
     get: (path) => request("GET", path),
     async connect({ externalId, displayName, pieceName, props }) {
       await request("POST", "/app-connections", { externalId, displayName, pieceName, projectId, type: "CUSTOM_AUTH", value: { type: "CUSTOM_AUTH", props }, pieceVersion: versionOf(pieceName) });

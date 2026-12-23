@@ -51,7 +51,7 @@ a package that arrives.
 
 ## Run it
 
-You need Node 26, `mosquitto`, PostgreSQL, a running Activepieces with the piece ([how](../README.md#put-it-into-activepieces)),
+You need Node 26, `mosquitto`, PostgreSQL, a running Activepieces with `@appport/piece-appport` ([how](../README.md#put-it-into-activepieces)),
 and any server with an OpenAI-compatible chat API and tool calls.
 
 1. Make a database. The demo empties and fills the schema `fulfillment` in it on each start.
@@ -60,7 +60,7 @@ and any server with an OpenAI-compatible chat API and tool calls.
    createuser fulfillment --pwprompt && createdb fulfillment --owner fulfillment
    ```
 
-2. Start Activepieces with these pieces: `appport,delay,webhook,approval,mcp,postgres,http,subflows`. Set `AP_FRONTEND_URL` to
+2. Start Activepieces. The demo also uses its pieces `delay,webhook,approval,mcp,postgres,http,subflows`. Set `AP_FRONTEND_URL` to
    an address that both your browser and the demo can reach.
 
 3. Start the demo.

@@ -8,13 +8,12 @@
  */
 import { piece, trigger } from "./steps.mjs";
 
-const APPPORT = "@activepieces/piece-appport";
 const MCP = "@activepieces/piece-mcp";
 const TYPES = { NUMBER: "Number", CHECKBOX: "Boolean", DATE_TIME: "Date" };
 
 export async function publishCapability(ap, { capability, connection, notice = "" }) {
   const auth = `{{connections['${connection}']}}`;
-  const ask = (stepName, propertyName, input) => ap.options({ pieceName: APPPORT, stepName, propertyName, input: { auth, ...input } });
+  const ask = (stepName, propertyName, input) => ap.options({ pieceName: ap.appport, stepName, propertyName, input: { auth, ...input } });
   const readOnly = (await ask("read_capability", "capability", {})).options.some((option) => option.value === capability);
   const actionName = readOnly ? "read_capability" : "invoke_capability";
   const { "/about": about, ...fields } = await ask(actionName, "input", { capability });
@@ -33,7 +32,7 @@ export async function publishCapability(ap, { capability, connection, notice = "
       displayName: "MCP Tool", pieceName: MCP, triggerName: "mcp_tool",
       input: { toolName: name.replaceAll(".", "_"), toolDescription: [about.description.replaceAll("**", "").split("\n\n").map((part) => (/[.!?]$/.test(part) ? part : `${part}.`)).join(" "), notice].filter(Boolean).join(" "), inputSchema: parameters.map(({ key: _, ...parameter }) => parameter), returnsResponse: true },
     },
-    step("use", name, APPPORT, actionName, { auth, capability, input: Object.fromEntries(parameters.map((p) => [p.key, `{{trigger['${p.name}']}}`])), ...(readOnly ? {} : { onFailure: "continue" }) },
+    step("use", name, ap.appport, actionName, { auth, capability, input: Object.fromEntries(parameters.map((p) => [p.key, `{{trigger['${p.name}']}}`])), ...(readOnly ? {} : { onFailure: "continue" }) },
       { schemas: { input: { type: "MANUAL", schema: { "/about": about, ...fields } } } }),
     step("reply", "Reply to MCP client", MCP, "reply_to_mcp_client", { mode: "advanced", response: { response: "{{use}}" }, respond: "stop" }));
   return ap.publish({ displayName: `MCP: ${name}`, trigger: flow });

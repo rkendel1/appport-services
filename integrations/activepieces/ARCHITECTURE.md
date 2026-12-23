@@ -5,7 +5,7 @@ Read against Activepieces `0.96.0` (commit `b5bfac4c`), `@appport/core` 1.16.0, 
 
 ## 1. Extension point
 
-One community piece, `@activepieces/piece-appport`. No change to the engine, the API, the web app or the MCP server.
+One piece, published as `@appport/piece-appport`. No change to the engine, the API, the web app or the MCP server.
 
 A piece is what Activepieces already turns into everything asked for: actions, triggers, connections, forms, and tools
 for AI clients. Its *dynamic properties* let the application behind a connection decide the fields, so a capability

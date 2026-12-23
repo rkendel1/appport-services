@@ -133,6 +133,9 @@ jobs:
         working-directory: providers/physical/examples/plant
       - run: npm ci && npx feltkit codegen && npm run typecheck
         working-directory: providers/physical/examples/rounds
+      # The facility's tests start the plant on @appport/services, which is this repository's root.
+      - run: npm ci && npm run build
+        working-directory: .
       - run: npm ci && npx feltkit codegen && npm run typecheck && npm test
         working-directory: providers/physical/examples/facility
 
@@ -150,3 +153,18 @@ jobs:
           cache-dependency-path: packages/identity-providers/package-lock.json
       - run: npm ci
       - run: npm test
+
+  # @appport/piece-appport (integrations/activepieces): packed as for npm by Activepieces' own tools, with its unit
+  # tests, then the packed file against real AppPort servers and a webhook signed by @appport/services.
+  activepieces-piece:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci && npm run build
+      - run: integrations/activepieces/npm/pack.sh
+      - run: npm ci && npm test
+        working-directory: integrations/activepieces/contract

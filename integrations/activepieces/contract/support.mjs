@@ -1,14 +1,15 @@
 /** A real AppPort application (`@appport/core`, `@appport/server` over HTTP) and the built piece, exactly as Activepieces loads it. */
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createApplication, defineCapability, defineEvent, MemoryExternalCallRecorder, MemoryEventLog, MemoryIdempotencyStore } from "@appport/core";
 import { permissionAuthorizer } from "@appport/authorization";
 import { AppPortError } from "@appport/protocol";
 import { createServer } from "@appport/server";
 import { serve } from "@appport/server/node";
 
-if (!process.env.ACTIVEPIECES_PIECE) throw new Error("Set ACTIVEPIECES_PIECE to the built piece, e.g. <activepieces>/packages/pieces/community/appport");
-export const { appport } = createRequire(import.meta.url)(resolve(process.env.ACTIVEPIECES_PIECE, "dist/src/index.js"));
+/** The package as `../npm/pack.sh` leaves it. */
+export const { appport } = createRequire(import.meta.url)(resolve(process.env.PIECE ?? fileURLToPath(new URL("../npm/dist", import.meta.url))));
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 const TOKENS = { clerk: ["orders.read", "orders.write"], viewer: ["orders.read"], operator: ["orders.read", "gate.actuate"] };
