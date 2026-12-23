@@ -1,6 +1,6 @@
 {
   "name": "@appport/physical",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Physical resources (devices, equipment, spaces, assets) as an AppPort provider: one protocol-independent capability model over MQTT and HTTP adapters, and QR/NFC identification",
   "type": "module",
   "exports": {
@@ -15,6 +15,10 @@
     "./invocation": {
       "types": "./dist/src/invocation.d.ts",
       "import": "./dist/src/invocation.js"
+    },
+    "./typed": {
+      "types": "./dist/src/typed.d.ts",
+      "import": "./dist/src/typed.js"
     },
     "./client": {
       "types": "./dist/src/client.d.ts",
