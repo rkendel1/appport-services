@@ -2,14 +2,13 @@
   "name": "appport-activepieces-contract",
   "private": true,
   "type": "module",
-  "description": "Runs the built Activepieces piece against the real AppPort server, physical provider and webhook sender",
+  "description": "Runs the packed Activepieces piece against the real AppPort server and webhook sender",
   "engines": { "node": ">=26" },
   "scripts": { "test": "node --test \"*.test.mjs\"" },
   "dependencies": {
     "@appport/authorization": "1.4.2",
-    "@appport/core": "file:../vendor/appport-core-1.16.0.tgz",
+    "@appport/core": "1.16.0",
     "@appport/protocol": "1.9.1",
-    "@appport/server": "file:../vendor/appport-server-1.5.5.tgz"
-  },
-  "overrides": { "@appport/core": "file:../vendor/appport-core-1.16.0.tgz" }
+    "@appport/server": "1.5.5"
+  }
 }

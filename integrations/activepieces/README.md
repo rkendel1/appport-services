@@ -1,6 +1,6 @@
 # AppPort for Activepieces
 
-Use the capabilities and events of any application, service or device that speaks [AppPort](https://github.com/rkendel1/appport)
+Use the capabilities and events of any application, service or device that speaks [AppPort](https://www.npmjs.com/package/@appport/protocol)
 in Activepieces flows, and offer them to AI clients through Activepieces' own MCP server.
 
 ![A capability of a physical gate, in the Activepieces editor](demo/docs/editor.png)
@@ -22,31 +22,38 @@ capability with its own fields. There is no catalog in the piece and nothing to 
 | Path | |
 | --- | --- |
 | [`piece/`](piece) | The piece, laid out as Activepieces lays out its own |
-| [`contract/`](contract) | The built piece against real AppPort servers |
+| [`npm/`](npm) | Makes `@appport/piece-appport` of it, the package that people install |
+| [`contract/`](contract) | That package against real AppPort servers |
 | [`demo/`](demo/README.md) | A miniature fulfillment center |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Why it is built this way |
 | [`EVIDENCE.md`](EVIDENCE.md) | What was tested, what was not, and what is missing |
 | [`UPSTREAM.md`](UPSTREAM.md) | The pull request, ready to open, and questions for the maintainers |
-| `vendor/` | `@appport/core` 1.16.0, `@appport/server` 1.5.5 and `@appport/physical` 0.2.0, until they are on npm. Only the tests and the demo use them. |
 
 ## Put it into Activepieces
 
-**A running Activepieces.** Pack the piece in a checkout of Activepieces, then upload the file under *Platform Admin →
-Catalogue → Pieces → Install Piece*, as an archive with the name and version from `piece/package.json`. It is one file of about 100 KB
-with no dependencies.
+In the platform settings, open **Pieces**, press **Install piece**, stay on **From npm**, and enter
+`@appport/piece-appport`. It is one bundled file with no dependencies.
+
+**To work on the piece,** put it into a checkout of Activepieces instead. This copies it to
+`packages/pieces/community/appport`, adds its path to `tsconfig.base.json`, and builds it. Add `appport` to
+`AP_DEV_PIECES`.
 
 ```bash
 ./install.sh /path/to/activepieces
 ```
 
+## Publish it
+
+`npm run publish:packages` in the root of this repository publishes it with the other packages when the version in
+`piece/package.json` is not on npm yet. To see the package first:
+
 ```bash
-cd /path/to/activepieces && npm run cli -- pieces build appport
+./npm/pack.sh
 ```
 
-The archive is `packages/pieces/community/appport/dist/activepieces-piece-appport-0.1.0.tgz`.
-
-**A development server.** `./install.sh` is enough: it copies the piece to `packages/pieces/community/appport`, adds its
-path to `tsconfig.base.json`, and builds it. Add `appport` to `AP_DEV_PIECES`.
+That fetches the Activepieces it was tested with into `npm/.activepieces`, builds the piece with Activepieces' own tools,
+runs its tests, and leaves the package in `npm/dist` with the licences of all code in it. It needs no Activepieces of
+yours, and no Bun: it gets one through `npx` if there is none.
 
 ## Connect an application
 
@@ -81,16 +88,13 @@ second is better for anything with effects. [ARCHITECTURE.md](ARCHITECTURE.md#5-
 
 ## Tests
 
-The piece, inside an Activepieces checkout:
+`npm/pack.sh` runs the piece's unit tests. The contract tests then use what it packed, with Node 26, after `npm install` and
+`npm run build` in the root of this repository:
 
 ```bash
-cd /path/to/activepieces/packages/pieces/community/appport && npx vitest run
+cd contract && npm ci && npm test
 ```
 
-The contract, with Node 26, after `npm install` and `npm run build` in the root of this repository:
-
-```bash
-cd contract && npm install && ACTIVEPIECES_PIECE=/path/to/activepieces/packages/pieces/community/appport npm test
-```
+Both run in CI.
 
 The demo's own tests are described in [demo/README.md](demo/README.md#tests).

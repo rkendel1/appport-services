@@ -2,7 +2,6 @@
 import { code, piece, router, trigger } from "./steps.mjs";
 import { newRequest, policy, proposal, settle } from "./policy.mjs";
 
-const APPPORT = "@activepieces/piece-appport";
 const POSTGRES = "@activepieces/piece-postgres";
 const SUBFLOWS = "@activepieces/piece-subflows";
 const APPROVAL = "@activepieces/piece-approval";
@@ -17,12 +16,12 @@ const RECORD = `select p.code, p.status, p.status_reason, p.quantity, p.label_sa
   exists (select from fulfillment.journal this join fulfillment.journal later on later.package = p.code and later.kind = 'arrived' and later.id > this.id where this.event_id = $2) as put_down_again
 from fulfillment.packages p left join fulfillment.orders o on o.id = p.order_id left join fulfillment.products s on s.sku = p.sku where p.code = $1`;
 
-export function flows({ versionOf, connections, services, patienceSeconds = PATIENCE_SECONDS }) {
+export function flows({ appport, versionOf, connections, services, patienceSeconds = PATIENCE_SECONDS }) {
   const { workflow, database } = connections;
   const step = piece(versionOf);
   const sql = (name, displayName, query, ...args) => step(name, displayName, POSTGRES, "run-query", { auth: database, query, args });
   const use = (name, displayName, capability, input, { key, ...options } = {}) =>
-    step(name, displayName, APPPORT, "invoke_capability", { auth: workflow, capability, input, onFailure: "continue", ...(key ? { idempotencyKey: key } : {}) }, options);
+    step(name, displayName, appport, "invoke_capability", { auth: workflow, capability, input, onFailure: "continue", ...(key ? { idempotencyKey: key } : {}) }, options);
   // Light and display tell people something. A package does not wait for a lamp, so what comes of it stops nothing.
   const light = (name, state) => use(name, `Light: ${state}`, "station1.light.signal@1", { state });
   const show = (name, line1, line2) => use(name, "Display", "station1.display.show@1", { line1, line2 });
@@ -30,7 +29,7 @@ export function flows({ versionOf, connections, services, patienceSeconds = PATI
     method: "POST", url, headers: {}, queryParams: {}, authType: "BEARER_TOKEN", authFields: { token: services.secret }, body_type: "json", body: { data },
     response_is_binary: false, use_proxy: false, proxy_settings: {}, timeout, followRedirects: false, failureMode: "continue_all",
   });
-  const on = (displayName, triggerName, events, ...steps) => trigger(versionOf, { displayName, pieceName: APPPORT, triggerName, input: { auth: workflow, events } }, ...steps);
+  const on = (displayName, triggerName, events, ...steps) => trigger(versionOf, { displayName, pieceName: appport, triggerName, input: { auth: workflow, events } }, ...steps);
   const tool = (toolName, toolDescription, inputSchema, ...steps) => trigger(versionOf, { displayName: "MCP Tool", pieceName: MCP, triggerName: "mcp_tool", input: { toolName, toolDescription, inputSchema, returnsResponse: true } }, ...steps);
   const reply = (value) => step("reply", "Reply to MCP client", MCP, "reply_to_mcp_client", { mode: "advanced", response: { response: value }, respond: "stop" });
   const PACKAGE = { name: "package", type: "Text", required: true, description: "The code on the package's label, for example PKG-1001" };

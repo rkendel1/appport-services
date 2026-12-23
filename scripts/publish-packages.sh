@@ -13,6 +13,16 @@ for provider in $providers; do
 done
 (cd packages/identity-providers && npm ci && npm test)
 
+# The Activepieces piece is built inside a checkout of Activepieces, so only when its version is new.
+piece="integrations/activepieces/npm"
+piece_version="$(node -p "require('./integrations/activepieces/piece/package.json').version")"
+if npm view "@appport/piece-appport@$piece_version" version >/dev/null 2>&1; then
+  printf '@appport/piece-appport@%s is already published; skipping.\n' "$piece_version"
+  piece=""
+else
+  "$piece/pack.sh"
+fi
+
 # @appport/runtime and create-appport must accept the versions published with them.
 node scripts/release-versions.mjs check
 
@@ -66,3 +76,6 @@ publish_package ./packages/identity-providers
 for provider in $providers; do
   publish_package "./providers/$provider"
 done
+if [ -n "$piece" ]; then
+  publish_package "./$piece/dist"
+fi

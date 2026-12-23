@@ -3,13 +3,14 @@
 **Not opened.** Activepieces has [paused unsolicited pull requests](https://github.com/activepieces/activepieces/blob/main/CONTRIBUTING.md)
 from outside its core team and closes them automatically. It asks others to publish pieces as packages of their own. So:
 
-1. Publish the piece from an own npm scope, which any Activepieces can install by name. This needs nobody's permission.
+1. The piece is a package of our own, `@appport/piece-appport`, which any Activepieces can install by name. This needs
+   nobody's permission.
 2. Talk to the maintainers first, with the demo and the questions below. If they want it, they put `keep-open` on the pull
    request.
 3. Then run `./install.sh <their checkout>` on a branch, commit, and use the text below.
 
-Two things in the piece change with the route: its `name` in `package.json`, and `logoUrl`, which points at a file on
-Activepieces' CDN that only they can put there.
+`piece/` is written as Activepieces writes its own pieces, with their name and a `logoUrl` on their CDN, where only they can
+put the file. `npm/` gives the package our name and brings the logo along.
 
 ## Size
 
@@ -46,7 +47,7 @@ which each part is useful by itself:
 
 ## Description
 
-Adds a piece for [AppPort](https://github.com/rkendel1/appport), an open protocol with which an application publishes what
+Adds a piece for [AppPort](https://www.npmjs.com/package/@appport/protocol), an open protocol with which an application publishes what
 it can do and which events it has: capabilities with JSON Schemas, effects, permissions and events.
 
 **The problem.** Internal services and devices have no piece. People reach them with the HTTP piece and rebuild the same

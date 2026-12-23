@@ -164,7 +164,9 @@ npm run publish:packages
 The release command runs the full test suite, loads `NPM_TOKEN` from
 `.env.local` when present, and publishes every package that is not already on npm at its current version:
 `@appport/services`, `@appport/runtime`, `create-appport`, `@appport/identity-providers` and the provider packages under
-`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`, `physical`). With
+`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`, `physical`), and
+`@appport/piece-appport`, the [piece for Activepieces](integrations/activepieces/README.md#publish-it), which it packs
+first in a checkout of Activepieces that it fetches from GitHub. The tests of `physical` need Mosquitto. With
 two-factor auth, use an automation token or set `NPM_OTP`; one OTP may expire before the last package, and
 rerunning the command skips what is already published. The token
 file is excluded from both git and the npm package.

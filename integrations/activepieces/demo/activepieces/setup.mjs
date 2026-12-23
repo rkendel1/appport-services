@@ -8,8 +8,7 @@ import { publishCapability } from "./publish-tool.mjs";
 export const PUBLISHED = ["station1.intake.look@1", "station1.light.signal@1", "station1.display.show@1", "physical.resources.state@1", "station1.gate.route@1"];
 
 export async function setUp({ ap, floor, database, services, mcpTools, patienceSeconds }) {
-  const APPPORT = "@activepieces/piece-appport";
-  const connectFloor = (externalId, displayName, accessToken) => ap.connect({ externalId, displayName, pieceName: APPPORT, props: { baseUrl: floor.url, accessToken, webhookSecret: floor.webhookSecret } });
+  const connectFloor = (externalId, displayName, accessToken) => ap.connect({ externalId, displayName, pieceName: ap.appport, props: { baseUrl: floor.url, accessToken, webhookSecret: floor.webhookSecret } });
   const connections = {
     workflow: await connectFloor("floor-workflow", "Floor (workflow)", floor.tokens.workflow),
     assistant: await connectFloor("floor-assistant", "Floor (assistant: may not move the gate)", floor.tokens.assistant),
@@ -19,7 +18,7 @@ export async function setUp({ ap, floor, database, services, mcpTools, patienceS
     }),
   };
 
-  const definitions = flows({ versionOf: ap.versionOf, connections, services, patienceSeconds });
+  const definitions = flows({ appport: ap.appport, versionOf: ap.versionOf, connections, services, patienceSeconds });
   const route = await ap.publish(definitions.route);
   const endpoints = [];
   let proposals;

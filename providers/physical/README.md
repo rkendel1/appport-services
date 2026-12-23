@@ -3,7 +3,7 @@
 Devices, equipment, rooms and labelled objects as AppPort resources. An application finds a pump, reads it, hears from
 it and asks it to change speed through capabilities; that the pump speaks MQTT, or sits behind an HTTP gateway, is in
 the operator's configuration and nowhere else. The contract is
-[`appport.resources/1`](https://github.com/rkendel1/appport/blob/main/spec/resources-1.md).
+`appport.resources/1`, whose types and codes are in [`@appport/protocol`](https://www.npmjs.com/package/@appport/protocol).
 
 It is an ordinary `appport.provider/2` provider, for FeltKit, AppPort Services or any AppPort host. It is not a device
 manager, stores nothing, and holds no application state.
