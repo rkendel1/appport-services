@@ -2,6 +2,17 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
+## Unreleased
+
+### Integrations: hosted providers
+
+- A provider that declares no `connections` can be registered: the host starts it once with `config` and start-time
+  `credentials` from custody (`tenantId` says whose), and AuthBoundry decides every call on the provider, with the inputs
+  the capability names in `attributes.authorizationInputs`. New: `integrations.startProviders()`, `integrations.close()`,
+  `IntegrationsOptions.log`, and the management capability `integrations.providers.start` (only when one is registered).
+  `allowedHosts` is optional in the type; it is still required for a provider with connections.
+- New provider package `@appport/physical` 0.1.0: `providers/physical`.
+
 ## 0.25.0
 
 Released with `@appport/runtime` 0.24.0 and `create-appport` 0.1.37.

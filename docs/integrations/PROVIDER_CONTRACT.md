@@ -7,18 +7,19 @@ lists what the Services host additionally requires or interprets, with the code 
 
 | Requirement | Why |
 |---|---|
-| `contract: "appport.provider/2"` with `connections` | v1 providers have no connection model |
+| `contract: "appport.provider/2"`, with `connections` or hosted (without) | v1 providers have no connection model |
 | provider id matches `^[a-z][a-z0-9]{0,63}$` | AppPort capability names allow no `-` or `_` (hence `googlecalendar`) |
 | every capability named `<id>.<…>` | the gateway routes by prefix; collisions are refused |
-| `allowedHosts`: exact host names, required | egress is default-deny per provider |
+| `allowedHosts`: exact host names, required with `connections`, refused without | egress is default-deny per provider |
 | OAuth client secret given as `credential-ref:` only, redirect URI https (loopback http allowed) | no raw secrets in configuration |
-| no required start-time credentials | not supported yet |
+| start-time credentials only for a hosted provider, each a `credential-ref:`, with the registration's `tenantId` | custody is per tenant; a connection provider's secrets belong to its connections |
 
 ## Interpreted by the host
 
 | Field | Meaning in Services |
 |---|---|
 | `attributes.oauthScopes: string[]` on a capability | the person must have granted **any one** of them; else `DENIED scope_not_granted` before any request |
+| `attributes.authorizationInputs: string[]` on a hosted provider's capability | those inputs are given to AuthBoundry as `input.<name>`, so a grant can name one resource |
 | `connections.owners` | `person` → owned by the connecting principal; `application` → the application |
 | `authorization: [...]` | session permissions inside core equal the capability's own authorization once AuthBoundry allowed it |
 | `idempotency.required` | caller must send `idempotencyKey`; keys are durable and namespaced by tenant, app and connection |

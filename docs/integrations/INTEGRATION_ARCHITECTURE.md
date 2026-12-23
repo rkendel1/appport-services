@@ -97,6 +97,21 @@ Separate from this host by design. `packages/identity-providers` verifies Google
 assertions to an identity authority (AuthBoundry). Services does not import it, keeps no identity state, and a Google
 sign-in grants no Services connection. See IDENTITY_ARCHITECTURE.md.
 
+## Hosted providers
+
+A provider that declares no `connections` is hosted: the host starts it once with its registration's `config` and
+`credentials` (`integrations.startProviders()`, or the first call), it keeps its own long-lived connections, and
+`close()` ends them. It uses the same registry, catalog (`integrations.providers.read`), AuthBoundry decision,
+idempotency store and call records as every other provider. `@appport/physical` (devices, rooms and equipment over MQTT
+and HTTP) is the first; the resources and their capabilities are its configuration, not a second catalog. PHYSICAL_CONNECTIVITY.md has the
+assessment, what is proven, and what other protocols would take.
+
+- **Start** is the service principal's, decided as `integrations.providers.start` for each credential reference.
+- **A call** is decided on the provider (`integration_provider`), with the inputs a capability names in
+  `attributes.authorizationInputs` as `input.<name>`. A grant can so be for one pump's `setSpeed`.
+- **Addresses** come from the operator's configuration only. The host does not carry this traffic, so `allowedHosts`
+  does not apply and is refused.
+
 ## Not built (recorded, not hidden)
 
 - `webhooks.normalize` is still not applied by the host; providers with `events` get the normalized envelope instead,
@@ -104,4 +119,4 @@ sign-in grants no Services connection. See IDENTITY_ARCHITECTURE.md.
 - Cross-tenant routing of one provider app's events (one Slack app serving several tenants).
 - A management UI page for connections.
 - Delegated (agent/EVE) use of a person's connection.
-- Start-time provider credentials.
+- Connections made by people to their own devices (a hosted provider has the operator's, from configuration).

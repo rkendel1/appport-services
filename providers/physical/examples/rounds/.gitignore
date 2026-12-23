@@ -1,0 +1,5 @@
+node_modules
+dist
+.feltkit
+feltkit/_generated
+*.app

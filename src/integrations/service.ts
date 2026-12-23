@@ -25,6 +25,7 @@ import {
   type ConnectionStrategy,
   type AppPortApplication,
   type OAuth2Strategy,
+  type ProviderCapability,
   type ProviderConnection,
   type ProviderHttpRequest,
   type ProviderHttpResponse,
@@ -37,7 +38,7 @@ import type { StateFirstDB } from '@feltdb/core';
 import { formatCredentialRef, type CredentialRef } from '../authority/credentials.js';
 import type { ServiceExecutionContext, ServiceResource } from '../authority/context.js';
 import type { WebhookDestinationPolicy } from '../authority/destination.js';
-import { ServiceAuthorityError, type ServiceFailureCode } from '../authority/errors.js';
+import { isServiceAuthorityError, ServiceAuthorityError, type ServiceFailureCode } from '../authority/errors.js';
 import type { EffectTools, ServiceGateway } from '../authority/gateway.js';
 import { sendOutboundRequest } from '../authority/outbound.js';
 import { requireVerifiedPrincipal, resolveTenant, type VerifiedPrincipal } from '../authority/principal.js';
@@ -150,7 +151,8 @@ export interface CallbackInput {
 /** Input of a provider capability call through `services.invoke('<provider>.<operation>', …)`. */
 export interface ProviderInvokeInput {
   readonly tenantId?: string;
-  readonly connectionId: string;
+  /** The connection to use. Required, except for a hosted provider, which has none. */
+  readonly connectionId?: string;
   readonly input?: unknown;
   /** Required by consequential operations that declare `idempotency.required`; derived from the intent. */
   readonly idempotencyKey?: string;
@@ -160,6 +162,7 @@ export interface ProviderInvokeInput {
 interface StartedProvider {
   readonly instance: ProviderInstance<unknown>;
   readonly application: AppPortApplication;
+  readonly stop: AbortController;
 }
 
 /** Per-call state the host connection and the stores read. */
@@ -183,6 +186,7 @@ export class IntegrationService {
   private readonly renewals = new Map<string, Promise<ConnectionMaterial>>();
   private readonly activeCalls = new WeakMap<object, CallState>();
   private readonly now: () => Date;
+  private closed = false;
   private gatewayRef?: ServiceGateway;
   /** The calendar sync engine; present when a provider registration declares a sync adapter. */
   readonly sync?: IntegrationSync;
@@ -198,7 +202,7 @@ export class IntegrationService {
     this.providers = providers;
     const syncing = [...providers.values()].some((provider) => provider.registration.sync);
     const eventing = [...providers.values()].some((provider) => provider.registration.events);
-    this.capabilities = Object.freeze([...integrationManagementCapabilities(syncing, eventing), ...[...providers.values()].flatMap(providerServiceCapabilities)]);
+    this.capabilities = Object.freeze([...integrationManagementCapabilities(syncing, eventing, [...providers.values()].some((provider) => !provider.definition.connections)), ...[...providers.values()].flatMap(providerServiceCapabilities)]);
     this.connections = new IntegrationConnectionStore(options.db);
     this.authorizations = new IntegrationAuthorizationStore(options.db);
     this.recorder = new IntegrationCallRecorder(options.db);
@@ -324,6 +328,7 @@ export class IntegrationService {
       case 'integrations.events.read': return this.requireSync().readEvents(input as never, principal);
       case 'integrations.inbound_events.read': return this.requireInbound().read(input as never, principal);
       case 'integrations.inbound_events.deliver': throw new ServiceAuthorityError('INVALID_REQUEST', 'integrations.inbound_events.deliver is decided for inbound deliveries, not invoked');
+      case 'integrations.providers.start': throw new ServiceAuthorityError('INVALID_REQUEST', 'integrations.providers.start is decided when the host starts a provider, not on request');
       case 'integrations.subscriptions.maintain': throw new ServiceAuthorityError('INVALID_REQUEST', 'integrations.subscriptions.maintain runs as a system job, not on request');
       default:
         if (this.isProviderCapability(capability)) return this.call(capability, input as unknown as ProviderInvokeInput, principal);
@@ -574,6 +579,7 @@ export class IntegrationService {
     const provider = this.providerOf(capability);
     const declared = provider?.capabilities.get(capability);
     if (!provider || !declared) throw invalid(`Capability "${capability}" is not offered by an installed provider`);
+    if (!provider.definition.connections) return this.callHosted(provider, declared, input, principal, tenantId);
     const connection = await this.requireConnection(tenantId, input.connectionId);
     if (connection.provider !== provider.id) throw new ServiceAuthorityError('DENIED', `Connection ${connection.id} is a ${connection.provider} connection`, { capability, reason: 'connection_provider_mismatch' });
     this.assertOwnerUse(connection, principal, capability);
@@ -625,6 +631,48 @@ export class IntegrationService {
         }
         throw toIntegrationError(capability, response.error, requestId);
       });
+  }
+
+  /**
+   * A hosted provider's operation: no connection to choose, so AuthBoundry decides it on the provider. The names the
+   * capability lists in `attributes.authorizationInputs` go with the question, so a policy can grant one resource's
+   * operation and not another's.
+   */
+  private async callHosted(provider: RegisteredProvider, declared: ProviderCapability<any>, input: ProviderInvokeInput, principal: VerifiedPrincipal, tenantId: string): Promise<unknown> {
+    const capability = declared.options.name;
+    if (input.connectionId !== undefined) throw invalid(`${capability} takes no connectionId: ${provider.id} has no connections`);
+    if (input.idempotencyKey !== undefined && (typeof input.idempotencyKey !== 'string' || !input.idempotencyKey || input.idempotencyKey.length > 255)) throw invalid('idempotencyKey must be a non-empty string');
+    const requestId = typeof input.requestId === 'string' && input.requestId ? input.requestId : `req_${randomUUID()}`;
+    const named: Record<string, string> = {};
+    const listed = (declared.options.attributes as Record<string, unknown> | undefined)?.authorizationInputs;
+    for (const name of Array.isArray(listed) ? listed : []) {
+      const value = (input.input as Record<string, unknown> | undefined)?.[String(name)];
+      if (typeof value === 'string' && value.length <= 200) named[`input.${String(name)}`] = value;
+    }
+    const resource: ServiceResource = { type: 'integration_provider', tenantId, id: provider.id, attributes: { provider: provider.id, ...(declared.options.authority ? { authority: declared.options.authority } : {}), ...named } };
+    return this.gateway.execute(capability, principal, resource, { service: 'integrations', provider: provider.id, requestId }, async (context) => {
+      const started = await this.start(provider);
+      const scope = { tenantId, applicationId: this.gateway.application, connectionId: `provider:${provider.id}`, provider: provider.id, requestId, decisionId: context.authorization.decisionId, principalId: principal.principalId };
+      const response = await callScope.run(scope, () => started.application.handleRequest({
+        ...createRequest({ requestId, capability: { name: capability, version: declared.options.version }, input: input.input ?? {} }),
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      }, {
+        session: {
+          id: `integration:${tenantId}:${principal.principalId}`,
+          applicationId: this.gateway.application,
+          createdAt: this.now().toISOString(),
+          principal: {
+            id: principal.principalId, type: principal.verifiedBy === 'service' ? 'service' : principal.verifiedBy === 'api_key' ? 'application' : 'user',
+            // Established by the host's authentication: which tenant's resources it may see, and whether a program decides for it.
+            attributes: { tenantId, ...(principal.principalType === 'agent' || principal.delegationId ? { agent: true } : {}) },
+          },
+          // AuthBoundry already allowed this call; core's authorizer only checks the capability's own declared permissions.
+          permissions: [...(declared.options.authorization ?? [])],
+        },
+      }));
+      if (response.ok) return response.output;
+      throw toIntegrationError(capability, response.error, requestId);
+    });
   }
 
   /** The host side of `context.connection` for one call. */
@@ -1039,25 +1087,27 @@ export class IntegrationService {
 
   /** Starts a provider once, and builds the core pipeline its operations run in. */
   private start(provider: RegisteredProvider): Promise<StartedProvider> {
+    if (this.closed) return Promise.reject(new ServiceAuthorityError('PROVIDER_ERROR', 'The integration host is closed', { reason: 'provider_start_failed' }));
     let started = this.started.get(provider.id);
     if (!started) {
       started = (async () => {
         const controller = new AbortController();
+        const credentials = provider.definition.connections ? new Map<string, string>() : await this.startCredentials(provider);
         const instance = await provider.definition.start({
           name: provider.id,
           config: provider.registration.config,
           credential: async (id: string) => {
             if (!(provider.definition.credentials ?? []).some((credential) => credential.id === id)) throw new Error(`credential "${id}" is not declared`);
-            return null;
+            return credentials.get(id) ?? null;
           },
-          log: { info() {}, warn() {}, error() {} },
+          log: provider.definition.connections || !this.options.log ? { info() {}, warn() {}, error() {} } : this.options.log,
           signal: controller.signal,
         });
         const capabilities = instantiateProvider(provider.definition, instance, {
           name: provider.id,
           recorder: this.recorder,
           now: this.now,
-          connection: () => this.hostConnection(),
+          ...(provider.definition.connections ? { connection: () => this.hostConnection() } : {}),
         });
         const application = createApplication({
           application: { id: `${this.gateway.application}.integrations.${provider.id}`, name: provider.definition.display?.name ?? provider.id, version: provider.definition.version },
@@ -1065,14 +1115,54 @@ export class IntegrationService {
           authorizer: permissionAuthorizer(),
           idempotency: this.idempotency,
         });
-        return { instance: instance as ProviderInstance<unknown>, application };
+        return { instance: instance as ProviderInstance<unknown>, application, stop: controller };
       })();
       started.catch(() => this.started.delete(provider.id));
       this.started.set(provider.id, started);
     }
-    return started.catch(() => {
+    return started.catch((error) => {
+      // Why a hosted provider did not start is the operator's to fix: a refusal or a missing credential is said as such.
+      if (!provider.definition.connections && isServiceAuthorityError(error)) throw error;
       throw new ServiceAuthorityError('PROVIDER_ERROR', `Provider "${provider.id}" could not start`, { reason: 'provider_start_failed' });
     });
+  }
+
+  /**
+   * Reads a hosted provider's credentials as the application's service principal, whoever's call it is that starts it:
+   * the connection it opens serves every caller, so no caller's authority may decide it. AuthBoundry decides
+   * `integrations.providers.start` for each credential reference.
+   */
+  private async startCredentials(provider: RegisteredProvider): Promise<Map<string, string>> {
+    const tenantId = provider.registration.tenantId!;
+    const principal = this.gateway.servicePrincipal(tenantId);
+    const values = new Map<string, string>();
+    const refs = Object.entries(provider.registration.credentials ?? {});
+    for (const [id, ref] of refs.length ? refs : [[undefined, undefined] as const]) {
+      const resource: ServiceResource = { type: 'integration_provider', tenantId, id: provider.id, attributes: { provider: provider.id, ...(ref ? { credentialRef: ref } : {}) } };
+      await this.gateway.execute('integrations.providers.start', principal, resource, { service: 'integrations', provider: provider.id, ...(ref ? { credentialRef: ref } : {}) },
+        async (_context, tools) => { if (ref) values.set(id, await tools.withCredential(ref, 'integration.start', (secret) => secretText(secret.value))); });
+    }
+    return values;
+  }
+
+  /**
+   * Starts every hosted provider now instead of at its first call. Call it when the host starts: a provider that
+   * listens (to devices) hears nothing until it runs. Rejects with the first that could not start; the others run.
+   */
+  async startProviders(): Promise<void> {
+    const results = await Promise.allSettled([...this.providers.values()].filter((provider) => !provider.definition.connections).map((provider) => this.start(provider)));
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  }
+
+  /** Stops every started provider. Call it before the database closes; calls after it are refused. */
+  async close(): Promise<void> {
+    this.closed = true;
+    const running = await Promise.allSettled(this.started.values());
+    this.started.clear();
+    await Promise.allSettled(running.map(async (result) => {
+      if (result.status !== 'fulfilled') return;
+      try { await result.value.instance.close?.(); } finally { result.value.stop.abort(); }
+    }));
   }
 
   /** Provider health, from each started provider's own `health()`. */

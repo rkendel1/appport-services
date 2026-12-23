@@ -1,0 +1,33 @@
+{
+  "name": "physical-example-facility",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "feltkit dev",
+    "devices": "node devices/pump.mjs",
+    "build": "feltkit build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=2 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@appport/physical": "file:../..",
+    "@feltdb/feltkit": "0.6.13",
+    "qrcode": "^1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@appport/appboundry": "^1.18.0",
+    "@types/node": "26.6.6",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsqr": "^1.4.0",
+    "mqtt": "5.18.1",
+    "pngjs": "^7.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}
