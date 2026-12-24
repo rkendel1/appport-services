@@ -1,0 +1,52 @@
+{
+  "name": "@appport/imessage",
+  "version": "0.1.0",
+  "description": "iMessage as an AppPort provider: send messages, and receive them and their receipts as durable events, through a bridge process that holds the connection to Apple",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=2 \"dist/test/**/*.test.js\"",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "appport",
+    "provider",
+    "imessage",
+    "messaging"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@appport/core": "^1.15.1",
+    "@appport/protocol": "1.9.1",
+    "@appport/schema": "1.2.4"
+  },
+  "devDependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/testing": "^1.7.2",
+    "@types/node": "22.10.2",
+    "typescript": "5.6.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "providers/imessage"
+  }
+}

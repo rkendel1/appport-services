@@ -1,0 +1,26 @@
+# Tests of the bridge against a courier on this machine: real imsg code on both ends, no Apple endpoint.
+[package]
+name = "imessage-bridge-e2e"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+appport-imessage-bridge = { path = ".." }
+imsg = { git = "https://github.com/ehmo/imsg", rev = "0237ff11eda6a3beee769108c93f91bb7b6a79e1" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "0.26"
+plist = "1"
+serde_json = "1"
+rcgen = "0.13"
+rand = "0.8"
+base64 = "0.22"
+
+[patch.crates-io]
+webpki-roots = { path = "local-roots" }
+
+[profile.dev]
+opt-level = 1
+debug = false

@@ -1,0 +1,16 @@
+# Stands in for the `webpki-roots` crate in this test workspace only (see ../Cargo.toml, [patch.crates-io]).
+# It trusts one certificate authority, generated when it is built, so that an unmodified imsg accepts the
+# courier that runs on this machine. The bridge that people run is never built with it.
+[package]
+name = "webpki-roots"
+version = "0.26.11"
+edition = "2021"
+publish = false
+
+[dependencies]
+pki-types = { package = "rustls-pki-types", version = "1", default-features = false }
+
+[build-dependencies]
+rcgen = "0.13"
+webpki = { package = "rustls-webpki", version = "0.103", features = ["alloc", "ring"] }
+pki-types = { package = "rustls-pki-types", version = "1", features = ["alloc"] }

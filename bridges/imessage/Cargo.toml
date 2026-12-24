@@ -1,0 +1,24 @@
+[package]
+name = "appport-imessage-bridge"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Keeps one iMessage connection open and hands messages to AppPort over a local socket"
+license-file = "LICENSE"
+publish = false
+
+[workspace]
+exclude = ["e2e"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "appport-imessage-bridge"
+path = "src/main.rs"
+
+[dependencies]
+# Unmodified, by commit. Read LICENSING.md before you distribute anything built from this.
+imsg = { git = "https://github.com/ehmo/imsg", rev = "0237ff11eda6a3beee769108c93f91bb7b6a79e1" }
+plist = "1"
+serde_json = "1"

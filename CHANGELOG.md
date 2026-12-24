@@ -4,6 +4,14 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+### iMessage (`@appport/imessage` 0.1.0, not released)
+
+New provider package `providers/imessage`: send iMessages, and receive messages and receipts as durable AppPort events.
+Each account is connected by a companion process, `bridges/imessage`, which is written in Rust, builds on
+[imsg](https://github.com/ehmo/imsg) and has [imsg's license](bridges/imessage/LICENSING.md), not this repository's. No npm
+package contains or needs it. Tested against a local stand-in for Apple's servers, **not against Apple**.
+[What it does and needs](docs/integrations/IMESSAGE.md).
+
 ### `@appport/piece-appport` 0.1.0
 
 New: a piece that turns the capabilities and events of any AppPort application into

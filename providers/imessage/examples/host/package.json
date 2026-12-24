@@ -1,0 +1,18 @@
+{
+  "name": "imessage-example-host",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node host.mjs",
+    "test": "node --test slice.test.mjs"
+  },
+  "dependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/client": "^1.3.1",
+    "@appport/core": "^1.16.0",
+    "@appport/imessage": "file:../..",
+    "@appport/server": "^1.5.5",
+    "@appport/transport-http": "^1.2.1"
+  }
+}

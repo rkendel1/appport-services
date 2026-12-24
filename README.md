@@ -732,7 +732,8 @@ credential custody (`credentials`) and an AuthBoundry `authorizer`.
 
 Providers: `@appport/slack`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/stripe`, `@appport/prodigi` (print fulfillment),
 `@appport/physical` (devices, equipment and rooms over MQTT and HTTP, and QR/NFC labels; see
-[its README](providers/physical/README.md)).
+[its README](providers/physical/README.md)). `@appport/imessage` is in this repository and unreleased: it works against a
+local stand-in for Apple's servers and has not been run against Apple ([what it needs](docs/integrations/IMESSAGE.md)).
 
 The host mounts no HTTP routes for this. Your application serves the OAuth callback and the public inbound route.
 `appport()` applications and `appport-services serve` do not take the `integrations` option.
