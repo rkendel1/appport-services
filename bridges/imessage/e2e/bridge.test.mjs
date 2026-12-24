@@ -204,7 +204,8 @@ describe("the bridge", { concurrency: 6 }, () => {
     assert.equal((await bob.send("alice", "yes?")).ok, true);
     await until("the answer", () => alice.texts().length === 1);
     assert.equal((await alice.send("bob", "second")).ok, true);
-    await until("the second", () => bob.texts().length === 2);
+    // Taken as well as seen, or it would rightly be handed over again.
+    await until("the second", () => bob.texts().length === 2 && r.inbox("bob").length === 0);
     await bob.kill();
     // From here neither Apple's confirmation nor Bob's receipt comes, so nothing but the sending itself makes Alice's bridge save.
     await r.courier("mute_confirm", "alice", { on: true });
