@@ -130,12 +130,12 @@ test("a transfer that is interrupted goes on; one that cannot be done is told, c
   assert.equal(sha256(s.files.kept.get(whole.data.file.id)!.bytes), sha256(content));
 });
 
-test("a bridge that goes away during a transfer is no failure of the attachment", async (t) => {
+test("a bridge or an Apple that is away is no failure of the attachment", async (t) => {
   // Without a second attempt, a single failure would be the end of it.
   const s = await scene(t, { retryMs: [] });
-  s.bridge.onFetch = () => "vanish";
+  s.bridge.onFetch = () => (s.bridge.fetches.length === 1 ? { ok: false, error: { code: "not_connected", message: "Apple is away" } } : "vanish");
   const [id] = s.bridge.messageWith("M1", "one", [{ name: "c.png", mimeType: "image/png", content: file(2500, PNG) }]);
-  await until("the fetch", () => s.bridge.fetches.at(-1) === id);
+  await until("both", () => s.bridge.fetches.length === 2);
   await assert.rejects(s.get(id!), code("imessage.UNAVAILABLE"));
   s.bridge.onFetch = () => undefined;
   await s.bridge.up();

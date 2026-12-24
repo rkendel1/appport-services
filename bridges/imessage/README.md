@@ -113,4 +113,4 @@ Replacing the bridge means speaking this protocol. [`FakeBridge`](../../provider
 cd e2e && cargo build --locked && node --test bridge.test.mjs attachments.test.mjs
 ```
 
-Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs) and [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs).
+Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. So do four more for attachments (take what the sender did not sign; tell of one before it is written down; move any number at once; fetch again what is there). The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs) and [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs).

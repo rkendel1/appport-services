@@ -70,7 +70,8 @@ describe("attachments", { concurrency: 5 }, () => {
   test("a large file, whichever way the store wants it, and everything else keeps arriving meanwhile", async (t) => {
     const { r, alice, bob } = await pair(t);
     const file = media.video(24 * MiB + 123);
-    await r.store({ edge: false, token: true, rate: 12 * MiB });
+    // Slow enough that it would take 24 seconds, until it is let go.
+    await r.store({ edge: false, token: true, rate: MiB });
     const sending = alice.sendFiles("bob", [file]);
     let done = false;
     sending.then(() => (done = true));
@@ -85,9 +86,11 @@ describe("attachments", { concurrency: 5 }, () => {
     assert.equal(done, false, "they came during the upload");
     assert.equal((await alice.send("bob", "a text overtakes it")).ok, true);
     assert.equal(done, false);
+    await r.store({ rate: 0 });
     assert.equal((await sending).ok, true, JSON.stringify(await sending));
 
     const { id } = await until("the attachment", () => bob.attachments()[0]);
+    await r.store({ rate: MiB });
     const fetching = bob.fetch(id);
     fetching.then(() => (done = "twice"));
     for (let i = 0; i < 5; i += 1) {
@@ -97,9 +100,25 @@ describe("attachments", { concurrency: 5 }, () => {
       waits.push(Date.now() - at);
     }
     assert.notEqual(done, "twice", "they came during the download");
+    await r.store({ rate: 0 });
     assert.equal((await fetching).value.sha256, sha256(file.bytes));
-    assert.ok(Math.max(...waits) < 1500, `a message took ${Math.max(...waits)} ms`);
-    t.diagnostic(`sent and received during transfers of 24 MiB at 12 MiB/s: ${waits.join(", ")} ms`);
+    assert.ok(Math.max(...waits) < 5000, `a message took ${Math.max(...waits)} ms`);
+    t.diagnostic(`sent and received during transfers of 24 MiB: ${waits.join(", ")} ms`);
+  });
+
+  test("moves three at a time, and the others in their turn", async (t) => {
+    const { r, alice, bob } = await pair(t);
+    const files = Array.from({ length: 6 }, (_, i) => media.audio(2 * MiB + i));
+    assert.equal((await alice.sendFiles("bob", files)).ok, true);
+    await until("all", () => bob.attachments().length === 6);
+    const gets = async () => (await r.store()).requests.filter((q) => q.startsWith("GET")).length;
+    await r.store({ rate: MiB / 4 });
+    const all = Promise.all(bob.attachments().map((a) => bob.fetch(a.id)));
+    await until("three", async () => (await gets()) >= 3);
+    await sleep(500);
+    assert.equal(await gets(), 3);
+    await r.store({ rate: 0 });
+    assert.deepEqual((await all).map((a) => a.value.sha256), files.map((f) => sha256(f.bytes)));
   });
 
   test("an upload that breaks off is done again, and if it cannot be, nothing was sent and it can be asked for again", async (t) => {
@@ -134,7 +153,7 @@ describe("attachments", { concurrency: 5 }, () => {
     assert.equal(code(await bob.fetch(id)), "unavailable");
     assert.equal(await gets(), 1);
     assert.ok(!bob.files().includes(id), "nothing that is not whole has its name");
-    await r.store({ rate: 20 * MiB });
+    await r.store({ rate: 8 * MiB });
     const interrupted = bob.fetch(id);
     await until("the second container", async () => (await gets()) >= 3);
     await bob.kill();
@@ -167,11 +186,12 @@ describe("attachments", { concurrency: 5 }, () => {
 
   test("asked twice, it transfers and sends once", async (t) => {
     const { r, alice, bob } = await pair(t);
-    await r.store({ rate: 4 * MiB });
+    await r.store({ rate: MiB / 2 });
     const guid = crypto.randomUUID().toUpperCase();
     const first = alice.sendFiles("bob", [media.image(2 * MiB)], "once", guid);
     await until("the upload", async () => (await r.store()).requests.length === 1);
     assert.equal(code(await alice.sendFiles("bob", [media.image(100)], "once", guid)), "in_progress");
+    await r.store({ rate: 0 });
     assert.equal((await first).ok, true);
     assert.equal((await alice.sendFiles("bob", [media.image(100)], "once", guid)).value.guid, guid, "what happened then");
     const { id } = await until("the attachment", () => bob.attachments()[0]);

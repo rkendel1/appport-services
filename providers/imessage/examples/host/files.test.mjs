@@ -123,7 +123,7 @@ test("a send that everything was killed under is sent once or not at all, and it
   const image = media.image(6_000_000);
   const file = await host.upload("assistant", image);
   const send = (key) => host.client("assistant").call("imessage.messages.send", { account: "support", to: ["bob@local.test"], text: key, attachments: [{ file }] }, { idempotencyKey: key, timeoutMs: 60_000 });
-  await r.store({ rate: 3 * 1024 * 1024 });
+  await r.store({ rate: 1024 * 1024 });
   const lost = send("one").catch((error) => error);
   await until("the upload", async () => (await r.store()).requests.length > 0);
   await alice.kill();
