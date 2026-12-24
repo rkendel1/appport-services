@@ -24,11 +24,15 @@ test("providerConformance, and a manifest that says what an application needs an
   assert.ok(getIntegration(manifest));
   assert.deepEqual(lintIntegration(manifest).filter((l: any) => !/declares no state verification/.test(l.message)), []);
   assert.deepEqual(manifest.capabilities.filter((c: any) => c.name.startsWith("imessage.")).map((c: any) => [c.name, c.effect, c.authorization]).sort(), [
-    ["imessage.accounts.list", "observation", ["imessage.read"]], ["imessage.events.read", "observation", ["imessage.consume"]],
+    ["imessage.accounts.list", "observation", ["imessage.read"]],
+    ["imessage.conversations.get", "observation", ["imessage.conversations.read"]], ["imessage.conversations.list", "observation", ["imessage.conversations.read"]],
+    ["imessage.conversations.participants", "observation", ["imessage.participants.read"]], ["imessage.events.read", "observation", ["imessage.consume"]],
+    ["imessage.groups.create", "consequential", ["imessage.groups.create", "imessage.send"]],
+    ["imessage.groups.participants.add", "consequential", ["imessage.groups.modify"]], ["imessage.groups.participants.remove", "consequential", ["imessage.groups.modify"]],
     ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.messages.status", "observation", ["imessage.send"]],
-    ["imessage.recipients.resolve", "observation", ["imessage.read"]]
+    ["imessage.participants.get", "observation", ["imessage.conversations.read", "imessage.participants.read"]], ["imessage.recipients.resolve", "observation", ["imessage.recipients.resolve"]]
   ]);
-  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.message.delivered", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsupported"]);
+  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.conversation.discovered", "imessage.conversation.members.changed", "imessage.conversation.updated", "imessage.message.delivered", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsupported", "imessage.participant.discovered"]);
   assert.doesNotMatch(JSON.stringify(manifest), /imsg|rust|socket|apns|courier|madrid|bridge/i);
   await h.close();
 });
@@ -85,7 +89,8 @@ test("nothing is sent, read or looked up without its own permission", async (t) 
   const { bridge, h, send } = await scene(t);
   const calls: Record<string, () => Promise<unknown>> = {
     "imessage.send": () => send("p", { permissions: ALL.filter((p) => p !== "imessage.send") }),
-    "imessage.read": () => h.call("imessage.recipients.resolve", { account: "support", recipients: ["a@example.test"] }, { permissions: ALL.filter((p) => p !== "imessage.read") }),
+    "imessage.read": () => h.call("imessage.accounts.list", {}, { permissions: ALL.filter((p) => p !== "imessage.read") }),
+    "imessage.recipients.resolve": () => h.call("imessage.recipients.resolve", { account: "support", recipients: ["a@example.test"] }, { permissions: ALL.filter((p) => p !== "imessage.recipients.resolve") }),
     "imessage.consume": () => h.call("imessage.events.read", {}, { permissions: ALL.filter((p) => p !== "imessage.consume") })
   };
   for (const [permission, call] of Object.entries(calls)) await assert.rejects(call(), code("FORBIDDEN"), permission);

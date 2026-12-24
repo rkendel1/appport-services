@@ -19,7 +19,9 @@ import { FileEventLog } from "../../../../integrations/activepieces/demo/floor/e
 
 const ID = "example.imessage";
 const CLIENTS = {
-  assistant: ["imessage.read", "imessage.send", "imessage.receive"],
+  // Writes messages. That does not let it see who else the account writes to, or change who is in a group.
+  assistant: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive"],
+  organizer: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify"],
   archive: ["imessage.receive"],
 };
 

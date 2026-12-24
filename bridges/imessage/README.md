@@ -55,6 +55,8 @@ In `<state>/appport`, 0700, every file 0600. `bridge.files` is beside the socket
 | `inbox/<seq>.json` | The event made of it, **readable**, until the provider takes it |
 | `inbox/seen` | The keys of the last 10,000 notifications, to recognise a repeat |
 | `sent/<GUID>.json` | To whom and with what outcome each message was sent, without its text, for 30 days |
+| `conversations/<…>.json` | A conversation: Apple's id, **who is in it**, its name, how often it was changed, until nothing was heard of it for a year. No text |
+| `conversations.json` | Since when that is kept, and whether a client was ever told of them |
 | `attachments/<id>.json` | Where an attachment is, **the key that opens it**, what is known of it, and the client's note, for 30 days |
 | `bridge.files/` | Files changing hands, **readable**: one that arrived until the client releases it, one to be sent until it is with Apple. What nobody took goes after 2 days |
 | `lock`, `bridge.sock` | One bridge per account; one client at a time |
@@ -70,6 +72,10 @@ The rest of `<state>` is imsg's: keys, certificates and ratchet state. The log h
 5. **An attachment is written down before its message is told of**, and is offered until it is taken, like a message. A file appears under its name only when all of it is there and has the checksum that the sender signed.
 6. **A message with attachments goes out only when Apple has all of them.** Until then nothing was sent, and a kill leaves nothing to repeat. An upload that breaks off is tried twice more, without what Apple has by then.
 7. **Moving files does not hold up messages.** Three transfers at a time; the others wait. One that moves nothing for 30 seconds is broken off.
+8. **What is new about a conversation is in the inbox before the conversation is written down as changed.** So a kill in between tells it again under the same key, and does not lose it.
+9. **A change of a group follows from Apple's answer, not from having sent it.** It is recorded and counted before it goes out, and never sent twice. Only the 5032 of rule 3 repeats it.
+
+Why conversations are kept at all: whoever writes to a group has to name everyone in it, and whoever changes one has to count the changes. Apple tells a device both only as they happen, and there is nobody to ask later. What a message or a change says of a group counts when its sender is in the group, as far as is known, and when it is not older than what is known: by Apple's count of changes, else by its time. For a minute after a change, a message of someone who may not have heard of it does not undo it.
 
 What it cannot guarantee:
 
@@ -77,6 +83,10 @@ What it cannot guarantee:
 - A kill in the milliseconds between writing a message to the connection and saving the ratchet can make the next message to that device use the same key. imsg encrypts and sends in one call, so this cannot be closed from outside.
 - An interrupted download goes on from the containers it has whole. How large Apple makes them is Apple's.
 - When Apple does not say on the connection where a content is, it is asked over HTTPS, as imsg does. imsg has a third, older way after that, which this does not.
+- That everyone in a group followed a change. Apple says that it took it, and no more.
+- Which change won when two people make one at the same moment. The one with the higher count, then the later one, counts here.
+- A kill in the milliseconds between a change going out and imsg's id for it being written down leaves that change `unconfirmed`, whatever Apple answers: imsg chooses the id itself and tells it afterwards.
+- An account that is in a group under two of its addresses sees the other one as somebody else.
 - A message it cannot decrypt is reported as `unreadable`. Its content is lost to this device.
 
 ## The protocol: `appport.imessage-bridge/1`
@@ -86,7 +96,7 @@ One JSON object per line, on a Unix socket. A client that finds another `protoco
 | From the bridge | |
 |---|---|
 | `hello`, `status` | `{protocol, bridge, account, connected, registrationExpiresAt, registrationNeeded, files}`; `files` names the directory beside the socket where files change hands |
-| `event` | `{seq, event}`; `event.kind` is `message`, `delivered`, `read`, `other`, `unreadable` or, for a client that asked, `attachment`. Offered again on every connection until taken |
+| `event` | `{seq, event}`; `event.kind` is `message`, `delivered`, `read`, `other`, `unreadable` or, for a client that asked, `attachment` or `conversation`. Offered again on every connection until taken |
 | `result` | `{call, ok, value}` or `{call, ok: false, error: {code, message}}` |
 
 | To the bridge | |
@@ -94,14 +104,22 @@ One JSON object per line, on a Unix socket. A client that finds another `protoco
 | `ack {seq}` | The event is stored: forget it |
 | `resolve {call, handles}` | How many devices each handle has |
 | `send {call, guid, to, text, attachments?}` | Answers `accepted`, or `invalid`, `in_progress`, `not_connected`, `lookup_failed`, `not_reachable` (`handles`), `upload_failed`, `not_sent`, `rejected` (`status`), `unconfirmed`. An attachment is `{file, name, mimeType, size, sha256}`: a name in `files`, which the bridge deletes when it has it no longer to send |
-| `outcome {call, guid}` | What became of a message: its record, `in_progress` or `unknown_message` |
+| `send {…, group}` instead of `to` | Into a known group, whoever is in it when it goes out. Also `unknown_conversation`, `not_a_member` |
+| `send {…, to, new: true, name?}` | Begins a new group |
+| `conversations` | This client takes the events of conversations: offer them. Before any client asked, conversations are kept and nothing is told of them |
+| `list {call, kind?, participant?, after?, limit?}` | `{items, next, since}`: what has been seen, the last heard of first |
+| `conversation {call, id}` | One: `{id, direct, group, participants, member, name, photo, version, first, changed, last}`, or `unknown_conversation` |
+| `change {call, guid, group, from, to}` | Everyone in the group now and afterwards, without the account. Like `send`, and also `changed` if `from` is not who is in it, `busy`, `unknown_conversation`, `not_a_member` |
+| `outcome {call, guid}` | What became of a message or a change: its record, `in_progress` or `unknown_message` |
 | `attachments` | This client takes attachments: offer them |
 | `attachment {call, id}` | What is known of one, with the client's `note`, or `unknown_attachment` |
 | `fetch {call, id, max}` | Brings its content into `files` and answers `{file, size, sha256}` when it is there, or `not_connected`, `stopping`, `too_large`, `corrupt`, `unsupported`, `unavailable`, `disk` |
 | `note {call, id, note, release?}` | Keeps a string with it, for whoever asks next. With `release` the file is deleted |
 | `offer {call, id}` | Starts again with one: without the note, and as a new event |
 
-**Content is never in the protocol.** A line has at most a megabyte, and names files. Everything about attachments was added to version 1: a client that does not send `attachments` sees what it saw before.
+**Content is never in the protocol.** A line has at most a megabyte, and names files. Everything about attachments and conversations was added to version 1: a client that does not send `attachments` or `conversations` sees what it saw before.
+
+An event of kind `conversation` has `what` (`discovered`, `members`, `updated`, `participant`), the `conversation` after it, `source`, `by`, `at`, and `added` and `removed`, `changed` and `previousName`, or `handle`.
 
 Replacing the bridge means speaking this protocol. [`FakeBridge`](../../providers/imessage/test/support/bridge.ts) is a second, small implementation of it.
 
@@ -110,7 +128,9 @@ Replacing the bridge means speaking this protocol. [`FakeBridge`](../../provider
 `e2e/` runs bridges against a courier on this machine that behaves as imsg documents Apple's: it delivers nothing before a client is active, keeps a notification until it is acknowledged, and answers lookups. It also plays the content store, over plain HTTP on this machine, and on demand breaks off, refuses, corrupts or slows down a transfer. The accounts, keys and encryption are real; **the infrastructure is not Apple's, and nothing here shows that Apple behaves the same.**
 
 ```bash
-cd e2e && cargo build --locked && node --test bridge.test.mjs attachments.test.mjs
+cd e2e && cargo build --locked && node --test bridge.test.mjs attachments.test.mjs conversations.test.mjs
 ```
 
-Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. So do four more for attachments (take what the sender did not sign; tell of one before it is written down; move any number at once; fetch again what is there). The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs) and [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs).
+Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. So do four more for attachments (take what the sender did not sign; tell of one before it is written down; move any number at once; fetch again what is there), and nine for conversations (believe a stranger; believe what is older; let a late message undo a change; claim a change before Apple answers; send one twice; write to who has left; write a conversation down before its event; tell a client that did not ask; name a group after its members). In these tests the other devices in a group are unmodified imsg.
+
+The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs), [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs) and [`live-conversations.mjs`](../../providers/imessage/examples/host/live-conversations.mjs).

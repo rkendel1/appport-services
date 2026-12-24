@@ -8,12 +8,17 @@
 //!   upstream file <courier host:port> <dir> <to> <path> <mime type> <caption>
 //!   upstream take <courier host:port> <dir> <directory> <seconds>
 //!       The same device sends an attachment, or puts the ones it receives into a directory and prints what they were.
+//!   upstream group <courier host:port> <dir> <what, as JSON>
+//!       It writes to a group ("message"), or changes its "name", "members" or "photo".
+//!   upstream hear <courier host:port> <dir> <seconds>
+//!       What imsg makes of the messages and group changes that come, a line of JSON for each.
 
 use imsg::apns::{Courier, PushIdentity, RsaPrivateKey};
 use imsg::message_ops::*;
 use imsg::messages::*;
 use imsg::mmcs_upload::MmcsConfig;
 use imsg::ngm::NgmIdentity;
+use imsg::store::LocalStore;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -145,8 +150,75 @@ fn main() {
                 }
             }
         }
-        _ => eprintln!("upstream probe | send | file | take"),
+        Some("group") => {
+            // Its sessions outlive it, as with `imsg`: whoever answers uses them.
+            let (mut from, mut store) = (Party::open(&a[1], &a[2]), LocalStore::open(Path::new(&a[2])).unwrap());
+            store.restore_messenger(&mut from.m).unwrap();
+            group(&mut from, &serde_json::from_str(&a[3]).unwrap());
+            store.snapshot_messenger(&from.m).unwrap();
+            store.save().unwrap();
+        }
+        Some("hear") => {
+            let mut to = Party::open(&a[1], &a[2]);
+            LocalStore::open(Path::new(&a[2])).unwrap().restore_messenger(&mut to.m).unwrap();
+            println!("{}", json!({ "ready": true }));
+            let until = std::time::Instant::now() + Duration::from_secs(a[3].parse().unwrap());
+            while std::time::Instant::now() < until {
+                let (key, cert_der) = (&to.key, &to.cert);
+                let events = to.m.poll_messages_with_signer(Duration::from_millis(200), &HashMap::new(), Some(&IdSigningKey::Rsa { key, cert_der })).unwrap();
+                for e in events {
+                    let heard = match e {
+                        ReceivedEvent::Message { msg, sender, .. } => {
+                            json!({ "text": msg.text, "group": msg.group_id, "name": msg.group_name, "people": msg.participants, "by": sender })
+                        }
+                        ReceivedEvent::Participants { payload: p, meta } => {
+                            json!({ "from": p.source_participants, "to": p.new_participants, "version": p.group_version, "name": p.group_name, "group": p.sender_guid, "by": meta.sender })
+                        }
+                        ReceivedEvent::SendConfirm { .. } | ReceivedEvent::Delivered { .. } => continue,
+                        other => json!({ "other": format!("{other:?}") }),
+                    };
+                    println!("{heard}");
+                }
+            }
+        }
+        _ => eprintln!("upstream probe | send | file | take | group | hear"),
     }
+}
+
+/// `people` is everyone in the group as this device says it, itself included, and `to` whom it tells. Default: them.
+fn group(from: &mut Party, v: &Value) {
+    let list = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|p| p.as_str().unwrap().to_string()).collect() };
+    let text = |k: &str| v[k].as_str().map(str::to_owned);
+    let (people, version) = (list("people"), v["version"].as_u64().unwrap_or(0));
+    let to = if v["to"].is_null() { people.clone() } else { list("to") };
+    let targets = from.query(&to);
+    match v["what"].as_str().unwrap() {
+        "message" => {
+            let mut msg = IMMessage::new_text(&text("text").unwrap(), people, from.handle.clone());
+            (msg.group_id, msg.group_name, msg.group_version) = (text("group").unwrap_or_default(), text("name"), version);
+            from.m.send_message_to_devices(&msg, &targets).unwrap();
+        }
+        "name" => {
+            let rename = RenamePayload { new_name: text("name").unwrap(), old_name: None, participants: people, sender_guid: text("group") };
+            from.m.rename_group(&rename, &targets).unwrap();
+        }
+        "members" => {
+            let change = ParticipantChange {
+                new_participants: list("now"),
+                source_participants: people,
+                group_version: version,
+                group_name: text("name"),
+                sender_guid: text("group"),
+            };
+            from.m.change_group(&change, &targets).unwrap();
+        }
+        "photo" => {
+            let photo = GroupPhotoPayload { participants: people, group_id: text("group"), group_version: version, photo: None };
+            from.m.set_group_photo(&photo, &targets).unwrap();
+        }
+        other => panic!("{other}"),
+    }
+    std::thread::sleep(Duration::from_millis(100));
 }
 
 fn probe(a: &[String]) {

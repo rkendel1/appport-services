@@ -31,6 +31,7 @@ struct Device {
     peak: usize,
     drop: bool,
     query_delay: Duration,
+    hold: bool,
     mute_confirm: bool,
     confirm_status: Vec<i64>,
     acked: usize,
@@ -116,6 +117,7 @@ fn device(dir: &Path) -> Device {
         peak: 0,
         drop: false,
         query_delay: Duration::ZERO,
+        hold: false,
         mute_confirm: false,
         confirm_status: vec![],
         acked: 0,
@@ -301,7 +303,7 @@ fn client(world: Arc<Mutex<World>>, config: Arc<rustls::ServerConfig>, tcp: TcpS
             {
                 let mut w = world.lock().unwrap();
                 let now = std::time::Instant::now();
-                let (due, later): (Vec<_>, Vec<_>) = replies.drain(..).partition(|r| r.0 <= now);
+                let (due, later): (Vec<_>, Vec<_>) = replies.drain(..).partition(|r| r.0 <= now && !w.devices[me].hold);
                 replies = later;
                 let next = &mut w.next;
                 for (_, topic, payload) in due {
@@ -384,6 +386,7 @@ fn control(world: &Mutex<World>, command: &Json) -> Json {
     let d = &mut w.devices[i];
     match command["op"].as_str().unwrap_or_default() {
         "query_delay" => d.query_delay = Duration::from_millis(command["ms"].as_u64().unwrap()),
+        "hold" => d.hold = command["on"].as_bool().unwrap(),
         "drop" => d.drop = true,
         "mute_confirm" => d.mute_confirm = command["on"].as_bool().unwrap(),
         "confirm_with" => d.confirm_status.push(command["status"].as_i64().unwrap()),
@@ -394,6 +397,15 @@ fn control(world: &Mutex<World>, command: &Json) -> Json {
             let token = d.token.clone();
             let topic = command["topic"].as_str().unwrap_or("com.apple.madrid");
             w.enqueue(&token, topic_hash(topic).to_vec(), payload);
+            return json!({ "ok": true });
+        }
+        // Apple's "taken" for something this account sent, which another device got as `payload`.
+        "confirm_late" => {
+            let payload = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, command["payload"].as_str().unwrap()).unwrap();
+            let sent = plist::from_bytes::<Value>(&payload).unwrap().into_dictionary().unwrap();
+            let confirm = binary(dict(vec![("c", Value::Integer(255.into())), ("U", sent["U"].clone()), ("s", Value::Integer(0.into()))]));
+            let token = d.token.clone();
+            w.enqueue(&token, topic_hash("com.apple.madrid").to_vec(), confirm);
             return json!({ "ok": true });
         }
         "stats" => {}

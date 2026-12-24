@@ -40,7 +40,7 @@ test("an application that knows only AppPort finds iMessage, sends, and hears th
 
   const lines = printed.trim().split("\n").map((l) => JSON.parse(l));
   t.diagnostic(printed);
-  assert.deepEqual(lines[0].found, { send: { name: "imessage.messages.send", needs: ["imessage.send"], input: ["account", "to", "text"], failures: ["imessage.UNAVAILABLE", "imessage.NOT_REACHABLE", "imessage.NOT_SENT", "imessage.REJECTED"] }, received: { name: "imessage.message.received", needs: ["imessage.receive"] } });
+  assert.deepEqual(lines[0].found, { send: { name: "imessage.messages.send", needs: ["imessage.send"], input: ["account", "text"], failures: ["imessage.UNAVAILABLE", "imessage.NOT_REACHABLE", "imessage.NOT_SENT", "imessage.REJECTED", "imessage.UNKNOWN_CONVERSATION", "imessage.NOT_A_MEMBER"] }, received: { name: "imessage.message.received", needs: ["imessage.receive"] } });
   assert.deepEqual([lines[1].sent.status, lines[1].sent.id, lines[1].sent.conversation.id], ["accepted", question.guid, "mailto:bob@local.test"]);
   const events = lines.slice(2).map((l) => l.event);
   assert.deepEqual(events.find((e) => e.name === "imessage.message.delivered").data, { message: question.guid, by: "mailto:bob@local.test" });
