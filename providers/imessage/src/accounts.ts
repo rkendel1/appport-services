@@ -3,14 +3,16 @@ import { randomUUID } from "node:crypto";
 import { AppPortError, type Principal } from "@appport/protocol";
 import { effectFailed, outcomeUnknown, type EffectControl, type EffectVerification, type ExternalCallRecord, type ProviderHealth, type ProviderStartContext } from "@appport/core";
 import { Attachments, safeName, TRANSFER_WAIT_MS, type AttachmentInput, type AttachmentLimits, type AttachmentStorage } from "./attachments.js";
-import { Bridge, type BridgeEvent, type BridgeResult } from "./bridge.js";
+import { Bridge, type BridgeError, type BridgeEvent, type BridgeResult } from "./bridge.js";
 import { conversationOf, digest, INTERACTIONS, iso, messageId, some, toHandle, type Act, type EventType, type ImessageEvent, type Interaction, type Reaction } from "./contract.js";
 import { Conversations, detailsOf, idOf, othersOf, participantOf, summaryOf } from "./conversations.js";
+import { Presence, TYPING_SECONDS } from "./presence.js";
+import { deliveryOf, readingOf, type Receipts } from "./receipts.js";
 
 export interface AccountConfiguration { readonly socket: string; readonly tenant?: string | undefined }
 export interface Caller { readonly principal?: Principal | undefined; readonly signal: AbortSignal; /** When the host answers for the call itself, in ms. */ readonly deadline?: number | undefined }
 type Log = ProviderStartContext<unknown>["log"];
-interface Account { readonly name: string; readonly tenant: string | undefined; readonly bridge: Bridge; readonly conversations: Conversations; readonly attachments?: Attachments | undefined }
+interface Account { readonly name: string; readonly tenant: string | undefined; readonly bridge: Bridge; readonly conversations: Conversations; readonly presence: Presence; readonly attachments?: Attachments | undefined }
 /** Where attachments go. Without it an account carries text only. */
 export interface AttachmentOptions { readonly storage: AttachmentStorage; readonly limits: AttachmentLimits; readonly retryMs?: readonly number[] | undefined }
 interface Held { readonly position: number; readonly account: Account; readonly seq: number; readonly event: ImessageEvent }
@@ -46,9 +48,12 @@ const NOT_DONE: Readonly<Record<string, readonly [code: string, message: string]
   message_unsent: ["MESSAGE_UNSENT", `The message was taken back. ${KEEP}`],
   too_late: ["TOO_LATE", `Apple's time for it is over. ${KEEP}`],
   edited_too_often: ["EDITED_TOO_OFTEN", `The message was edited five times, and Apple allows no more. ${KEEP}`],
+  own_message: ["OWN_MESSAGE", `The account sent this message itself. ${KEEP}`],
+  superseded: ["SUPERSEDED", `Another call said since then that the account types, or has stopped. ${KEEP}`],
   unsupported_reaction: ["REACTION_NOT_SUPPORTED", `Not everyone has a device that shows any emoji as a reaction. ${KEEP}`]
 };
 
+const notOffered = (account: string) => new AppPortError("imessage.NOT_OFFERED", NOT_DONE["not_offered"]![1], { details: { account } });
 const unavailable = (account: string, why: string) => new AppPortError("imessage.UNAVAILABLE", `${account} cannot be used now: ${why}`, { retryable: true });
 
 /** Which tenant the host resolved for the caller: `tenantId`, or FeltKit's attribute. Written by the host, never by the caller. */
@@ -84,12 +89,16 @@ export class Accounts {
   #closed = false;
   #held: Held[] = [];
 
-  constructor(config: Readonly<Record<string, AccountConfiguration>>, log: Log, attachments?: AttachmentOptions) {
+  constructor(config: Readonly<Record<string, AccountConfiguration>>, log: Log, attachments?: AttachmentOptions, typingSeconds = TYPING_SECONDS) {
     this.#log = log;
     for (const [name, { socket, tenant }] of Object.entries(config)) {
       const say = (level: "info" | "warn", message: string) => log[level](`account=${name} ${message}`);
-      const bridge = new Bridge(socket, { event: (seq, event) => this.#arrived(account, seq, event), log: say }, attachments !== undefined);
-      const account: Account = { name, tenant, bridge, conversations: new Conversations({ name, bridge }), attachments: attachments && new Attachments({ name, tenant, bridge }, socket, attachments.storage, attachments.limits, say, attachments.retryMs) };
+      const presence = new Presence({ name, tenant }, typingSeconds * 1_000);
+      const bridge = new Bridge(socket, {
+        event: (seq, event) => this.#arrived(account, seq, event), away: () => presence.clear(), log: say,
+        typing: (t) => presence.heard({ id: t.guid, conversation: summaryOf(bridge.status!.account, t.conversation), participant: t.sender, typing: t.typing, at: t.at })
+      }, attachments !== undefined);
+      const account: Account = { name, tenant, bridge, conversations: new Conversations({ name, bridge }), presence, attachments: attachments && new Attachments({ name, tenant, bridge }, socket, attachments.storage, attachments.limits, say, attachments.retryMs) };
       this.#accounts.set(name, account);
     }
   }
@@ -97,7 +106,7 @@ export class Accounts {
   start(): void { for (const { bridge } of this.#accounts.values()) bridge.start(); }
   close(): void {
     this.#closed = true;
-    for (const { bridge, attachments } of this.#accounts.values()) { attachments?.close(); bridge.close(); }
+    for (const { bridge, attachments, presence } of this.#accounts.values()) { attachments?.close(); presence.close(); bridge.close(); }
     for (const wake of [...this.#arrivals]) wake();
   }
 
@@ -120,7 +129,8 @@ export class Accounts {
         state: status?.registrationNeeded ? "registration_needed" as const : status?.connected ? "connected" as const : "disconnected" as const,
         ...(status?.registrationExpiresAt ? { registrationExpiresAt: iso(status.registrationExpiresAt) } : {}),
         waitingEvents: this.#held.filter((h) => h.account.name === name).length,
-        interactions: Object.fromEntries(INTERACTIONS.map((what) => [what, status && !status.acts?.includes(what) ? "unavailable" as const : status?.connected ? "available" as const : "disconnected" as const])) as Record<Interaction, "available" | "unavailable" | "disconnected">
+        // What was heard of a message is there also while Apple is not.
+        interactions: Object.fromEntries(INTERACTIONS.map((what) => [what, status && !status.acts?.includes(what) ? "unavailable" as const : status && (status.connected || what === "delivery" || what === "read.receipts") ? "available" as const : "disconnected" as const])) as Record<Interaction, "available" | "unavailable" | "disconnected">
       }))
     };
   }
@@ -151,7 +161,7 @@ export class Accounts {
     const account = this.#account(caller, name);
     const status = account.bridge.status;
     const offered = () => !needs || !account.bridge.status || account.bridge.status.acts?.includes(needs) === true;
-    if (!offered()) throw new AppPortError("imessage.NOT_OFFERED", NOT_DONE["not_offered"]![1], { details: { account: account.name } });
+    if (!offered()) throw notOffered(account.name);
     if (!status?.connected) throw unavailable(account.name, status ? "it is not connected to Apple" : "its bridge is not running");
     const id = messageId({ principalId: caller.principal?.id ?? "", idempotencyKey, account: account.name, capability });
     const facts = { account: account.name, message: id };
@@ -172,12 +182,17 @@ export class Accounts {
       const { to, group, name: called, direct, at } = sent.value;
       return { id, account: account.name, conversation: conversationOf(status.account, to, group, called, direct), at: iso(at), status: "accepted" as const };
     }
-    const { code, message } = sent.error;
+    throw this.#notDone(sent.error, facts, "It may have been sent: Apple did not confirm it");
+  }
+
+  /** What a caller is told of something that was not done, or of which that is not known. */
+  #notDone(error: BridgeError, facts: Record<string, string>, unknown: string): Error {
+    const { code, message } = error;
     const known = NOT_DONE[code];
-    if (!known) throw outcomeUnknown("It may have been sent: Apple did not confirm it", { ...facts, why: message });
-    const { handles, status: said } = sent.error as { handles?: string[]; status?: number | null };
+    if (!known) return outcomeUnknown(unknown, { ...facts, why: message });
+    const { handles, status: said } = error as { handles?: string[]; status?: number | null };
     const details: Record<string, string[] | string | number | null> = handles ? { recipients: handles } : code === "rejected" ? { status: said ?? null } : { why: message };
-    throw effectFailed(`imessage.${known[0]}`, known[1], { ...facts, ...details });
+    return effectFailed(`imessage.${known[0]}`, known[1], { ...facts, ...details });
   }
 
   send(caller: Caller, input: { account: string; to?: readonly string[] | undefined; conversation?: string | undefined; text?: string | undefined; attachments?: readonly AttachmentInput[] | undefined }, idempotencyKey: string, effect: EffectControl) {
@@ -217,6 +232,58 @@ export class Accounts {
   async #toMessage(caller: Caller, what: "react" | "edit" | "unsend", { account, conversation, message }: Target, how: object, idempotencyKey: string, effect: EffectControl) {
     const done = await this.#act(caller, account, `imessage.messages.${what}`, idempotencyKey, effect, () => ({ request: { type: "act", do: what, conversation: idOf(conversation), message, ...how } }), what);
     return { ...done, message };
+  }
+
+  // ── What people's devices have said, and what passes ─────────────────────────────────────────────────────────────
+
+  /** An account that offers this, or whose bridge is away, so that nobody can say whether it does. */
+  #offering(caller: Caller, name: string, what: Interaction): Account {
+    const account = this.#account(caller, name);
+    const { status } = account.bridge;
+    if (status && !status.acts?.includes(what)) throw notOffered(account.name);
+    return account;
+  }
+
+  async #heardOf(caller: Caller, what: "delivery" | "read.receipts", input: { account: string; message: string }) {
+    const account = this.#offering(caller, input.account, what);
+    const found = await account.bridge.call({ type: "receipts", guid: input.message }, 10_000);
+    if (found.ok) return { name: account.name, self: account.bridge.status?.account ?? "", known: found.value as Receipts };
+    if (found.error.code === "unknown_message") throw new AppPortError("imessage.UNKNOWN_MESSAGE", "Nothing is known of this message here, or no longer");
+    throw unavailable(account.name, found.error.message);
+  }
+  async delivery(caller: Caller, input: { account: string; message: string }) {
+    const { name, self, known } = await this.#heardOf(caller, "delivery", input);
+    return deliveryOf(name, self, input.message, known);
+  }
+  async readReceipts(caller: Caller, input: { account: string; message: string }) {
+    const { name, self, known } = await this.#heardOf(caller, "read.receipts", input);
+    return readingOf(name, self, input.message, known);
+  }
+
+  /** Said once, now or not at all: there is nothing to look up afterwards, and nobody says what became of it. */
+  async #say(caller: Caller, name: string, what: "read.mark" | "typing.send", request: Request, facts: Record<string, string>, effect: EffectControl): Promise<{ state: "dispatched" | "accepted"; at: number }> {
+    const account = this.#offering(caller, name, what);
+    const { status } = account.bridge;
+    if (!status?.connected) throw unavailable(account.name, status ? "it is not connected to Apple" : "its bridge is not running");
+    await effect.begin({ account: account.name, ...facts });
+    if (caller.signal.aborted) throw effectFailed("imessage.NOT_SENT", "Nothing was sent: the call had ended", { account: account.name, ...facts });
+    const said = await answeredBy(caller.deadline, effect, account.bridge.call(request, 30_000));
+    this.#log.info(`account=${account.name} ${what} ${said.ok ? said.value.state : said.error.code}`);
+    if (!said.ok) throw this.#notDone(said.error, { account: account.name, ...facts }, "It may have been sent, and is not sent again");
+    return said.value;
+  }
+  async markRead(caller: Caller, { account, conversation, message }: Target, effect: EffectControl) {
+    const { at } = await this.#say(caller, account, "read.mark", { type: "read", conversation: idOf(conversation), message }, { message }, effect);
+    return { account, conversation: idOf(conversation), message, at: iso(at), status: "dispatched" as const };
+  }
+  async type(caller: Caller, typing: boolean, { account, conversation }: { account: string; conversation: string }, effect: EffectControl) {
+    const { state, at } = await this.#say(caller, account, "typing.send", { type: "typing", conversation: idOf(conversation), typing }, {}, effect);
+    return { account, conversation: idOf(conversation), typing, at: iso(at), status: state };
+  }
+  async typing(caller: Caller, { account: name, ...input }: { account: string; cursor?: string | undefined; waitMs?: number | undefined }) {
+    const { bridge, presence } = this.#offering(caller, name, "typing");
+    const found = await presence.read(input, caller.signal);
+    return { observing: bridge.status?.connected === true && bridge.status.acts?.includes("typing") === true, ...found };
   }
 
   // ── Groups ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -312,7 +379,10 @@ export class Accounts {
     const self = account.bridge.status!.account;
     const target = () => ({ id: e.guid, message: e["message"], sender: e["sender"], ...(e["conversation"] ? { conversation: summaryOf(self, e["conversation"]) } : {}), ...(typeof e["sentAt"] === "number" ? { sentAt: iso(e["sentAt"]) } : {}), ...some("part", e["part"]) });
     switch (e.kind) {
-      case "delivered": case "read": return { type: `message.${e.kind}`, data: { message: e.guid, by: e.by } };
+      case "delivered": case "read": {
+        const receipt = { message: e.guid, by: e.by, ...(e["conversation"] ? { conversation: summaryOf(self, e["conversation"]) } : {}) };
+        return e.kind === "read" ? { type: "message.read", data: { ...receipt, own: e.by === self } } : { type: "message.delivered", data: receipt };
+      }
       case "unreadable": return { type: "message.unreadable", data: { message: e.guid, sender: e.sender } };
       case "other": return { type: "message.unsupported", data: { message: e.guid, sender: e.sender, what: e.what } };
       case "reaction": return { type: "message.reaction", data: { ...target(), reaction: e["reaction"], ...some("emoji", e["emoji"]), added: e["added"] } };

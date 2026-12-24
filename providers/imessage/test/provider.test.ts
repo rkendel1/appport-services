@@ -29,11 +29,12 @@ test("providerConformance, and a manifest that says what an application needs an
     ["imessage.conversations.participants", "observation", ["imessage.participants.read"]], ["imessage.events.read", "observation", ["imessage.consume"]],
     ["imessage.groups.create", "consequential", ["imessage.groups.create", "imessage.send"]],
     ["imessage.groups.participants.add", "consequential", ["imessage.groups.modify"]], ["imessage.groups.participants.remove", "consequential", ["imessage.groups.modify"]],
-    ["imessage.messages.edit", "consequential", ["imessage.messages.edit"]], ["imessage.messages.react", "consequential", ["imessage.messages.react"]], ["imessage.messages.reply", "consequential", ["imessage.messages.reply"]],
+    ["imessage.messages.delivery", "observation", ["imessage.messages.delivery"]], ["imessage.messages.edit", "consequential", ["imessage.messages.edit"]], ["imessage.messages.react", "consequential", ["imessage.messages.react"]], ["imessage.messages.read.mark", "consequential", ["imessage.messages.read.mark"]], ["imessage.messages.read.receipts", "observation", ["imessage.messages.read.receipts"]], ["imessage.messages.reply", "consequential", ["imessage.messages.reply"]],
     ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.messages.status", "observation", ["imessage.send"]], ["imessage.messages.unsend", "consequential", ["imessage.messages.unsend"]],
-    ["imessage.participants.get", "observation", ["imessage.conversations.read", "imessage.participants.read"]], ["imessage.recipients.resolve", "observation", ["imessage.recipients.resolve"]]
+    ["imessage.participants.get", "observation", ["imessage.conversations.read", "imessage.participants.read"]],
+    ["imessage.presence.typing", "observation", ["imessage.presence.typing"]], ["imessage.presence.typing.start", "consequential", ["imessage.presence.typing.send"]], ["imessage.presence.typing.stop", "consequential", ["imessage.presence.typing.send"]], ["imessage.recipients.resolve", "observation", ["imessage.recipients.resolve"]]
   ]);
-  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.conversation.discovered", "imessage.conversation.members.changed", "imessage.conversation.updated", "imessage.message.delivered", "imessage.message.edited", "imessage.message.reaction", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsent", "imessage.message.unsupported", "imessage.participant.discovered"]);
+  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.conversation.discovered", "imessage.conversation.members.changed", "imessage.conversation.updated", "imessage.message.delivered", "imessage.message.edited", "imessage.message.reaction", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsent", "imessage.message.unsupported", "imessage.participant.discovered", "imessage.presence.typing.started", "imessage.presence.typing.stopped"]);
   assert.doesNotMatch(JSON.stringify(manifest), /imsg|rust|socket|apns|courier|madrid|bridge/i);
   await h.close();
 });
@@ -178,6 +179,7 @@ test("every kind of event in the provider's own terms, as its schema says", asyn
       at: "2025-10-09T08:53:20.000Z", text: "see this", subject: "Re", replyTo: "M0", link: { url: "https://example.com/", title: "Example" }, attachments: [{ name: "a.png", mimeType: "image/png", size: 12 }, { name: "b" }]
     }
   });
+  assert.deepEqual([events[2].data, events[3].data], [{ message: "M9", by: "tel:+15550100" }, { message: "M9", by: "tel:+15550100", own: false }], "an earlier bridge does not say in which conversation");
   assert.deepEqual(events.slice(1).map((e: ImessageEvent) => [e.type, e.data["message"] ?? e.data["id"]]), [["message.sent", "M2"], ["message.delivered", "M9"], ["message.read", "M9"], ["message.unsupported", "M3"], ["message.unreadable", "M4"]]);
   assert.equal(new Set(events.map((e: ImessageEvent) => e.id)).size, 6);
 });

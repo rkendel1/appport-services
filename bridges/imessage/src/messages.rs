@@ -110,7 +110,7 @@ pub fn refusal(m: Option<&Value>, conversation: &str, what: &str, now: u64) -> O
     let since = now.saturating_sub(m["at"].as_u64().unwrap_or_default());
     let (code, why) = match what {
         _ if taken_back(m).is_none() => ("message_unsent", "it was taken back"),
-        "react" | "reply" => return None,
+        "react" | "reply" | "read" => return None,
         _ if m["own"] != true => ("not_own_message", "it was not sent from here"),
         // imsg takes back the first part, and an edit is one of a text.
         "unsend" if parts != 1 => ("unsupported_message", "it has several parts, and only the first could be taken back"),

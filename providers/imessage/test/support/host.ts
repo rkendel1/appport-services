@@ -1,27 +1,27 @@
 /** The provider in AppPort's own pipeline, hosted as an application would host it. */
-import { createApplication, instantiateProvider, MemoryExternalCallRecorder, MemoryIdempotencyStore, verifyExternalCall } from "@appport/core";
+import { createApplication, instantiateProvider, MemoryExternalCallRecorder, MemoryIdempotencyStore, verifyExternalCall, type EventLog } from "@appport/core";
 import { permissionAuthorizer } from "@appport/authorization";
 import { createRequest, newRequestId } from "@appport/protocol";
-import { imessage as text, imessageAttachmentEvents, imessageEvents, imessageProvider, type AttachmentConfiguration, type ImessageOptions } from "../../src/index.js";
+import { imessage as text, imessageAttachmentEvents, imessageEvents, imessagePresenceEvents, imessageProvider, type AttachmentConfiguration, type ImessageOptions } from "../../src/index.js";
 
-export const ALL = ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.consume", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend"];
+export const ALL = ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.consume", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend", "imessage.messages.delivery", "imessage.messages.read.receipts", "imessage.messages.read.mark", "imessage.presence.typing", "imessage.presence.typing.send"];
 
 export class Refused extends Error {
   constructor(readonly code: string, message: string, readonly details: Record<string, any>) { super(`${code}: ${message}`); }
 }
 export interface CallOptions { key?: string; permissions?: readonly string[]; id?: string; tenant?: string; signal?: AbortSignal; timeoutMs?: number }
 
-export async function host(accounts: AttachmentConfiguration["accounts"], options?: ImessageOptions & { limits?: AttachmentConfiguration["attachments"] }) {
-  const imessage = options ? imessageProvider(options) : text;
+export async function host(accounts: AttachmentConfiguration["accounts"], options?: Partial<ImessageOptions> & { limits?: AttachmentConfiguration["attachments"]; typingSeconds?: number; eventLog?: EventLog }) {
+  const imessage = options?.storage ? imessageProvider(options as ImessageOptions) : text;
   const log: string[] = [];
   const write = (level: string) => (message: string) => void log.push(`${level} ${message}`);
-  const checked = imessage.configuration!.validate({ accounts, ...(options?.limits ? { attachments: options.limits } : {}) });
+  const checked = imessage.configuration!.validate({ accounts, ...(options?.limits ? { attachments: options.limits } : {}), ...(options?.typingSeconds ? { typingSeconds: options.typingSeconds } : {}) });
   if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
   const instance = await imessage.start({ name: "imessage", config: checked.value, credential: async () => null, log: { info: write("info"), warn: write("warn"), error: write("error") }, signal: new AbortController().signal });
   const recorder = new MemoryExternalCallRecorder();
   const application = createApplication({
     application: { id: "test.imessage", name: "Test", version: "1.0.0" },
-    capabilities: instantiateProvider(imessage, instance, { name: "imessage", recorder }), events: [...imessageEvents, ...(options ? imessageAttachmentEvents : [])],
+    capabilities: instantiateProvider(imessage, instance, { name: "imessage", recorder }), events: [...imessageEvents, ...imessagePresenceEvents, ...(options?.storage ? imessageAttachmentEvents : [])], ...(options?.eventLog ? { eventLog: options.eventLog } : {}),
     authorizer: permissionAuthorizer(), idempotency: new MemoryIdempotencyStore()
   });
   async function call<T = any>(name: string, input: unknown = {}, o: CallOptions = {}): Promise<T> {

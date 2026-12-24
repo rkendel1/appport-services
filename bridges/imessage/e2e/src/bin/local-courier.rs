@@ -37,6 +37,7 @@ struct Device {
     acked: usize,
     keepalives: usize,
     unpublished: bool,
+    timeless: bool,
     commands: Vec<i64>,
 }
 
@@ -123,6 +124,7 @@ fn device(dir: &Path) -> Device {
         acked: 0,
         keepalives: 0,
         unpublished: false,
+        timeless: false,
         commands: vec![],
     }
 }
@@ -174,7 +176,11 @@ impl World {
                     out.insert(key.into(), v.clone());
                 }
             }
-            self.enqueue(target["t"].as_data().unwrap(), topic.clone(), binary(out));
+            let to = target["t"].as_data().unwrap();
+            if self.devices.iter().any(|x| x.token == to && x.timeless) {
+                out.remove("e");
+            }
+            self.enqueue(to, topic.clone(), binary(out));
         }
         let me = &mut self.devices[from];
         if !me.mute_confirm {
@@ -397,6 +403,25 @@ fn control(world: &Mutex<World>, command: &Json) -> Json {
             }
         }
         "unpublish" => d.unpublished = command["on"].as_bool().unwrap(),
+        "timeless" => d.timeless = command["on"].as_bool().unwrap(),
+        // A failure, in the fields that imsg reads of one. Nothing in imsg makes them, so their meaning is not tested here.
+        "undeliverable" => {
+            let token = d.token.clone();
+            let mut failure = dict(vec![
+                ("c", Value::Integer(120.into())),
+                ("fU", Value::Data(imsg::messages::parse_uuid_bytes(command["guid"].as_str().unwrap()).unwrap().to_vec())),
+                ("fR", Value::Integer(command["status"].as_i64().unwrap().into())),
+                ("fRM", Value::String("local".into())),
+                ("e", Value::Integer(now_ns().into())),
+            ]);
+            if let Some(from) = command["from"].as_str() {
+                let theirs = w.devices.iter().find(|x| x.handle == from).unwrap().token.clone();
+                failure.insert("sP".into(), Value::String(from.into()));
+                failure.insert("t".into(), Value::Data(theirs));
+            }
+            w.enqueue(&token, topic_hash("com.apple.madrid").to_vec(), binary(failure));
+            return json!({ "ok": true });
+        }
         // What Apple would do if an acknowledgment were lost: the same notification again.
         "replay" => {
             let payload = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, command["payload"].as_str().unwrap()).unwrap();

@@ -142,6 +142,7 @@ describe("what the account does", { concurrency: 6 }, () => {
     assert.deepEqual((await alice.call({ type: "list" })).value.items.map((c) => c.id), [at("bob")]);
     // What it does itself is answered. An event would claim that someone has seen it.
     assert.equal((await acts(alice).act("react", message, { reaction: "laugh", remove: true })).ok, true);
+    await until("its receipt", () => alice.events.filter((e) => e.event.kind === "delivered").length === 2);
     await sleep(150);
     assert.deepEqual(alice.events.map((e) => e.event.kind).filter((k) => k !== "conversation").sort(), ["delivered", "delivered", "message"]);
   });

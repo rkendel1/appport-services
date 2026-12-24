@@ -1,7 +1,7 @@
 /** Runs a host as its own process, and speaks to it as an application does. For the checks in this directory. */
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -26,6 +26,25 @@ export async function hostAt(dir, accounts, { program = "host.mjs", env: more = 
   host.client = (as) => createClient({ transport: createHttpTransport({ url: host.url, headers: { authorization: `Bearer ${host.token(as)}` } }) });
   await host.up();
   return host;
+}
+
+/** The bridge's socket as the host finds it, where the bridge says of itself what `offers` is: as an older one would, or one that has lost something. */
+export async function between(t, dir, offers) {
+  const p = { offers, socket: join(dir, "between.sock"), open: new Set() };
+  const server = createServer((host) => {
+    const bridge = createConnection(join(dir, "bridge.sock"));
+    for (const s of [host, bridge]) { p.open.add(s); s.on("error", () => {}).on("close", () => { host.destroy(); bridge.destroy(); }); }
+    host.pipe(bridge);
+    createInterface({ input: bridge }).on("line", (line) => {
+      const said = JSON.parse(line);
+      if (["hello", "status"].includes(said.type)) said.acts = p.offers;
+      host.write(`${JSON.stringify(said)}\n`);
+    });
+  });
+  await new Promise((done) => server.listen(p.socket, done));
+  p.drop = () => { for (const s of p.open) s.destroy(); p.open.clear(); };
+  t.after(() => { p.drop(); server.close(); });
+  return p;
 }
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

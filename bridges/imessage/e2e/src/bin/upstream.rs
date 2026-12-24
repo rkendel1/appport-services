@@ -10,7 +10,8 @@
 //!       The same device sends an attachment, or puts the ones it receives into a directory and prints what they were.
 //!   upstream group <courier host:port> <dir> <what, as JSON>
 //!       It writes to a group ("message", which may be an answer to another), or changes its "name", "members" or
-//!       "photo"; or it does something to a message, also between two: "react", "edit", "unsend". Prints its id.
+//!       "photo"; or it does something to a message, also between two: "react", "edit", "unsend", or says that it has it or
+//!       that it was read ("receipt"); or it types ("typing"). Prints its id.
 //!   upstream hear <courier host:port> <dir> <seconds>
 //!       What imsg makes of the messages, of what is done to them, and of the group changes that come, a line of JSON for each.
 
@@ -185,6 +186,10 @@ fn main() {
                         ReceivedEvent::Unsend { payload: p, meta } => {
                             json!({ "unsend": p.target_guid, "part": p.part_index, "id": meta.uuid, "by": meta.sender })
                         }
+                        ReceivedEvent::Read { uuid, sender, timestamp_ns } => json!({ "read": uuid, "by": sender, "at": timestamp_ns }),
+                        ReceivedEvent::Typing { payload: p, meta } => {
+                            json!({ "typing": p.is_typing, "people": p.participants, "group": p.group_id, "id": meta.uuid, "by": meta.sender })
+                        }
                         ReceivedEvent::SendConfirm { .. } | ReceivedEvent::Delivered { .. } => continue,
                         other => json!({ "other": format!("{other:?}") }),
                     };
@@ -248,6 +253,15 @@ fn group(from: &mut Party, v: &Value) {
             .m
             .send_edit(&EditPayload { target_guid: message, new_text: text("text").unwrap_or_default(), new_html: text("html"), part_index: part }, &targets)
             .unwrap(),
+        "receipt" => {
+            let command = if v["read"] == true { 102 } else { 101 };
+            from.m.send_receipt_with_self_sync(command, &message, &targets).unwrap();
+            message
+        }
+        "typing" => {
+            let typing = TypingPayload { is_typing: v["stop"] != true, participants: people, group_id: text("group"), guid: None };
+            from.m.send_typing(&typing, &targets).unwrap()
+        }
         // imsg's own `retract` takes back the first part only, but what comes in may name any.
         "unsend" => from.m.retract(&message, &targets).unwrap(),
         other => panic!("{other}"),
