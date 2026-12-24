@@ -49,8 +49,8 @@ export type Participant = Infer<typeof participantSchema>;
 /** Apple's reactions. A `sticker` is told of, and not sent from here. */
 export const REACTIONS = ["love", "like", "dislike", "laugh", "emphasize", "question", "emoji"] as const;
 export type Reaction = (typeof REACTIONS)[number];
-/** What can be done to a message that there is already. Each depends on what runs the account. */
-export const INTERACTIONS = ["react", "reply", "edit", "unsend"] as const;
+/** What an account may do besides sending and receiving, by the last part of its permission. Each depends on what runs the account. */
+export const INTERACTIONS = ["react", "reply", "edit", "unsend", "delivery", "read.receipts", "read.mark", "typing", "typing.send"] as const;
 export type Interaction = (typeof INTERACTIONS)[number];
 
 /** There is no list of an account's conversations to be had from Apple: only what its device has seen since then. */
@@ -90,7 +90,11 @@ export const attachmentSchema = s.object({
 });
 export type Attachment = Infer<typeof attachmentSchema>;
 
-const receiptSchema = s.object({ message: s.string({ description: "The id of the message, as `imessage.messages.send` or `imessage.messages.reply` returned it. A device may confirm a reaction too" }), by: s.string() });
+const receipt = {
+  message: s.string({ description: "The id of the message, as `imessage.messages.send` or `imessage.messages.reply` returned it. A device may confirm a reaction too" }),
+  by: s.string({ description: "The address that says so. It speaks for nobody else in the conversation, and nothing says which other addresses are the same person's" }),
+  conversation: s.optional(conversationSchema)
+};
 /** Of something done to a message: which one, by whom. When it was done is the event's own `at`. */
 const target = {
   id: s.string({ description: "Apple's id of what was done, not of a message" }),
@@ -115,8 +119,8 @@ const about = {
 export const EVENT_DATA = {
   "message.received": { data: messageSchema, description: "Someone sent the account a message" },
   "message.sent": { data: messageSchema, description: "The account's owner sent a message from another of their devices" },
-  "message.delivered": { data: receiptSchema, description: "A message the account sent reached a recipient's device" },
-  "message.read": { data: receiptSchema, description: "A recipient read a message the account sent. Only from people who send read receipts" },
+  "message.delivered": { data: s.object(receipt), description: "A message the account sent reached a device of one recipient. Told once for each of them" },
+  "message.read": { data: s.object({ ...receipt, own: s.boolean("`true`: the account's owner read what someone sent, on another of their devices. No recipient did") }), description: "One recipient read a message the account sent. Only from people who send read receipts, so its absence says nothing" },
   "message.reaction": { data: s.object({ ...target, reaction: s.enum([...REACTIONS, "sticker"] as const), emoji: s.optional(s.string()), added: s.boolean("`false`: the reaction was taken away") }), description: "Someone in the conversation reacted to a message, or took a reaction away: also the account's owner, on another of their devices" },
   "message.edited": { data: s.object({ ...target, text: s.optional(s.string({ description: "What it says now, or that part of it. Absent if the new text came in a form that cannot be read here" })) }), description: "The sender of a message changed what it says. It is the same message, with the same id" },
   "message.unsent": { data: s.object({ ...target, whole: s.optional(s.boolean("Whether nothing is left of the message. Absent if the message is not known here")) }), description: "The sender of a message took it back, or a part of it. What it said is not to be shown any more" },
@@ -132,11 +136,10 @@ export const ATTACHMENT_EVENT_DATA = {
   "attachment.received": { data: attachmentSchema, description: "An attachment is in the application's storage: `file` refers to it" },
   "attachment.failed": { data: attachmentSchema, description: "An attachment was given up after several attempts, or is one that this host does not take. Its message is not affected" }
 } as const;
-const ALL_EVENT_DATA = { ...EVENT_DATA, ...ATTACHMENT_EVENT_DATA };
-export type EventType = keyof typeof ALL_EVENT_DATA;
+const DURABLE_EVENT_DATA = { ...EVENT_DATA, ...ATTACHMENT_EVENT_DATA };
+export type EventType = keyof typeof DURABLE_EVENT_DATA;
 export const EVENT_TYPES = Object.keys(EVENT_DATA) as Array<keyof typeof EVENT_DATA>;
 export const ATTACHMENT_EVENT_TYPES = Object.keys(ATTACHMENT_EVENT_DATA) as Array<keyof typeof ATTACHMENT_EVENT_DATA>;
-export const describeEvent = (type: EventType) => ALL_EVENT_DATA[type].description;
 
 const envelope = {
   id: s.string({ description: "Stable: a repeated delivery has the same id" }),
@@ -146,13 +149,14 @@ const envelope = {
   at: at()
 };
 /** The payload schema of one event type. */
-export const eventSchemaOf = <T extends EventType>(type: T) => s.object({ ...envelope, type: s.literal(type), data: ALL_EVENT_DATA[type].data });
+export const eventSchemaOf = <T extends EventType | PresenceEventType>(type: T) => s.object({ ...envelope, type: s.literal(type), data: { ...DURABLE_EVENT_DATA, ...PRESENCE_EVENT_DATA }[type].data });
+export const describeEvent = (type: EventType | PresenceEventType) => ({ ...DURABLE_EVENT_DATA, ...PRESENCE_EVENT_DATA })[type].description;
 export const eventSchemaFor = (types: readonly EventType[]) => s.object({ ...envelope, type: s.enum(types as [EventType, ...EventType[]]), data: s.record(s.unknown()) });
 export const eventSchema = eventSchemaFor(EVENT_TYPES);
 
 export interface ImessageEvent {
   readonly id: string;
-  readonly type: EventType;
+  readonly type: EventType | PresenceEventType;
   readonly provider: "imessage";
   readonly account: string;
   readonly tenant?: string;
@@ -168,7 +172,8 @@ export const accountSchema = s.object({
   registrationExpiresAt: s.optional(at()),
   waitingEvents: s.integer(),
   /**
-   * What can be done to a message with this account, by the capability's last word. `unavailable`: what runs the account
+   * What else can be done with this account, by the last part of the permission that it takes: `react` for
+   * `imessage.messages.react`, `typing.send` for `imessage.presence.typing.send`. `unavailable`: what runs the account
    * does not offer it, and trying again does not help. `disconnected`: not at the moment. What iMessage or this
    * provider does not support at all is not among the capabilities.
    */
@@ -209,6 +214,80 @@ export const sendingSchema = s.object({
   id: s.string({ description: "The message's id: `imessage.message.delivered` and `imessage.message.read` name it" }),
   /** `not_sent`: nothing went out, so it may be sent with a new key. `unconfirmed`: it was handed to Apple, which did not answer. */
   status: s.enum(["sending", "not_sent", "accepted", "rejected", "unconfirmed"] as const)
+});
+
+/** What was heard of one address, and when. `at` is Apple's time of it, absent if it gave none; `observedAt` is when it was heard here. */
+const heard = { at: s.optional(at()), observedAt: s.optional(at()) };
+const person = {
+  participant: s.string(),
+  addressed: s.optional(s.boolean("Whether the message went to this address. If not, someone's device answered from another one, and nothing says whose it is. Absent for what the account's owner sent from another device: nothing here says to whom"))
+};
+
+/** What became of a message, person by person. There is no word for all of them: a group is many people. */
+export const deliverySchema = s.object({
+  account: s.string(),
+  message: s.string(),
+  conversation: conversationSchema,
+  /** Between the account and Apple. `sending`: not handed to Apple yet. `unconfirmed`: handed over, and Apple has not answered. */
+  sending: s.object({
+    status: s.enum(["sending", "unconfirmed", "accepted", "rejected"] as const),
+    at: s.optional(s.string({ description: "ISO 8601. When it was handed to Apple" })),
+    /** Who said so: Apple, or a recipient's device that has the message, so that Apple must have taken it. */
+    source: s.optional(s.enum(["apple", "device"] as const))
+  }),
+  /** Between Apple and each person, by the word of their own devices alone. */
+  participants: s.array(s.object({
+    ...person,
+    /** `unknown`: no device of theirs has said anything. That is not a failure, and no reason to send it again. `failed`: one said that it could not take it, and none that it has it. */
+    state: s.enum(["unknown", "delivered", "failed"] as const),
+    ...heard,
+    code: s.optional(s.integer({ description: "Of a failure: the number that came with it" }))
+  })),
+  observedAt: s.string({ description: "ISO 8601. When this was looked at. It is what is known here, which may be less than what is so" })
+});
+
+const reading = { state: s.enum(["unknown", "read"] as const), ...heard };
+export const readReceiptsSchema = s.object({
+  account: s.string(),
+  message: s.string(),
+  conversation: s.optional(conversationSchema),
+  /** For what the account sent, who has read it. `unknown` is not unread: people need not send read receipts. */
+  participants: s.array(s.object({ ...person, ...reading })),
+  /** For what others sent, whether the account has. `here`: over AppPort. Apple's own apps are not known to tell this device what was read on them. */
+  own: s.optional(s.object({ ...reading, here: s.optional(s.boolean()) })),
+  observedAt: at()
+});
+
+export const markedSchema = s.object({
+  account: s.string(),
+  conversation: s.string(),
+  message: s.string(),
+  at: at(),
+  /** It was written to the connection to Apple. If Apple answers at all, the answer does not say what it is to; and nothing says whether the sender was shown it. */
+  status: s.literal("dispatched")
+});
+export const typingSentSchema = s.object({
+  account: s.string(),
+  conversation: s.string(),
+  typing: s.boolean(),
+  at: at(),
+  /** `accepted`: Apple took it. `dispatched`: it went out, and Apple did not answer in time. Nothing says whether anyone was shown it. */
+  status: s.enum(["dispatched", "accepted"] as const)
+});
+
+const typist = { conversation: conversationSchema, participant: s.string({ description: "The address they type from" }) };
+export const PRESENCE_EVENT_DATA = {
+  "presence.typing.started": { data: s.object({ ...typist, expiresAt: s.string({ description: "ISO 8601. If nothing else is heard until then, they count as stopped" }) }), description: "Someone types to the account. It is so now, or not at all: this is not kept for later" },
+  "presence.typing.stopped": { data: s.object({ ...typist, reason: s.enum(["stopped", "expired", "disconnected"] as const) }), description: "Someone does not type any more, as far as is known. `stopped`: their device said so. `expired`: nothing more was heard. `disconnected`: the account is not connected, so nobody knows. A message from them says nothing of it: Apple does not" }
+} as const;
+export type PresenceEventType = keyof typeof PRESENCE_EVENT_DATA;
+export const PRESENCE_EVENT_TYPES = Object.keys(PRESENCE_EVENT_DATA) as PresenceEventType[];
+export const typingSchema = s.object({
+  /** Whether anything would be heard now. If not, an empty list says nothing. */
+  observing: s.boolean(),
+  typing: s.array(s.object({ ...typist, since: at(), expiresAt: at() })),
+  events: s.array(s.object({ ...envelope, type: s.enum(PRESENCE_EVENT_TYPES as [PresenceEventType, ...PresenceEventType[]]), data: s.record(s.unknown()) })),
+  cursor: s.string()
 });
 
 export const recipient = () => handle("A phone number with its country code (+15551234567) or an email address; `tel:` and `mailto:` are accepted too");

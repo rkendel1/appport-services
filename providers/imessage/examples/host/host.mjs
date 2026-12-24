@@ -24,6 +24,8 @@ const CLIENTS = {
   organizer: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify"],
   // Each thing that can be done to a message is allowed by itself. Whoever may answer may not take back by that.
   correspondent: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.conversations.read", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend"],
+  // Seeing who has a message, seeing who read it, and seeing who types are three things, and saying so for the account two more.
+  companion: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.messages.delivery", "imessage.messages.read.receipts", "imessage.messages.read.mark", "imessage.presence.typing", "imessage.presence.typing.send"],
   archive: ["imessage.receive"],
 };
 

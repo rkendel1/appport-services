@@ -81,6 +81,9 @@ export async function rig(t, ...names) {
     control.send({ op, handle: accounts[name].handle, ...more });
   });
 
+  /** Apple is there, and says nothing, until told to go on. */
+  courier.pause = (on) => courierProcess.kill(on ? "SIGSTOP" : "SIGCONT");
+
   /** Tells the content store how to behave, and hears what it was asked for. */
   const store = (faults = {}) => new Promise((done) => {
     answers.push(done);
@@ -88,7 +91,7 @@ export async function rig(t, ...names) {
   });
 
   /** Starts a bridge and connects to it, taking its events unless told to leave them. */
-  const bridge = async (name, { take = true, attachments = false, conversations = false, interactions = false, args = [] } = {}) => {
+  const bridge = async (name, { take = true, attachments = false, conversations = false, interactions = false, presence = false, connected = true, args = [] } = {}) => {
     const child = run("bridge", ["--state", accounts[name].dir, "--courier", address, ...args]);
     const b = { child, events: [], status: null, all: [], take };
     const calls = new Map();
@@ -105,6 +108,7 @@ export async function rig(t, ...names) {
       };
       b.client = await jsonLines(join(accounts[name].dir, "appport/bridge.sock"), (line) => {
         b.all.push(line);
+        if (line.type === "typing") line.heard = Date.now();
         if (line.type === "hello" || line.type === "status") b.status = line;
         if (line.type === "result") calls.get(line.call)?.(line);
         if (line.type === "event") {
@@ -133,7 +137,9 @@ export async function rig(t, ...names) {
     if (attachments) b.client.send({ type: "attachments" });
     if (conversations) b.client.send({ type: "conversations" });
     if (interactions) b.client.send({ type: "interactions" });
-    await until("the connection", () => b.status?.connected);
+    if (presence) b.client.send({ type: "presence" });
+    b.typing = () => b.all.filter((line) => line.type === "typing");
+    if (connected) await until("the connection", () => b.status?.connected);
     return b;
   };
   /** Another person's device, running imsg itself. */

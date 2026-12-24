@@ -10,7 +10,8 @@ import { defineProvider, PROVIDER_CONTRACT_V2, providerCapability, type Provider
 import { s, type Infer, type Schema } from "@appport/schema";
 import { Accounts, type AttachmentOptions, type Caller, type Target } from "./accounts.js";
 import type { AttachmentInput, AttachmentStorage } from "./attachments.js";
-import { accountSchema, actedSchema, ACTS, attachmentSchema, ATTACHMENT_EVENT_TYPES, changedSchema, conversationDetailSchema, EVENT_TYPES, eventSchemaFor, MAX_PEOPLE, observed, participantSchema, REACTIONS, recipient, sendingSchema, sentSchema, type Act, type Reaction } from "./contract.js";
+import { accountSchema, actedSchema, ACTS, attachmentSchema, ATTACHMENT_EVENT_TYPES, changedSchema, conversationDetailSchema, deliverySchema, EVENT_TYPES, eventSchemaFor, markedSchema, MAX_PEOPLE, observed, participantSchema, REACTIONS, readReceiptsSchema, recipient, sendingSchema, sentSchema, typingSchema, typingSentSchema, type Act, type Reaction } from "./contract.js";
+import { TYPING_SECONDS } from "./presence.js";
 
 export const IMESSAGE_PROVIDER_VERSION = "0.1.0";
 
@@ -21,7 +22,8 @@ const configured = {
   accounts: s.record(s.object({
     socket: s.string({ minLength: 1, description: "The path of the bridge's local socket" }),
     tenant: s.optional(s.string({ minLength: 1, description: "The one tenant that may use the account. Without it, only callers that work in no tenant" }))
-  }))
+  })),
+  typingSeconds: s.optional(s.integer({ minimum: 5, maximum: 600, description: `How long someone counts as typing after they started, if nothing says that they stopped. Default ${TYPING_SECONDS}. Apple's protocol names no such time as far as is known, so it is this application's to choose` }))
 };
 export const imessageConfiguration = s.object(configured);
 export type ImessageConfiguration = Infer<typeof imessageConfiguration>;
@@ -55,6 +57,7 @@ const FAILURES = [
 ] as const;
 const UNKNOWN_CONVERSATION = { code: "imessage.UNKNOWN_CONVERSATION", retry: "safe", effect: "none", description: "Nothing has been seen of this conversation, or this participant, by the account's device; nothing was sent" } as const;
 const refused = (code: string, description: string) => ({ code: `imessage.${code}`, retry: "safe", effect: "none", description: `${description}; nothing was sent` }) as const;
+const NOT_OFFERED = refused("NOT_OFFERED", "What runs this account does not offer it. `imessage.accounts.list` says under `interactions` what it does");
 const NOT_A_MEMBER = refused("NOT_A_MEMBER", "The account is no longer in this group");
 /** What a change of a group may meet, by Apple's own rules. */
 const CHANGE_REFUSED = [
@@ -63,7 +66,7 @@ const CHANGE_REFUSED = [
 ];
 /** What doing something to a message may meet. */
 const TARGET_REFUSED = [
-  UNKNOWN_CONVERSATION, NOT_A_MEMBER, refused("NOT_OFFERED", "What runs this account does not offer it. `imessage.accounts.list` says under `interactions` what it does"),
+  UNKNOWN_CONVERSATION, NOT_A_MEMBER, NOT_OFFERED,
   refused("UNKNOWN_MESSAGE", "The account's device knows of no such message in this conversation, or no longer: it does for 30 days"),
   refused("MESSAGE_UNSENT", "The message was taken back")
 ];
@@ -104,6 +107,19 @@ const interaction = <I extends Target>(what: "react" | "reply" | "edit" | "unsen
   integration: { effects: [o.effect], failures: [...FAILURES, ...TARGET_REFUSED, ...o.refused].map((f) => ({ ...f })) },
   handler: (input: I, context: Context) => (accounts(context)[what] as (...of: any[]) => Promise<unknown>)(callerOf(context), input, context.idempotencyKey!, context.effect),
   verify: (call, { runtime }) => runtime.accounts.verify(call)
+});
+
+const NOT_CONNECTED = { code: "imessage.UNAVAILABLE", retry: "safe", effect: "none", description: "What runs this account does not answer now" } as const;
+const NOT_KNOWN = { code: "imessage.UNKNOWN_MESSAGE", retry: "safe", effect: "none", description: "The account's device knows of no such message, or no longer: it does for 30 days" } as const;
+/** What the account says of itself while it is so. Asked for by name, never a consequence of something else, and never said again by itself. */
+const OVER = "It is not tried again, and nothing is kept to be sent later. The idempotency key names this one time: asked again with it, nothing is sent.";
+const typing = (how: "start" | "stop") => providerCapability<ImessageRuntime, any, any>({
+  name: `imessage.presence.typing.${how}`, version: 1, effect: "consequential", authorization: ["imessage.presence.typing.send"], authority: "imessage.presence.typing.send", attributes: BY_CONVERSATION,
+  description: `${how === "start" ? "Shows everyone in a conversation that the account is typing. Whoever starts has to stop: nothing here does it for them, and nothing is known of how long a device goes on showing it" : "Shows everyone in a conversation that the account has stopped typing"}. \`accepted\` means that Apple took it, \`dispatched\` that it went out and Apple has not answered. Neither says that anyone was shown it. ${OVER} Sending a message does not do this by itself.`,
+  idempotency: { required: true }, timeoutMs: 40_000, unverifiable: "Nobody says whether a typing indicator was shown, and it is over soon",
+  input: s.object({ account: account(), conversation: conversation() }), output: typingSentSchema,
+  integration: { effects: [{ type: "imessage.presence.typing", description: how === "start" ? "People see that the account is typing" : "People do not see any more that the account is typing" }], failures: [...FAILURES, UNKNOWN_CONVERSATION, NOT_A_MEMBER, NOT_OFFERED, refused("SUPERSEDED", "Another call said since then that the account types, or has stopped")].map((f) => ({ ...f })) },
+  handler: (input: { account: string; conversation: string }, context: Context) => accounts(context).type(callerOf(context), how === "start", input, context.effect)
 });
 
 const capabilities = (attachments: boolean) => [
@@ -156,6 +172,37 @@ const capabilities = (attachments: boolean) => [
     input: s.object({ account: account(), idempotencyKey: s.string({ minLength: 1, maxLength: 255 }), capability: s.optional(s.enum(ACTS)) }), output: sendingSchema,
     handler: (input: { account: string; idempotencyKey: string; capability?: Act }, context: Context) => accounts(context).sending(callerOf(context), input)
   }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.messages.delivery", version: 1, effect: "observation", authorization: ["imessage.messages.delivery"], attributes: BY_ACCOUNT,
+    description: "What is known of the way of one message, or of a reaction or other act, that the account sent over AppPort: between the account and Apple, and then to each person, by what their own devices have said. There is no answer for a group as a whole. `unknown` means that nothing was heard, not that it did not arrive: nothing is concluded from silence, nor from a read receipt, and nothing is sent again. For 30 days.",
+    input: s.object({ account: account(), message: messageId() }), output: deliverySchema,
+    integration: { failures: [NOT_CONNECTED, NOT_OFFERED, NOT_KNOWN, { code: "imessage.NOT_OWN_MESSAGE", retry: "safe", effect: "none", description: "The account did not send this message over AppPort" } as const].map((f) => ({ ...f })) },
+    handler: (input: { account: string; message: string }, context: Context) => accounts(context).delivery(callerOf(context), input)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.messages.read.receipts", version: 1, effect: "observation", authorization: ["imessage.messages.read.receipts"], attributes: BY_ACCOUNT,
+    description: "Who has said that they read one message, each for themselves, and for a message from someone else whether the account has. `unknown` is not unread: people decide whether their devices say so. Asking tells nobody anything. For 30 days.",
+    input: s.object({ account: account(), message: messageId() }), output: readReceiptsSchema,
+    integration: { failures: [NOT_CONNECTED, NOT_OFFERED, NOT_KNOWN].map((f) => ({ ...f })) },
+    handler: (input: { account: string; message: string }, context: Context) => accounts(context).readReceipts(callerOf(context), input)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.messages.read.mark", version: 1, effect: "consequential", authorization: ["imessage.messages.read.mark"], authority: "imessage.messages.read.mark", attributes: BY_CONVERSATION,
+    description: `Tells the sender of one message, and the account's own other devices, that the account has read it. Only ever by this call: receiving a message or asking for one says nothing to anyone. It is one message, not all before it, and whatever is set in Messages about read receipts is not looked at. \`dispatched\` means that it went out; nothing says whether the sender was shown it. ${OVER}`,
+    idempotency: { required: true }, timeoutMs: 40_000, unverifiable: "Nobody says whether a read receipt arrived or was shown",
+    input: s.object({ account: account(), conversation: conversation(), message: messageId() }), output: markedSchema,
+    integration: { effects: [{ type: "imessage.receipt.read", description: "The sender of a message sees that the account has read it" }], failures: [...FAILURES, ...TARGET_REFUSED, refused("OWN_MESSAGE", "The account sent this message itself")].map((f) => ({ ...f })) },
+    handler: (input: Target, context: Context) => accounts(context).markRead(callerOf(context), input, context.effect)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.presence.typing", version: 1, effect: "observation", authorization: ["imessage.presence.typing"], attributes: BY_ACCOUNT,
+    description: "Who is typing to the account now, and who has started or stopped since `cursor`. Answers at once without one; with one it waits up to `waitMs` for a change. Nothing of it is kept: what passed while nobody asked, or while the account was not connected, is not told later. Someone counts as typing for a limited time, and not after the connection is lost.",
+    input: s.object({ account: account(), cursor: s.optional(s.string({ maxLength: 100 })), waitMs: s.optional(s.integer({ minimum: 0, maximum: 25_000 })) }), output: typingSchema,
+    integration: { failures: [NOT_OFFERED].map((f) => ({ ...f })) },
+    handler: (input: { account: string; cursor?: string; waitMs?: number }, context: Context) => accounts(context).typing(callerOf(context), input)
+  }),
+  typing("start"),
+  typing("stop"),
   providerCapability<ImessageRuntime, any, any>({
     name: "imessage.conversations.list", version: 1, effect: "observation", authorization: ["imessage.conversations.read"], attributes: BY_ACCOUNT,
     description: "The conversations that the account's device has seen, the last heard of first. Apple has no list of them to give, so one that was silent since `since` is not here. Kept until nothing is heard of one for a year.",
@@ -224,12 +271,12 @@ const define = <C extends AttachmentConfiguration>(configuration: Schema<C>, att
   id: "imessage",
   version: IMESSAGE_PROVIDER_VERSION,
   contract: PROVIDER_CONTRACT_V2,
-  description: `iMessage: send messages${attachments ? " with attachments" : ""}, react to them, answer, edit and take back, read conversations and manage groups, and receive messages, what is done to them, receipts and changes of groups as durable events.`,
+  description: `iMessage: send messages${attachments ? " with attachments" : ""}, react to them, answer, edit and take back, read conversations and manage groups, and receive messages, what is done to them, receipts and changes of groups as durable events. See who has a message, who read it and who types, and say so for the account.`,
   display: { name: "iMessage", category: "messaging", docs: "https://github.com/rkendel1/appport-services/tree/main/providers/imessage" },
   configuration,
   capabilities: attachments ? capabilities(true) : IMESSAGE_CAPABILITIES,
   async start(context) {
-    const started = new Accounts(context.config.accounts, context.log, attachments && { ...attachments, limits: context.config.attachments ?? {} });
+    const started = new Accounts(context.config.accounts, context.log, attachments && { ...attachments, limits: context.config.attachments ?? {} }, context.config.typingSeconds);
     started.start();
     return { runtime: { accounts: started }, health: () => started.health(), close: async () => started.close() };
   }

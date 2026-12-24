@@ -124,24 +124,25 @@ test("an outcome that is not known is said to be that, and asking again does not
 
 test("says what can be done with each account, and an account that cannot goes on with everything else", async (t) => {
   const { bridge, h, act, account } = await scene(t, (b) => { b.acts = ["react", "reply"]; });
-  assert.deepEqual((await account()).interactions, { react: "available", reply: "available", edit: "unavailable", unsend: "unavailable" });
+  const kinds = async () => Object.fromEntries(Object.entries((await account()).interactions).filter(([what]) => KINDS.includes(what as "react")));
+  assert.deepEqual(await kinds(), { react: "available", reply: "available", edit: "unavailable", unsend: "unavailable" });
   await assert.rejects(act("edit"), (e) => code("imessage.NOT_OFFERED")(e) && (e as Refused).details["account"] === "support");
   assert.equal((await act("react")).status, "accepted", "one of them does not depend on another");
 
   bridge.connected = false;
   bridge.say();
   await until("it to be said", async () => (await account()).state === "disconnected");
-  assert.deepEqual((await account()).interactions, { react: "disconnected", reply: "disconnected", edit: "unavailable", unsend: "unavailable" });
+  assert.deepEqual(await kinds(), { react: "disconnected", reply: "disconnected", edit: "unavailable", unsend: "unavailable" });
   await assert.rejects(act("react"), code("imessage.UNAVAILABLE"));
 
   // While it runs, what it runs with is replaced by something that knows of none of this.
   await bridge.down();
   await until("it to be gone", async () => (await account()).handle === null);
-  assert.deepEqual(Object.values((await account()).interactions), Array(4).fill("disconnected"));
+  assert.deepEqual(Object.values((await account()).interactions), Array(9).fill("disconnected"));
   [bridge.connected, bridge.acts] = [true, undefined];
   await bridge.up();
   await until("the other", async () => (await account()).state === "connected");
-  assert.deepEqual(Object.values((await account()).interactions), Array(4).fill("unavailable"));
+  assert.deepEqual(Object.values((await account()).interactions), Array(9).fill("unavailable"));
   const sends = bridge.sends.length;
   for (const what of KINDS) await assert.rejects(act(what), code("imessage.NOT_OFFERED"), what);
   assert.equal(bridge.sends.length, sends, "a reply does not go out as an ordinary message");

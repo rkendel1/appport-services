@@ -30,7 +30,11 @@ export class FakeBridge {
   /** Everything that it was asked to do to someone else's device, also what it refused. */
   readonly requests: Array<{ type: string; guid: string; do?: string }> = [];
   /** An earlier bridge does not say what it can do to a message, and cannot. */
-  acts: string[] | undefined = ["react", "reply", "edit", "unsend"];
+  acts: string[] | undefined = ["react", "reply", "edit", "unsend", "delivery", "read.receipts", "read.mark", "typing", "typing.send"];
+  /** What it has heard of messages, and what it was told to say to other people of the account's reading and typing. */
+  readonly receipts = new Map<string, Record<string, unknown>>();
+  readonly hints: Array<Record<string, unknown>> = [];
+  onHint: (hint: Record<string, any>) => Answer | Promise<Answer> = (hint) => ({ ok: true, value: { state: hint["type"] === "read" ? "dispatched" : "accepted", at: 1_760_000_000_000 } });
   readonly asked: Array<Record<string, any>> = [];
   readonly outcomes = new Map<string, "accepted" | "rejected" | "unconfirmed">();
   readonly sending = new Set<string>();
@@ -48,6 +52,7 @@ export class FakeBridge {
   #server: Server | undefined;
   #client: Socket | undefined;
   #seq = 0;
+  #typed = 0;
 
   constructor(readonly account = "mailto:me@example.test") {}
 
@@ -111,6 +116,11 @@ export class FakeBridge {
     this.inbox.set(seq, event);
     this.#say({ type: "event", seq, event });
   }
+  /** Someone types, or stops: told to a client that asked for it and is there, and not kept. */
+  types(sender: string, typing = true, more: Record<string, unknown> = {}): void {
+    const conversation = { id: sender, direct: true, group: null, participants: [sender], member: true, name: null };
+    if (this.#takes.has("presence")) this.#say({ type: "typing", guid: `T${(this.#typed += 1)}`, conversation, sender, typing, at: Date.now(), ...more });
+  }
   leftFiles(): string[] { return readdirSync(this.files); }
   message(guid: string, text: string, more: Record<string, unknown> = {}): void {
     this.arrives({ kind: "message", guid, text, participants: [this.account, "tel:+15550100"], group: null, groupName: null, subject: null, replyTo: null, app: null, link: null, attachments: [], ...more });
@@ -128,6 +138,9 @@ export class FakeBridge {
       this.#takes.add(said.type);
       for (const [seq, event] of this.inbox) if (ASKED_FOR[String(event["kind"])] === said.type) this.#say({ type: "event", seq, event });
     }
+    if (said.type === "presence") this.#takes.add(said.type);
+    if (said.type === "receipts") { const value = this.receipts.get(said.guid); return answer(value ? { ok: true, value } : { ok: false, error: { code: "unknown_message", message: "none" } }); }
+    if (said.type === "read" || said.type === "typing") { this.hints.push(said); return answer(await this.onHint(said)); }
     const unknown: Answer = { ok: false, error: { code: "unknown_conversation", message: "none" } };
     if (said.type === "list") {
       this.asked.push(said);

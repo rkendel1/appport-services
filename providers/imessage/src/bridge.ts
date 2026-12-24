@@ -14,7 +14,7 @@ export interface BridgeStatus {
   readonly registrationNeeded: boolean;
   /** The directory beside the socket in which files change hands. */
   readonly files?: string;
-  /** What it can do to a message that there is already. An earlier bridge does not say, and cannot. */
+  /** What it can do besides sending and receiving. An earlier bridge does not say, and cannot. */
   readonly acts?: readonly string[];
 }
 /** An event as the bridge kept it. `key` names it for good, `seq` in the bridge's own inbox. */
@@ -28,8 +28,14 @@ export interface BridgeEvent {
 export interface BridgeError { readonly code: string; readonly message: string; readonly [field: string]: unknown }
 export type BridgeResult = { readonly ok: true; readonly value: any } | { readonly ok: false; readonly error: BridgeError };
 
+/** Someone types, or stops. Said once, to whoever is there. */
+export interface BridgeTyping { readonly guid: string; readonly conversation: any; readonly sender: string; readonly typing: boolean; readonly at: number | null }
+
 export interface BridgeSink {
   event(seq: number, event: BridgeEvent): void;
+  typing(typing: BridgeTyping): void;
+  /** Nothing is heard from Apple any more, through this bridge or at all. */
+  away(): void;
   log(level: "info" | "warn", message: string): void;
 }
 
@@ -61,6 +67,7 @@ export class Bridge {
     socket.on("close", () => {
       if (this.#status) this.#complain("the bridge went away");
       this.#status = undefined;
+      this.#sink.away();
       // It may have acted on what it was asked; it keeps a record to ask later.
       for (const answer of [...this.#calls.values()]) answer({ ok: false, error: { code: "gone", message: "the bridge went away before it answered" } });
       if (this.#closed) return;
@@ -103,11 +110,13 @@ export class Bridge {
       if (before?.connected !== said.connected) this.#sink.log(said.connected ? "info" : "warn", said.connected ? "connected to Apple" : "not connected to Apple");
       if (said.registrationNeeded && !before?.registrationNeeded) this.#sink.log("warn", "Apple wants the device registered again");
       this.#complaint = "";
-      if (said.type === "hello") for (const type of [...(this.attachments ? ["attachments"] : []), "conversations", ...(said.acts ? ["interactions"] : [])]) this.#socket!.write(`${JSON.stringify({ type })}\n`);
+      if (!said.connected) this.#sink.away();
+      if (said.type === "hello") for (const type of [...(this.attachments ? ["attachments"] : []), "conversations", ...(said.acts ? ["interactions"] : []), ...(said.acts?.includes("typing") ? ["presence"] : [])]) this.#socket!.write(`${JSON.stringify({ type })}\n`);
     } else if (!this.#status) {
       return;
     } else if (said.type === "result") this.#calls.get(said.call)?.(said);
     else if (said.type === "event") this.#sink.event(said.seq, said.event);
+    else if (said.type === "typing") this.#sink.typing(said);
   }
 
   /** Each reason once, not once a second. */

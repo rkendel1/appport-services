@@ -14,8 +14,8 @@ use conversations::{others, strings, uri, Conversations, Said};
 use imsg::apns::{topic_hash, Courier, PushIdentity, RsaPrivateKey, CMD_KEEPALIVE, CMD_KEEPALIVE_ACK};
 use imsg::error::{IMessageError, Result};
 use imsg::message_ops::{
-    parse_balloon, parse_edit_or_unsend, parse_group_op, parse_reaction, parse_url_preview, render_attachment_xml, AttachmentXml, EditOrUnsend, GroupOp,
-    ParticipantChange, Reaction, ReactionPayload,
+    parse_balloon, parse_edit_or_unsend, parse_group_op, parse_reaction, parse_typing, parse_url_preview, render_attachment_xml, AttachmentXml, EditOrUnsend,
+    GroupOp, ParticipantChange, Reaction, ReactionPayload, TypingPayload,
 };
 use imsg::messages::*;
 use imsg::ngm::NgmIdentity;
@@ -41,6 +41,8 @@ use transfer::{Fault, Outgoing, Store};
 pub const PROTOCOL: &str = "appport.imessage-bridge/1";
 const LOOKUP_WAIT: Duration = Duration::from_secs(15);
 const CONFIRM_WAIT: Duration = Duration::from_secs(20);
+/// How long Apple's answer is waited for when the account types, or stops. After that nobody would care.
+const TYPING_WAIT: Duration = Duration::from_secs(5);
 const LINGER: Duration = Duration::from_secs(10);
 const MAX_LINE: u64 = 1_000_000;
 /// A connection that lasted this long was a good one: the next failure starts again with a short wait.
@@ -63,8 +65,8 @@ const MAX_ATTACHMENTS: usize = 50;
 const ASKED_FOR: [&str; 2] = ["attachment", "conversation"];
 /// These were `other` before. A client that does not ask for them still gets that.
 const INTERACTIONS: [&str; 3] = ["reaction", "edit", "unsend"];
-/// What this bridge can do to a message that there is already, for `hello`.
-const ACTS: [&str; 4] = ["react", "reply", "edit", "unsend"];
+/// What this bridge can do besides sending and receiving, for `hello`.
+const ACTS: [&str; 9] = ["react", "reply", "edit", "unsend", "delivery", "read.receipts", "read.mark", "typing", "typing.send"];
 /// Apple's reactions, in its own order. A sticker comes, and is not sent from here.
 const REACTIONS: [&str; 8] = ["love", "like", "dislike", "laugh", "emphasize", "question", "emoji", "sticker"];
 
@@ -95,6 +97,23 @@ enum Then {
     Resolve(Value),
     Send(String),
     Sender(String),
+    Hint(Value, Hint),
+}
+
+/// What passes: said once, because someone asked for it, and never again.
+enum Hint {
+    /// The message with this GUID was read.
+    Read(String),
+    /// The account types in a conversation, or stops. The later of two requests is the one that counts.
+    Typing(TypingPayload, String, u64),
+}
+
+/// It went out, and Apple may still answer.
+struct Typed {
+    guid: String,
+    call: Value,
+    people: Vec<String>,
+    until: Instant,
 }
 
 struct Lookup {
@@ -167,6 +186,14 @@ struct Bridge {
     messages: Messages,
     /// What was read of a conversation, until the event that tells of it is safe.
     heard: Option<Value>,
+    /// What people's devices have said of each message: `{ guid, by: { <address>: { delivered, read, failed } } }`, each
+    /// with Apple's time of it, if it gave one, and when it was heard. For 30 days.
+    receipts: Messages,
+    /// A receipt, until the event that tells of it is safe.
+    noted: Option<Value>,
+    typed: Vec<Typed>,
+    /// The last request about typing in each conversation.
+    typing: HashMap<String, u64>,
     /// Told after the message they came with.
     fresh: Vec<u64>,
     transfers: Arc<Store>,
@@ -257,6 +284,10 @@ impl Bridge {
             conversations: Conversations::open(own.clone(), now_ms()).map_err(disk)?,
             messages: Messages::open(own.join("messages")).map_err(disk)?,
             heard: None,
+            receipts: Messages::open(own.join("receipts")).map_err(disk)?,
+            noted: None,
+            typed: vec![],
+            typing: HashMap::new(),
             fresh: vec![],
             transfers: Arc::new(Store::new(info, local, &STOP)),
             jobs: VecDeque::new(),
@@ -377,6 +408,12 @@ impl Bridge {
                 };
                 self.answer(&call, answer);
             }
+            "receipts" => {
+                let known = self.said_of(&v["guid"].as_str().unwrap_or_default().to_uppercase());
+                self.answer(&call, known);
+            }
+            "read" | "typing" => self.hint(call, &v)?,
+            "presence" => self.takes.push("typing"),
             "interactions" => {
                 self.takes.extend(INTERACTIONS);
                 self.tell_waiting(|k| INTERACTIONS.contains(&k));
@@ -582,6 +619,150 @@ impl Bridge {
         self.look_up(people, Then::Send(guid))
     }
 
+    // ── What passes: that a message was read, and that someone types ─────────────────────────────
+
+    /// Tells the sender of one message that it was read, or everyone in a conversation that the account types or stops.
+    /// Both only ever because a client asked for it. Nothing is kept to be said later, or again.
+    fn hint(&mut self, call: Value, v: &Value) -> Result<()> {
+        let (id, message) = (v["conversation"].as_str().unwrap_or_default().to_string(), v["message"].as_str().unwrap_or_default().to_uppercase());
+        let read = v["type"] == "read";
+        let known = self.conversations.get(&id).cloned();
+        let sender = self.messages.get(&message).and_then(|m| m["sender"].as_str().map(str::to_owned)).unwrap_or_default();
+        let refused = match &known {
+            None => Some(unknown_conversation()),
+            Some(c) if c["member"] == false => Some(not_a_member()),
+            Some(_) if !read => (!v["typing"].is_boolean()).then(|| fail("invalid", "typing needs conversation and whether the account types")),
+            Some(_) => self
+                .refused("read", &message, &id)
+                .or_else(|| (uri(&sender) == uri(&self.me)).then(|| fail("own_message", "the account sent this message itself"))),
+        };
+        let (Some(c), None) = (known, &refused) else {
+            self.answer(&call, Err(refused.unwrap()));
+            return Ok(());
+        };
+        if read {
+            // Its sender and the account's other devices, as imsg's own command does it.
+            return self.look_up(vec![sender, self.me.clone()], Then::Hint(call, Hint::Read(message)));
+        }
+        let to = strings(&c["participants"]);
+        let payload = TypingPayload {
+            is_typing: v["typing"] == true,
+            participants: self.everyone(&to),
+            group_id: c["group"].as_str().filter(|_| c["direct"] == false).map(str::to_owned),
+            guid: None,
+        };
+        let n = self.typing.entry(id.clone()).or_default();
+        *n += 1;
+        let hint = Hint::Typing(payload, id, *n);
+        self.look_up(to, Then::Hint(call, hint))
+    }
+
+    fn send_hint(&mut self, call: Value, hint: Hint, people: Vec<String>, targets: Vec<DeviceTarget>) -> Result<()> {
+        let me = uri(&self.me);
+        let without: Vec<&String> = people.iter().filter(|who| uri(who) != me && !targets.iter().any(|t| t.participant == **who)).collect();
+        let late = matches!(&hint, Hint::Typing(_, id, n) if self.typing[id] > *n);
+        let (Some(m), true, false, false) = (&mut self.m, self.connected, late, targets.is_empty() || !without.is_empty()) else {
+            let error = match (self.connected, late) {
+                (false, _) => fail("not_connected", "the connection to Apple was lost"),
+                (_, true) => fail("superseded", "the account was said to type, or to stop, once more meanwhile"),
+                _ => json!({ "code": "not_reachable", "message": "not everyone can receive iMessage", "handles": without }),
+            };
+            self.answer(&call, Err(error));
+            return Ok(());
+        };
+        let written = match &hint {
+            Hint::Read(guid) => m.send_receipt_with_self_sync(102, guid, &targets).map(|()| None),
+            Hint::Typing(payload, ..) => m.send_typing(payload, &targets).map(Some),
+        };
+        self.save_sessions()?;
+        match written {
+            Ok(Some(guid)) => self.typed.push(Typed { guid, call, people, until: Instant::now() + TYPING_WAIT }),
+            Ok(None) => {
+                // An answer of Apple would name the message, as one to "delivered" does: nobody could tell which it is to.
+                let Hint::Read(guid) = &hint else { unreachable!() };
+                self.note_receipt(guid, &me, "read", json!({ "at": null, "heard": now_ms(), "here": true }));
+                self.remember()?;
+                self.answer(&call, Ok(json!({ "state": "dispatched", "at": now_ms() })));
+            }
+            Err(e @ (IMessageError::Io(_) | IMessageError::Network(_))) => {
+                self.answer(&call, Err(fail("unconfirmed", "the connection to Apple broke while this was written to it")));
+                return Err(e);
+            }
+            Err(e) => self.answer(&call, Err(fail("not_sent", &e.to_string()))),
+        }
+        Ok(())
+    }
+
+    /// Apple has taken it, or refused it, or not said.
+    fn told_typing(&mut self, t: Typed, status: Option<i64>) -> Result<()> {
+        let answer = match status {
+            None => Ok(json!({ "state": "dispatched", "at": now_ms() })),
+            Some(0) => Ok(json!({ "state": "accepted", "at": now_ms() })),
+            Some(status) => {
+                // Not again by itself. Whoever asks again gets the keys looked up again.
+                let stale: Vec<Vec<u8>> = self.peers.values().filter(|p| t.people.contains(&p.participant)).map(|p| p.push_token.clone()).collect();
+                self.forget(&stale)?;
+                Err(json!({ "code": "rejected", "message": "Apple refused it", "status": status }))
+            }
+        };
+        self.answer(&t.call, answer);
+        Ok(())
+    }
+
+    /// Notes what `by` says of a message, to be written down by `remember`. Whether it is new: a person with several
+    /// devices says the same from each.
+    fn note_receipt(&mut self, guid: &str, by: &str, what: &str, how: Value) -> bool {
+        let mut known = self.receipts.get(guid).unwrap_or_else(|| json!({ "guid": guid, "by": {} }));
+        let new = known["by"][by][what].is_null();
+        if new {
+            known["by"][by][what] = how;
+            self.noted = Some(known);
+        }
+        new
+    }
+
+    /// Where a message was said, or what was done to one.
+    fn conversation_of(&self, guid: &str) -> Option<&Value> {
+        let about = self.sent(guid).and_then(|s| s["act"]["message"].as_str().map(str::to_owned));
+        let m = self.messages.get(about.as_deref().unwrap_or(guid))?;
+        self.conversations.get(m["conversation"].as_str()?)
+    }
+
+    /// All that is known of what became of a message: whom it went to, whether Apple took it, and what people's devices
+    /// have said of it. What nothing was heard of is not in here.
+    fn said_of(&self, guid: &str) -> std::result::Result<Value, Value> {
+        let guid = &self.asked_as(guid.into());
+        let sending = |s: &Sending| json!({ "to": s.to, "group": s.msg.group_id, "name": s.msg.group_name, "direct": s.to.len() < 2 && s.group.is_none(), "state": "sending" });
+        let sent = self.sent(guid).or_else(|| self.sending.get(guid).map(sending));
+        let message = self.messages.get(guid);
+        if sent.is_none() && message.is_none() {
+            return Err(fail("unknown_message", "nothing is known of this message here"));
+        }
+        let by = self.receipts.get(guid).map(|r| r["by"].clone()).unwrap_or(json!({}));
+        Ok(json!({ "sent": sent, "sender": message.map(|m| m["sender"].clone()), "conversation": self.conversation_of(guid), "by": by }))
+    }
+
+    /// Someone types, or has stopped. Told to a client that asked for it, if one is there now, and to nobody later.
+    fn someone_types(&mut self, outer: &Dictionary, plain: &[u8], guid: &str, sender: &str) {
+        let Ok(t) = parse_typing(plain) else { return };
+        let (me, by, from) = (uri(&self.me), uri(sender), sender.to_string());
+        let others = others(t.participants.iter().chain([&from]), &me);
+        let group = t.group_id.filter(|g| !g.is_empty()).map(|g| format!("group:{g}"));
+        let known = group.as_ref().and_then(|g| self.conversations.get(g)).or_else(|| self.conversations.get(others.first().filter(|_| others.len() == 1)?));
+        let conversation = match (known, group) {
+            // As with a reaction: only who is in a conversation can be typing in it.
+            (Some(c), _) if c["member"] == false || !strings(&c["participants"]).contains(&by) => return,
+            (Some(c), _) => c.clone(),
+            // Nothing was said in it yet. That someone types does not make it one that is known.
+            (None, _) if others.len() == 1 => json!({ "id": others[0], "direct": true, "participants": others }),
+            (None, Some(group)) => json!({ "id": group, "direct": false, "participants": others }),
+            (None, None) => return,
+        };
+        if by != me && self.takes.contains(&"typing") {
+            self.tell(json!({ "type": "typing", "guid": guid, "conversation": conversation, "sender": sender, "typing": t.is_typing, "at": sent_at(outer) }));
+        }
+    }
+
     /// Whoever takes a message back takes it out of what waits here too, with its attachments and their keys.
     fn withdraw(&mut self, m: &Value) -> Result<()> {
         let taken = taken_back(m);
@@ -634,6 +815,7 @@ impl Bridge {
     }
 
     fn remember(&mut self) -> Result<()> {
+        self.noted.take().map_or(Ok(()), |r| self.receipts.put(&r)).map_err(disk)?;
         self.heard.take().map_or(Ok(()), |c| self.conversations.put(c).map_err(disk))
     }
 
@@ -1056,7 +1238,8 @@ impl Bridge {
                 let value = uris.iter().map(|u| json!({ "handle": u, "devices": devices(u) })).collect();
                 self.answer(&call, Ok(value));
             }
-            (Then::Resolve(call), Err(error)) => self.answer(&call, Err(error)),
+            (Then::Resolve(call) | Then::Hint(call, _), Err(error)) => self.answer(&call, Err(error)),
+            (Then::Hint(call, hint), Ok((uris, targets))) => self.send_hint(call, hint, uris, targets)?,
             (Then::Send(guid), Ok((_, targets))) => self.dispatch(&guid, targets)?,
             (Then::Send(guid), Err(error)) => match self.sent(&guid) {
                 Some(_) => self.settle(&guid, "unconfirmed", None)?,
@@ -1155,8 +1338,8 @@ impl Bridge {
                     continue;
                 }
             }
-            // Decoded before the bridge stopped: reading it again only brings the session up to date.
-            let decoded = self.inbox.ready.contains_key(&seq);
+            // Decoded before the bridge stopped, and perhaps taken since: reading it again only brings the session up to date.
+            let decoded = self.inbox.ready.contains_key(&seq) || self.inbox.has(&key(&d));
             let looked = self.asked.remove(&sender).is_some();
             let event = self.read(&d, &sender)?.filter(|_| !decoded);
             if event.as_ref().is_some_and(|e| e["kind"] == "unreadable") && !looked {
@@ -1215,14 +1398,24 @@ impl Bridge {
                 Ok(None)
             }
             101 | 102 => {
-                let guid = self.asked_as(guid);
+                let (guid, what, by) = (self.asked_as(guid), if command == 101 { "delivered" } else { "read" }, uri(sender));
+                let own = by == uri(&self.me);
                 // A receipt for our message proves that it went out, even if its confirmation was lost.
-                if sender != self.me {
+                if !own {
                     self.settle(&guid, "accepted", None)?;
                 }
-                Ok(Some(json!({ "kind": if command == 101 { "delivered" } else { "read" }, "guid": guid, "by": sender })))
+                // That another device of the account has it says nothing of whoever it was sent to.
+                let new = !(own && command == 101) && self.note_receipt(&guid, &by, what, json!({ "at": sent_at(d), "heard": now_ms() }));
+                Ok(new.then(|| json!({ "kind": what, "guid": guid, "by": sender, "conversation": self.conversation_of(&guid) })))
             }
             120 | 130 => {
+                // It names a message that could not be taken. Whose device it was is known only if it says so.
+                let about = data(d, "fU").map(uuid_string).or_else(|| get(d, "fU").map(str::to_owned)).filter(|_| command == 120 && !sender.is_empty());
+                if let Some(about) = about.filter(|_| uri(sender) != uri(&self.me)) {
+                    let how = json!({ "at": sent_at(d), "heard": now_ms(), "status": d.get("fR").and_then(P::as_signed_integer) });
+                    let about = self.asked_as(about.to_uppercase());
+                    self.note_receipt(&about, &uri(sender), "failed", how);
+                }
                 // That device cannot open what we seal for it: start again with it next time.
                 self.forget(&[token])?;
                 Ok(None)
@@ -1258,7 +1451,10 @@ impl Bridge {
                 return Ok(self.revised(outer, &plain, guid, sender)?.or(other(what)?));
             }
             190 => return Ok(self.regrouped(outer, &plain, sender)?.or(other("group")?)),
-            _ if d.contains_key("typing") => return Ok(None),
+            _ if d.contains_key("typing") => {
+                self.someone_types(outer, &plain, guid, sender);
+                return Ok(None);
+            }
             _ if d.contains_key("amt") => return Ok(self.reacted(&plain, guid, sender).or(other("reaction")?)),
             _ => {}
         }
@@ -1413,6 +1609,10 @@ impl Bridge {
     }
 
     fn confirmed(&mut self, guid: &str, status: i64) -> Result<()> {
+        if let Some(i) = self.typed.iter().position(|t| t.guid == guid) {
+            let typed = self.typed.remove(i);
+            return self.told_typing(typed, Some(status));
+        }
         let guid = &self.asked_as(guid.into());
         let Some(s) = self.sending.get_mut(guid) else {
             // Answered as unconfirmed, or sent before a restart: now it is known.
@@ -1500,6 +1700,7 @@ impl Bridge {
     fn tidy(&mut self) -> Result<()> {
         prune(&self.own.join("sent"), KEEP);
         prune(&self.own.join("messages"), KEEP);
+        prune(&self.own.join("receipts"), KEEP);
         prune(&self.own.join("attachments"), KEEP);
         prune(&self.files, KEEP_FILES);
         prune(&self.own.join("conversations"), KEEP_CONVERSATIONS);
@@ -1521,6 +1722,10 @@ impl Bridge {
         }
         for id in self.asks.iter().filter(|(_, a)| a.0 <= now).map(|(i, _)| *i).collect::<Vec<_>>() {
             let _ = self.asks.remove(&id).unwrap().1.send(Err(Fault("unavailable", "Apple did not answer".into())));
+        }
+        while let Some(i) = self.typed.iter().position(|t| t.until <= now || !self.connected) {
+            let typed = self.typed.remove(i);
+            self.told_typing(typed, None)?;
         }
         let late: Vec<(String, bool)> = self.sending.iter().filter(|(_, s)| s.until <= now).map(|(g, s)| (g.clone(), s.answered)).collect();
         for (guid, answered) in late {
@@ -1715,7 +1920,7 @@ fn work(b: &mut Bridge, rx: &Receiver<In>, keepalive: Duration, connect: impl Fn
         if STOP.load(Ordering::Relaxed) {
             // Nothing new is begun. What was handed to Apple may still be confirmed; a transfer ends by itself.
             b.jobs.clear();
-            let busy = b.running > 0 || b.sending.values().any(|s| !s.answered);
+            let busy = b.running > 0 || !b.typed.is_empty() || b.sending.values().any(|s| !s.answered);
             if !busy || stopping.get_or_insert_with(Instant::now).elapsed() > STOP_WAIT {
                 eprintln!("told to stop");
                 return if b.m.is_some() { b.save_sessions() } else { Ok(()) };

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node host.mjs",
-    "test": "node --test slice.test.mjs files.test.mjs conversations.test.mjs interactions.test.mjs"
+    "test": "node --test slice.test.mjs files.test.mjs conversations.test.mjs interactions.test.mjs presence.test.mjs"
   },
   "dependencies": {
     "@appport/authorization": "1.4.2",

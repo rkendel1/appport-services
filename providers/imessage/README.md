@@ -1,6 +1,6 @@
 # @appport/imessage
 
-iMessage as an AppPort provider: an application or agent finds it in the manifest, sends messages and files, reacts to them, answers, edits and takes back, reads conversations and manages groups, each with a permission of its own, and receives messages, what is done to them, attachments, receipts and changes of groups as events. How Apple is reached is in the operator's configuration and nowhere else.
+iMessage as an AppPort provider: an application or agent finds it in the manifest, sends messages and files, reacts to them, answers, edits and takes back, reads conversations and manages groups, each with a permission of its own, and receives messages, what is done to them, attachments, receipts and changes of groups as events. It can see who has a message, who read it and who types, and say so for the account. How Apple is reached is in the operator's configuration and nowhere else.
 
 It is an ordinary `appport.provider/2` provider for AppPort Services or any other AppPort host. It holds no Apple credential: each account is connected by a separate [bridge process](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage), which has its own license.
 
@@ -53,7 +53,7 @@ The account needs a `tenant`, because files belong to one. The host must be able
 
 | Capability | Permission | |
 |---|---|---|
-| `imessage.accounts.list` | `imessage.read` | The accounts, whether each is `connected`, `disconnected` or `registration_needed`, and [what can be done to messages](#what-is-done-to-a-message) with it now |
+| `imessage.accounts.list` | `imessage.read` | The accounts, whether each is `connected`, `disconnected` or `registration_needed`, and [what else can be done](#what-works-now) with it now |
 | `imessage.recipients.resolve` | `imessage.recipients.resolve` | Whether people can receive iMessage, by phone number or email address, and the handle each has here. Asks Apple, sends nothing to them |
 | `imessage.messages.send` | `imessage.send` | A message `to` one person, or to 2 to 31 as a group, or into a `conversation` by its id: a text, and with `imessageProvider` up to 10 `attachments`, or both. Needs an idempotency key |
 | `imessage.messages.reply` | `imessage.messages.reply` | [Answers one message](#what-is-done-to-a-message), with a text, and with `imessageProvider` attachments. Needs an idempotency key, like the next three |
@@ -61,6 +61,11 @@ The account needs a `tenant`, because files belong to one. The host must be able
 | `imessage.messages.edit` | `imessage.messages.edit` | Changes the text of a message that the account sent |
 | `imessage.messages.unsend` | `imessage.messages.unsend` | Takes a message back that the account sent |
 | `imessage.messages.status` | `imessage.send` | What became of a message that you sent, by its idempotency key: for when `send` could not tell. With `capability`, of anything else here that needs such a key |
+| `imessage.messages.delivery` | `imessage.messages.delivery` | [Who has a message](#who-has-it-who-read-it-who-types) that you sent, person by person |
+| `imessage.messages.read.receipts` | `imessage.messages.read.receipts` | Who has said that they read a message, person by person, and whether the account has |
+| `imessage.messages.read.mark` | `imessage.messages.read.mark` | Tells a message's sender that the account has read it. Needs an idempotency key |
+| `imessage.presence.typing` | `imessage.presence.typing` | Who types to the account now, and waits up to 25 seconds for a change |
+| `imessage.presence.typing.start`, `.stop` | `imessage.presence.typing.send` | Shows people that the account types, or has stopped. Needs an idempotency key |
 | `imessage.conversations.list` | `imessage.conversations.read` | The conversations [that this account's device has seen](#conversations), the last heard of first; `kind`, `limit`, `cursor` |
 | `imessage.conversations.get` | `imessage.conversations.read` | One of them: kind, name, how many are in it, whether the account still is, Apple's id of it |
 | `imessage.conversations.participants` | `imessage.participants.read` | Who is in it |
@@ -91,7 +96,7 @@ An attachment is a file of the application that the caller may read, by the `Blo
 | Its files are with Apple | Not reported by itself. Nobody can see them before the message, and it says nothing about delivery |
 | Handed to Apple, no answer yet | `imessage.messages.status`: `sending`, or `unconfirmed` once the bridge has stopped waiting |
 | Accepted by Apple | `send` answers `accepted` |
-| On a recipient's device | The event `imessage.message.delivered` |
+| On a recipient's device | The event `imessage.message.delivered`, or [`imessage.messages.delivery`](#who-has-it-who-read-it-who-types) |
 
 | When it fails | What happened |
 |---|---|
@@ -102,6 +107,7 @@ An attachment is a file of the application that the caller may read, by the `Blo
 | `imessage.UNKNOWN_CONVERSATION`, `imessage.NOT_A_MEMBER` | This account's device has seen nothing of the conversation, or the account is no longer in it. Nothing was sent |
 | `imessage.NOT_A_GROUP`, `imessage.ALREADY_IN_GROUP`, `imessage.NOT_IN_GROUP`, `imessage.GROUP_TOO_SMALL`, `imessage.GROUP_TOO_LARGE`, `imessage.BUSY` | [A change of a group](#groups) that cannot be made as things are. Nothing was sent |
 | `imessage.NOT_OFFERED`, `imessage.UNKNOWN_MESSAGE`, `imessage.MESSAGE_UNSENT`, `imessage.NOT_OWN_MESSAGE`, `imessage.UNSUPPORTED_MESSAGE`, `imessage.TOO_LATE`, `imessage.EDITED_TOO_OFTEN`, `imessage.REACTION_NOT_SUPPORTED` | [What cannot be done to a message](#when-it-cannot-be-done). Nothing was sent |
+| `imessage.OWN_MESSAGE`, `imessage.SUPERSEDED` | [The account wrote it itself; another call about typing came later](#saying-it-for-the-account). Nothing was sent |
 | `imessage.REJECTED` | Apple refused it |
 | An unknown outcome (`effect_outcome_unknown` in Services) | It may have been sent, or still be on its way. It is not sent again by itself. Ask `imessage.messages.status` with the same key: after `not_sent`, send it with a **new** key. For the host's own records, the provider's `verify` does the same |
 
@@ -119,6 +125,11 @@ None of these comes with another. `imessage.send` lets a client answer in a grou
 | `imessage.recipients.resolve` | Ask Apple whether someone has iMessage |
 | `imessage.send` | Write to anyone, and into any conversation of the account by its id |
 | `imessage.messages.reply`, `.react`, `.edit`, `.unsend` | Do that, and nothing else. Whoever may reply can write into any conversation of the account in which it knows of a message |
+| `imessage.messages.delivery` | See who has a message that the account sent, by its id. That says nothing of reading |
+| `imessage.messages.read.receipts` | See who read it, and whether the account read one |
+| `imessage.messages.read.mark` | Tell people that the account has read what they wrote |
+| `imessage.presence.typing` | See who types |
+| `imessage.presence.typing.send` | Show people that the account types |
 | `imessage.receive` | Get the events: messages with their senders and participants, what is done to them, receipts, and what happens to groups |
 | `imessage.conversations.read` | See which conversations there are. The id of one with a single person is that person's handle |
 | `imessage.participants.read` | See who is in a conversation |
@@ -131,7 +142,7 @@ AppPort Services passes `account` and `conversation` to the policy, so a grant c
 ## What is done to a message
 
 ```ts
-const { interactions } = (await client.call("imessage.accounts.list", {})).items[0];   // { react: "available", reply: "available", edit: "available", unsend: "available" }
+const { interactions } = (await client.call("imessage.accounts.list", {})).items[0];   // { react: "available", reply: "available", … }
 const target = { account: "support", conversation: "tel:+15551234567", message: "3746A8AD-…" };
 await client.call("imessage.messages.react", { ...target, reaction: "love" }, { idempotencyKey: "thanks-41" });
 await client.call("imessage.messages.reply", { ...target, text: "On its way." }, { idempotencyKey: "answer-41" });
@@ -161,7 +172,9 @@ The times are [Apple's](https://support.apple.com/guide/iphone/unsend-or-edit-me
 | **Not right now**: the account or its bridge is away | `interactions.<what>`: `disconnected`. A call is refused with `imessage.UNAVAILABLE`, which may be tried again |
 | Works | `available` |
 
-The bridge says what it can do each time it is connected to, so this follows it while everything runs. Sending, receiving, conversations and attachments do not depend on any of the four. None of them needs a Mac's Messages, a helper inside it, or System Integrity Protection switched off: [why not](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IMESSAGE.md#reactions-replies-edits-and-taking-back).
+`<what>` is the last part of the permission: `react`, `reply`, `edit`, `unsend`, `delivery`, `read.receipts`, `read.mark`, `typing` or `typing.send`. `delivery` and `read.receipts` stay `available` while Apple is away, because what was heard is kept here.
+
+The bridge says what it can do each time it is connected to, so this follows it while everything runs. Sending, receiving, conversations and attachments do not depend on any of them, nor does one of them on another. None of them needs a Mac's Messages, a helper inside it, or System Integrity Protection switched off: [why not](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IMESSAGE.md#reactions-replies-edits-and-taking-back).
 
 ### When it cannot be done
 
@@ -174,6 +187,65 @@ The bridge says what it can do each time it is connected to, so this follows it 
 | `TOO_LATE`, `EDITED_TOO_OFTEN` | Apple's limits |
 | `REACTION_NOT_SUPPORTED` | Not everyone in `recipients` has a device that shows any emoji |
 | `BUSY` | Something else is being done to it |
+
+## Who has it, who read it, who types
+
+```ts
+const { sending, participants } = await client.call("imessage.messages.delivery", { account: "support", message: sent.id });
+// sending: { status: "accepted", at, source: "apple" }
+// participants: [{ participant: "tel:+15551234567", addressed: true, state: "delivered", at, observedAt },
+//                { participant: "mailto:ann@example.com", addressed: true, state: "unknown" }]
+```
+
+| | What it says, and by whose word |
+|---|---|
+| `sending.status` | Between the account and Apple: `sending`, `unconfirmed` (handed over, no answer), `accepted`, `rejected`. `source` is `apple`, or `device`: Apple's answer was lost, and someone's device has the message all the same |
+| `participants[].state` in `delivery` | `delivered`: a device of theirs has it. `failed`: one said that it could not take it, with a `code`, and none that it has it. `unknown`: none has said anything |
+| `participants[].state` in `read.receipts` | `read`, or `unknown`. **Not "unread"**: people decide in Messages whether they send read receipts, and nothing tells who does |
+| `own` in `read.receipts`, for a message from someone else | Whether the account read it: `here`, over AppPort, or on another device that says so. What was read in Messages on an iPhone or a Mac is not told to this device |
+| `at`, `observedAt` | Apple's time of it, left out if there is none; and when it was heard here |
+
+- **There is no answer for a group.** Each person has their own, and one person's says nothing of the others.
+- **A person is an address.** If someone was written to at a number and their device answers from an email address, the number stays `unknown` and the address is there with `addressed: false`. Nothing says that they are one person.
+- **Each of the two says only its own.** Someone who read a message and of whom no delivery was heard is `unknown` in `delivery`.
+- **Nothing is sent again** because something is `unknown`, and asking tells nobody anything.
+- `delivery` is for what the account sent over AppPort, also for a reaction or an edit by its `id`. Both know a message for 30 days.
+
+The same comes as events, once for each person: `imessage.message.delivered` and `imessage.message.read`. An event can come before the call that sent the message has answered.
+
+### Typing
+
+```ts
+let { typing, cursor } = await client.call("imessage.presence.typing", { account: "support" });          // who types now
+const page = await client.call("imessage.presence.typing", { account: "support", cursor, waitMs: 20_000 }); // and what changes
+// page.events: [{ type: "presence.typing.started", data: { conversation, participant, expiresAt }, … }]
+```
+
+It is so now, or not at all. Nothing of it is written down, waits for an application that is away, or is told later.
+
+| Someone stops, with `reason` | |
+|---|---|
+| `stopped` | Their device said so |
+| `expired` | Nothing more was heard for `typingSeconds` (5 to 600, default 60) after the last start. What Apple's devices do about that is not known, so the time is a choice: set it in the provider's configuration |
+| `disconnected` | The account lost its connection, or its bridge. Nobody knows, so nobody is said to type. After it is back, only what is new counts |
+
+`observing: false` means that nothing would be heard now, so an empty list says nothing. Starts and stops are ordered by Apple's time, and repeats are left out. A message from someone does not end their typing here, because Apple does not say that it does; an application may well hide its indicator then.
+
+To subscribe instead, declare `imessagePresenceEvents` and run `publishImessagePresence` for each account. They need `imessage.presence.typing`, not `imessage.receive`, and are never among the events of `imessage.events.read`. **If the application has an event log, give it `withoutPresence(log)`**: AppPort writes every event of an application there, and these are not to be read afterwards.
+
+```ts
+createApplication({ events: [...imessageEvents, ...imessagePresenceEvents], eventLog: withoutPresence(log), /* … */ });
+void publishImessagePresence({ account: "support", read: (input) => call("imessage.presence.typing", input), emit: (e) => application.emit(e), signal });
+```
+
+### Saying it for the account
+
+| | |
+|---|---|
+| `imessage.messages.read.mark` | Tells the sender of one message, and the account's other devices, that it was read. `status: "dispatched"`: it went out. Nobody says more than that. What the owner has set in Messages about read receipts is not known here, and not looked at: **asking for it is the decision** |
+| `imessage.presence.typing.start`, `.stop` | Shows everyone in the conversation that the account types, or has stopped. `accepted`: Apple took it. `dispatched`: Apple did not answer in 5 seconds. **Whoever starts has to stop.** Sending a message does not do it, nor does this provider by itself |
+
+Neither ever happens because of something else: not by receiving a message, taking an event, or looking who read what. Neither is tried again; an unknown outcome stays one, because nobody can say afterwards. `OWN_MESSAGE`: the account wrote that message. `SUPERSEDED`: another call about typing in this conversation came while this one was on its way, and the later one counts.
 
 ## Conversations
 
@@ -229,7 +301,7 @@ void publishImessageEvents({ read: (input) => call("imessage.events.read", input
 |---|---|
 | `imessage.message.received` | `id, conversation, sender, recipients, at, text, subject?, replyTo?, effect?, link?` (`url, title?, summary?, siteName?`), `attachments[]` (`id?, name, mimeType?, size?`). `replyTo` is the id of the message it answers. `unsentAt?`: it was taken back before it was handed over, and what was taken back is not in it |
 | `imessage.message.sent` | The same, for what the account's owner sent from another device |
-| `imessage.message.delivered`, `imessage.message.read` | `message` (its id), `by` |
+| `imessage.message.delivered`, `imessage.message.read` | `message` (its id), `by`, `conversation?`. `read` also has `own`: the account's owner read what someone sent, and no recipient did |
 | `imessage.message.reaction` | `id, message, sender, reaction, emoji?, added, conversation?, sentAt?, part?`. `added: false`: it was taken away. `reaction` can also be `sticker` |
 | `imessage.message.edited` | `id, message, sender, text?, conversation?, sentAt?, part?`: what it says now. Without `text`, it says something else that cannot be read here |
 | `imessage.message.unsent` | `id, message, sender, whole?, conversation?, sentAt?, part?`. What it said is not told |
@@ -240,9 +312,10 @@ void publishImessageEvents({ read: (input) => call("imessage.events.read", input
 | `imessage.conversation.members.changed` | `added`, `removed`: handles, the account's own among them if it was added or removed |
 | `imessage.participant.discovered` | `participant`: someone not seen in any of the account's conversations before |
 | `imessage.attachment.received` * | The attachment, below, with `status: "stored"` and its `file` |
+| `imessage.presence.typing.started`, `.stopped` ** | `conversation, participant`, and `expiresAt` or `reason`. With `imessage.presence.typing`, [and not kept](#typing) |
 | `imessage.attachment.failed` * | The same with `status: "failed"` and `failure: { reason, retryable }` |
 
-\* Declare `imessageAttachmentEvents` too.
+\* Declare `imessageAttachmentEvents` too. \*\* Declare `imessagePresenceEvents` too, and see [Typing](#typing).
 
 The four about conversations also have `conversation` as it is after the event, `member` (is the account in it), `source`, `by` (whose message or change it was) and `details` with Apple's group id. `source` is `message`, `change` (someone changed the group) or `request` (this account did, over AppPort). A group that the account began is `discovered` with the source `request`. For any other, nobody can tell a new group from an old one that is new here.
 
@@ -282,7 +355,15 @@ A person can write from an address when you wrote to their number. That is anoth
 
 ## Not in this version
 
-Sending effects, typing or read receipts; message history. imsg implements several of them; none is offered until it has been carried through this path and tested. Looked at for what is done to messages, and left out:
+Sending effects; message history. imsg implements the first; it is not offered until it has been carried through this path and tested. Looked at for delivery, read receipts and typing, and left out because imsg has no code for it ([what it has](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IMESSAGE.md#delivery-read-receipts-and-typing)):
+
+- **Switching read receipts on or off**, for the account or for a conversation, and seeing how they are set.
+- **Marking a whole conversation read.** `read.mark` is for one message.
+- **What the owner has read in Messages** on their iPhone or Mac.
+- **One answer for a whole group.** It would be made up.
+- That an audio message was played, or something that expires was saved. imsg reads and sends these; they were not asked for.
+
+Looked at for what is done to messages, and left out:
 
 - **Deleting a message** from the account's own devices, for a while or for good. imsg's documentation names Apple's command for it, and its code has nothing for it. So nothing here can delete, and no failure to take a message back turns into a deletion.
 - **Reacting to a certain part of a message, and stickers.** imsg can send both; the first would need an application to know Apple's numbering of the parts. Received stickers are told as such, without the picture.
@@ -314,6 +395,6 @@ runs the provider against a stand-in for the bridge. With the real bridge, a loc
 npm run build && cd examples/host && npm ci && npm test
 ```
 
-which needs [the bridge's test programs](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage#tests) and, for the host with attachments, `npm ci && npm run build` at the root of the repository. With a real account and a person who answers: [`live.mjs`](examples/host/live.mjs), then [`live-files.mjs`](examples/host/live-files.mjs) for attachments and, with three people, [`live-conversations.mjs`](examples/host/live-conversations.mjs) for groups. [`live-interactions.mjs`](examples/host/live-interactions.mjs) does it for reactions, replies, edits and taking back. What it costs: [`measure.mjs`](examples/host/measure.mjs).
+which needs [the bridge's test programs](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage#tests) and, for the host with attachments, `npm ci && npm run build` at the root of the repository. With a real account and a person who answers: [`live.mjs`](examples/host/live.mjs), then [`live-files.mjs`](examples/host/live-files.mjs) for attachments and, with three people, [`live-conversations.mjs`](examples/host/live-conversations.mjs) for groups. [`live-interactions.mjs`](examples/host/live-interactions.mjs) does it for reactions, replies, edits and taking back, and [`live-presence.mjs`](examples/host/live-presence.mjs), with two people, for delivery, read receipts and typing. What it costs: [`measure.mjs`](examples/host/measure.mjs).
 
 Apache-2.0. The bridge is not.

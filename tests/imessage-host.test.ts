@@ -201,3 +201,58 @@ test('what is done to messages through Services: each its own grant, every refus
   assert.doesNotMatch(JSON.stringify([s.log, calls]), /private|ann@/);
   await s.app.integrations!.close();
 });
+
+test('delivery, read receipts and typing through Services: each its own grant, each person for themselves, and what passes in no record', async (t) => {
+  const support = await new FakeBridge().up();
+  t.after(() => support.leave());
+  const [ann, ben, board, target] = ['mailto:ann@example.test', 'tel:+15550101', 'group:GID-Board', '11111111-1111-4111-8111-111111111111'];
+  support.knows(board, [ann, ben]);
+  const at = 1_760_000_000_000;
+  support.receipts.set(target, { sent: { guid: target, to: [ann, ben], group: 'GID-Board', name: null, direct: false, state: 'accepted', status: 0, at }, sender: 'mailto:me@example.test', conversation: null, by: { [ann]: { delivered: { at, heard: at }, read: { at, heard: at } } } });
+  const s = await scene({ support: support.socket });
+  const calls: Record<string, [string, object, string?]> = {
+    delivery: ['imessage.messages.delivery', { message: target }], receipts: ['imessage.messages.read.receipts', { message: target }], mark: ['imessage.messages.read.mark', { conversation: board, message: target }, 'm'],
+    typing: ['imessage.presence.typing', {}], start: ['imessage.presence.typing.start', { conversation: board }, 's'], stop: ['imessage.presence.typing.stop', { conversation: board }, 'p'],
+  };
+  const call = (claims: PrincipalClaims, what: string, more: object = {}, key?: string) => s.call(claims, calls[what]![0], { account: 'support', ...calls[what]![1], ...more }, key ?? calls[what]![2]);
+  // Whoever writes, and whoever takes the events, sees none of it and says none of it. Nor does one of them bring another.
+  await s.authority.grant({ subject: 'writer', capability: 'imessage.messages.send' });
+  for (const what of Object.keys(calls)) for (const subject of ['writer', 'reader']) await assert.rejects(call(who(subject), what), failed('DENIED'), what);
+  for (const what of Object.keys(calls)) await s.authority.grant({ subject: `only-${what}`, capability: calls[what]![0], ...(calls[what]![2] ? { attributes: { 'input.conversation': board } } : {}) });
+  for (const one of Object.keys(calls)) for (const what of Object.keys(calls)) if (one !== what) await assert.rejects(call(who(`only-${one}`), what), failed('DENIED'), `${one} is not ${what}`);
+  await assert.rejects(call(who('only-mark'), 'mark', { conversation: ann }), failed('DENIED'), 'another conversation');
+  assert.deepEqual(support.hints, []);
+
+  assert.deepEqual((await call(who('only-delivery'), 'delivery')).participants.map((p: any) => [p.participant, p.state]), [[ann, 'delivered'], [ben, 'unknown']]);
+  assert.deepEqual((await call(who('only-receipts'), 'receipts')).participants.map((p: any) => [p.participant, p.state]), [[ann, 'read'], [ben, 'unknown']]);
+  assert.deepEqual([(await call(who('only-mark'), 'mark')).status, (await call(who('only-start'), 'start')).status, (await call(who('only-stop'), 'stop')).typing], ['dispatched', 'accepted', false]);
+  assert.deepEqual(support.hints.map((h) => h['type']), ['read', 'typing', 'typing']);
+  const { cursor } = await call(who('only-typing'), 'typing');
+  support.types(ann);
+  const page = await call(who('only-typing'), 'typing', { cursor, waitMs: 3000 });
+  assert.deepEqual([page.observing, page.typing[0].participant, page.events.map((e: any) => e.type)], [true, ann, ['presence.typing.started']]);
+
+  // Refused under the provider's own code; not known, and then not tried again, under AppPort's.
+  for (const [said, reason] of [['own_message', 'OWN_MESSAGE'], ['message_unsent', 'MESSAGE_UNSENT'], ['not_reachable', 'NOT_REACHABLE']] as const) {
+    support.onHint = () => ({ ok: false, error: { code: said, message: 'why it is so' } });
+    await assert.rejects(call(who('only-mark'), 'mark', {}, said), (e) => e instanceof IntegrationError && e.details.reason === `imessage.${reason}`, said);
+  }
+  support.onHint = () => ({ ok: false, error: { code: 'superseded', message: 'meanwhile' } });
+  await assert.rejects(call(who('only-start'), 'start', {}, 'late'), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.SUPERSEDED');
+  support.onHint = () => ({ ok: false, error: { code: 'unconfirmed', message: 'it broke' } });
+  await assert.rejects(call(who('only-start'), 'start', {}, 'lost'), (e) => e instanceof IntegrationError && e.details.reason === 'effect_outcome_unknown');
+  const hints = support.hints.length;
+  await assert.rejects(call(who('only-start'), 'start', {}, 'lost'), (e) => e instanceof IntegrationError);
+  assert.equal(support.hints.length, hints);
+  await assert.rejects(call(who('only-delivery'), 'delivery', { message: 'other' }), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.UNKNOWN_MESSAGE');
+  // A host whose bridge offers none of it says so, and goes on.
+  support.acts = ['react', 'reply', 'edit', 'unsend'];
+  support.say();
+  await until('it to be said', async () => (await s.call(clerk, 'imessage.accounts.list')).items[0].interactions.typing === 'unavailable');
+  for (const what of Object.keys(calls)) await assert.rejects(call(who(`only-${what}`), what, {}, calls[what]![2] && 'old'), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.NOT_OFFERED', what);
+  assert.equal((await s.call(who('writer'), 'imessage.messages.send', { account: 'support', conversation: board, text: 'x' }, 'w')).status, 'accepted');
+
+  const records = await s.app.invoke('integrations.calls.read' as never, {} as never, { principal: s.app.identify(clerk)! }) as any[];
+  assert.doesNotMatch(JSON.stringify([records, s.log]), /5550|ann@|GID/);
+  await s.app.integrations!.close();
+});

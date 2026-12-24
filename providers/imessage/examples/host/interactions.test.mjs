@@ -9,42 +9,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { createConnection, createServer } from "node:net";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { BIN, rig, until } from "../../../../bridges/imessage/e2e/rig.mjs";
-import { hostAt } from "./support.mjs";
+import { between, hostAt } from "./support.mjs";
 
 const skip = existsSync(join(BIN, "bridge")) ? false : `no bridge in ${BIN}`;
 const at = (name) => `mailto:${name}@local.test`;
 const pair = { people: ["alice", "bob"], to: ["alice"] };
 const bridgeOf = async (r, name) => { const b = await r.bridge(name, { take: false }); b.client.close(); return b; };
 
-/** The bridge's socket as the host finds it, where the bridge says of itself what `offers` is: as an older one would, or one that has lost something. */
-async function between(t, r, offers) {
-  const p = { offers, socket: join(r.accounts.alice.dir, "appport/between.sock"), open: new Set() };
-  const server = createServer((host) => {
-    const bridge = createConnection(join(r.accounts.alice.dir, "appport/bridge.sock"));
-    for (const s of [host, bridge]) { p.open.add(s); s.on("error", () => {}).on("close", () => { host.destroy(); bridge.destroy(); }); }
-    host.pipe(bridge);
-    createInterface({ input: bridge }).on("line", (line) => {
-      const said = JSON.parse(line);
-      if (["hello", "status"].includes(said.type)) said.acts = p.offers;
-      host.write(`${JSON.stringify(said)}\n`);
-    });
-  });
-  await new Promise((done) => server.listen(p.socket, done));
-  p.drop = () => { for (const s of p.open) s.destroy(); p.open.clear(); };
-  t.after(() => { p.drop(); server.close(); });
-  return p;
-}
-
 /** Alice's bridge and a host beside it, and a message from Bob. */
 async function scene(t, offers) {
   const r = await rig(t, "alice", "bob");
   const bridge = await bridgeOf(r, "alice");
-  const way = offers === undefined ? { socket: join(r.accounts.alice.dir, "appport/bridge.sock") } : await between(t, r, offers);
+  const way = offers === undefined ? { socket: join(r.accounts.alice.dir, "appport/bridge.sock") } : await between(t, join(r.accounts.alice.dir, "appport"), offers);
   const host = await hostAt(join(r.dir, "host"), { support: { socket: way.socket } });
   t.after(() => host.kill());
   const correspondent = () => host.client("correspondent");
@@ -134,7 +113,8 @@ test("where nothing of it is offered, the same application goes on writing and r
   const reply = (key) => correspondent().call("imessage.messages.reply", { account: "support", conversation: at("bob"), message: asked, text: "yes" }, { idempotencyKey: key });
   const offered = async (offers, what) => { way.offers = offers; way.drop(); await until(what, async () => { const a = await account(); return a.state === "connected" && a.interactions.reply === what; }); };
   await offered(["reply"], "available");
-  assert.deepEqual((await account()).interactions, { react: "unavailable", reply: "available", edit: "unavailable", unsend: "unavailable" });
+  const { interactions } = await account();
+  assert.deepEqual(["react", "reply", "edit", "unsend"].map((what) => interactions[what]), ["unavailable", "available", "unavailable", "unavailable"]);
   assert.equal((await reply("a")).status, "accepted");
   await offered([], "unavailable");
   const sent = async () => (await r.courier("stats", "alice")).commands.filter((c) => c === 100).length;

@@ -58,6 +58,7 @@ In `<state>/appport`, 0700, every file 0600. `bridge.files` is beside the socket
 | `conversations/<…>.json` | A conversation: Apple's id, **who is in it**, its name, how often it was changed, until nothing was heard of it for a year. No text |
 | `conversations.json` | Since when that is kept, and whether a client was ever told of them |
 | `messages/<GUID>.json` | Whose a message is, when it was sent, in which conversation, how many parts it has, which of them were taken back and how often it was edited, for 30 days. No text |
+| `receipts/<GUID>.json` | Which address has said of a message that it has it, that it was read, or that it could not take it; Apple's time of that, and when it was heard; for 30 days. No text |
 | `attachments/<id>.json` | Where an attachment is, **the key that opens it**, what is known of it, and the client's note, for 30 days |
 | `bridge.files/` | Files changing hands, **readable**: one that arrived until the client releases it, one to be sent until it is with Apple. What nobody took goes after 2 days |
 | `lock`, `bridge.sock` | One bridge per account; one client at a time |
@@ -79,6 +80,9 @@ The rest of `<state>` is imsg's: keys, certificates and ratchet state. The log h
 10. **What is done to a message is done to that one, once, or not at all.** Whose it is and whether Apple still allows it is looked up in `messages/`, once when it is asked for and again right before it goes out. It is recorded like a message, and never sent twice by itself. An edit or taking back counts when Apple has taken it, not before.
 11. **What a sender has taken back is not handed over any more**: neither its text nor its attachments, nor an edit of it, whether it is taken back before or after it arrived here. Whoever has been offered it and has not taken it is offered it again without. What a client has taken already is its own to remove.
 12. **Only the sender of a message can edit it or take it back, and only someone in the conversation react to it.** Anything else is told as `other` and changes nothing. While a message cannot be read yet, what its sender does next waits behind it.
+13. **A receipt counts for the address that sent it, once.** It is written down after the event that tells of it is safe, so a kill in between tells it again under the same key and does not lose it. That another device of the account has a message is no delivery. It never says anything of anyone else, and a missing one leads to nothing.
+14. **What passes is not kept.** That someone types is told to a client that asked for it and is connected, with Apple's time of it, and to nobody later. It counts only from someone who is in the conversation, and makes no conversation known.
+15. **That a message was read, or that the account types, is said only when a client asks for it**, to those whom it concerns, once. If it breaks off or Apple refuses it, it is not said again. Of two requests about typing in one conversation, the later one counts.
 
 Why conversations are kept at all: whoever writes to a group has to name everyone in it, and whoever changes one has to count the changes. Apple tells a device both only as they happen, and there is nobody to ask later. What a message or a change says of a group counts when its sender is in the group, as far as is known, and when it is not older than what is known: by Apple's count of changes, else by its time. For a minute after a change, a message of someone who may not have heard of it does not undo it.
 
@@ -93,6 +97,8 @@ What it cannot guarantee:
 - A kill in the milliseconds between a change going out and imsg's id for it being written down leaves that change `unconfirmed`, whatever Apple answers: imsg chooses the id itself and tells it afterwards.
 - The same for a reaction, an edit or taking back: a kill in those milliseconds leaves it `unconfirmed`. It is not done twice.
 - That a device shows a reaction, an edit or that something was taken back. Apple says that it took it. A receipt may name a reaction; none comes for the others.
+- That a read receipt or a typing indicator was shown, or even arrived. `accepted` is for typing only, and is Apple's word for having taken it. For a read receipt there is only `dispatched`: Apple's answer, if there is one, would carry the message's id, and so would its answer to "delivered".
+- That a `failed` receipt means what it says. imsg reads it, and does not say who makes it.
 - An account that is in a group under two of its addresses sees the other one as somebody else.
 - A message it cannot decrypt is reported as `unreadable`. Its content is lost to this device.
 
@@ -102,8 +108,9 @@ One JSON object per line, on a Unix socket. A client that finds another `protoco
 
 | From the bridge | |
 |---|---|
-| `hello`, `status` | `{protocol, bridge, account, connected, registrationExpiresAt, registrationNeeded, files, acts}`; `acts` is what this bridge can do to a message that there is already (`react`, `reply`, `edit`, `unsend`; absent before there was any of it), `files` names the directory beside the socket where files change hands |
+| `hello`, `status` | `{protocol, bridge, account, connected, registrationExpiresAt, registrationNeeded, files, acts}`; `acts` is what this bridge can do besides sending and receiving (`react`, `reply`, `edit`, `unsend`, `delivery`, `read.receipts`, `read.mark`, `typing`, `typing.send`; absent before there was any of it), `files` names the directory beside the socket where files change hands |
 | `event` | `{seq, event}`; `event.kind` is `message`, `delivered`, `read`, `other`, `unreadable` or, for a client that asked, `attachment`, `conversation`, `reaction`, `edit` or `unsend`. Offered again on every connection until taken |
+| `typing` | `{guid, conversation, sender, typing, at}`, for a client that sent `presence`. Not an event: it has no `seq`, is not offered again, and is in no file |
 | `result` | `{call, ok, value}` or `{call, ok: false, error: {code, message}}` |
 
 | To the bridge | |
@@ -115,6 +122,10 @@ One JSON object per line, on a Unix socket. A client that finds another `protoco
 | `send {…, to, new: true, name?}` | Begins a new group |
 | `send {…, replyTo}` | An answer to that message, with or without attachments. Also `unknown_message` (in this conversation), `message_unsent` |
 | `act {call, guid, conversation, message, do, …}` | `do` is `react` (with `reaction`: `love`, `like`, `dislike`, `laugh`, `emphasize`, `question`, or `emoji` and which `emoji`; and `remove`), `edit` (with `text`) or `unsend`. Answers like `send`, and also `unknown_conversation`, `not_a_member`, `unknown_message`, `message_unsent`, `not_own_message`, `unsupported_message`, `too_late`, `edited_too_often`, `unsupported_reaction` (`handles`), `busy` |
+| `receipts {call, guid}` | `{sent, sender, conversation, by}`: the record of sending it, or `null`; whose it is; and `by[address]` with `delivered`, `read` and `failed`, each `{at, heard}`, `failed` with `status`, and `read` with `here` if this bridge said so itself. Or `unknown_message` |
+| `read {call, conversation, message}` | Tells its sender and the account's other devices that it was read: `{state: "dispatched", at}`. Or `unknown_conversation`, `not_a_member`, `unknown_message`, `message_unsent`, `own_message`, `not_reachable`, `not_connected`, `lookup_failed`, `not_sent`, `unconfirmed` |
+| `typing {call, conversation, typing}` | Tells everyone in it that the account types (`true`) or has stopped: `{state, at}` with `accepted`, or `dispatched` if Apple did not answer in 5 seconds. Also `superseded`, `rejected` (`status`) |
+| `presence` | This client takes `typing` lines, from now on |
 | `interactions` | This client takes the events of what is done to messages. To any other they are `other`, with `what` |
 | `conversations` | This client takes the events of conversations: offer them. Before any client asked, conversations are kept and nothing is told of them |
 | `list {call, kind?, participant?, after?, limit?}` | `{items, next, since}`: what has been seen, the last heard of first |
@@ -127,7 +138,7 @@ One JSON object per line, on a Unix socket. A client that finds another `protoco
 | `note {call, id, note, release?}` | Keeps a string with it, for whoever asks next. With `release` the file is deleted |
 | `offer {call, id}` | Starts again with one: without the note, and as a new event |
 
-**Content is never in the protocol.** A line has at most a megabyte, and names files. Everything about attachments, conversations and what is done to messages was added to version 1: a client that does not send `attachments`, `conversations` or `interactions` sees what it saw before.
+**Content is never in the protocol.** A line has at most a megabyte, and names files. Everything about attachments, conversations and what is done to messages was added to version 1: a client that does not send `attachments`, `conversations`, `interactions` or `presence` sees what it saw before. Events of the kinds `delivered` and `read` have `by`, and since then `conversation` if it is known; they come once for each address, no longer once for each of its devices.
 
 An event of kind `conversation` has `what` (`discovered`, `members`, `updated`, `participant`), the `conversation` after it, `source`, `by`, `at`, and `added` and `removed`, `changed` and `previousName`, or `handle`.
 
@@ -140,11 +151,13 @@ Replacing the bridge means speaking this protocol. [`FakeBridge`](../../provider
 `e2e/` runs bridges against a courier on this machine that behaves as imsg documents Apple's: it delivers nothing before a client is active, keeps a notification until it is acknowledged, and answers lookups. It also plays the content store, over plain HTTP on this machine, and on demand breaks off, refuses, corrupts or slows down a transfer. The accounts, keys and encryption are real; **the infrastructure is not Apple's, and nothing here shows that Apple behaves the same.**
 
 ```bash
-cd e2e && cargo build --locked && node --test bridge.test.mjs attachments.test.mjs conversations.test.mjs interactions.test.mjs
+cd e2e && cargo build --locked && node --test bridge.test.mjs attachments.test.mjs conversations.test.mjs interactions.test.mjs presence.test.mjs
 ```
 
-Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. So do four more for attachments (take what the sender did not sign; tell of one before it is written down; move any number at once; fetch again what is there), and nine for conversations (believe a stranger; believe what is older; let a late message undo a change; claim a change before Apple answers; send one twice; write to who has left; write a conversation down before its event; tell a client that did not ask; name a group after its members). In these tests the other devices in a group are unmodified imsg, and so are the ones that react, edit and take back in `interactions.test.mjs`.
+Four deliberately broken bridges (acknowledge first; do not recognise repeats; do not record a send; do not save the ratchet after a send) each fail a test there. So do four more for attachments (take what the sender did not sign; tell of one before it is written down; move any number at once; fetch again what is there), and nine for conversations (believe a stranger; believe what is older; let a late message undo a change; claim a change before Apple answers; send one twice; write to who has left; write a conversation down before its event; tell a client that did not ask; name a group after its members). In these tests the other devices in a group are unmodified imsg, and so are the ones that react, edit and take back in `interactions.test.mjs`, and those that confirm, read and type in `presence.test.mjs`.
 
 Twenty more broken bridges fail there. They do it to the wrong message; lose which message a reply answers, going out or coming in; edit what was received; tell of taking back as deleting, or take a request to delete for one; send again what is uncertain; claim it before Apple answers; tell of an edit as a new message, of a repeat again, or of what the account did itself; name a reaction as its own target; hand over what was taken back, before it came or after; believe anyone who edits, or a stranger who reacts; let an edit overtake its message; send an emoji to who cannot see it; forget Apple's limits; or do not look again before sending.
 
-The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs), [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs), [`live-conversations.mjs`](../../providers/imessage/examples/host/live-conversations.mjs) and [`live-interactions.mjs`](../../providers/imessage/examples/host/live-interactions.mjs).
+Twenty-seven more fail in `presence.test.mjs`. They call a message delivered because Apple took it; put a receipt to another person, another message, everyone, or the account itself; make a failure a delivery, somebody's, or a reason to send; make up a time; tell a repeat again, or what a client had taken before a kill; write a receipt down before its event is safe, or not at all; say "read" because someone looked or a message came, to the whole group, or of the account's own message; claim what nobody was reached with, or what Apple did not say; send typing again, let the earlier request win, or make one person a group; tell of typing in the wrong conversation, by a stranger, as a start when it is a stop, as an event that is kept, or to a client that did not ask.
+
+The checks with a real account are [`live.mjs`](../../providers/imessage/examples/host/live.mjs), [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs), [`live-conversations.mjs`](../../providers/imessage/examples/host/live-conversations.mjs), [`live-interactions.mjs`](../../providers/imessage/examples/host/live-interactions.mjs) and [`live-presence.mjs`](../../providers/imessage/examples/host/live-presence.mjs).
