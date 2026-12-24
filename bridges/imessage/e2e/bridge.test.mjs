@@ -38,6 +38,7 @@ describe("the bridge", { concurrency: 6 }, () => {
     assert.deepEqual(found.control.received, ["control"]);
     // imsg by itself: gone from the courier, and never seen.
     assert.deepEqual(found.message_during_lookup, { received: [], left_on_courier: 0 });
+    assert.deepEqual(found.message_during_upload, { received: [], left_on_courier: 0 });
     assert.deepEqual([found.sender_lookup_failed.received, found.sender_lookup_failed.received_after_lookup_works, found.sender_lookup_failed.left_on_courier], [[], [], 0]);
 
     const [alice, bob] = await Promise.all([r.bridge("alice"), r.bridge("bob")]);

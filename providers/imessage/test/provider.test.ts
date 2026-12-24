@@ -110,7 +110,7 @@ test("an account of one tenant does not exist for another, nor do its messages",
   await until("the complaint", () => errors.length > 1);
   stop.abort();
   await Promise.all(both);
-  assert.match(errors[0]!, /belongs to one tenant/);
+  assert.match(errors[0]!, /belongs to another tenant/);
   assert.equal(bridge.inbox.size, 1, "another's reading releases nothing");
 });
 

@@ -1,29 +1,35 @@
 //! One iMessage account, one connection to Apple, one local socket for AppPort. Protocol: README.md.
 //!
 //! Everything runs in one loop, so nothing that is sent can get between an incoming message and the disk:
-//! read a notification, write it down, acknowledge it, and only then find out what it says.
+//! read a notification, write it down, acknowledge it, and only then find out what it says. The one thing that takes
+//! long, moving the content of attachments, happens on threads beside it.
 
 mod inbox;
 mod seal;
+mod transfer;
 
 use imsg::apns::{topic_hash, Courier, PushIdentity, RsaPrivateKey, CMD_KEEPALIVE, CMD_KEEPALIVE_ACK};
 use imsg::error::{IMessageError, Result};
-use imsg::message_ops::{parse_balloon, parse_url_preview};
+use imsg::message_ops::{parse_balloon, parse_url_preview, render_attachment_xml, AttachmentXml};
 use imsg::messages::*;
 use imsg::ngm::NgmIdentity;
 use imsg::store::LocalStore;
 use inbox::{private_dir, write_private, Inbox};
 use plist::{Dictionary, Value as P};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use transfer::{Fault, Outgoing, Store};
 
 pub const PROTOCOL: &str = "appport.imessage-bridge/1";
 const LOOKUP_WAIT: Duration = Duration::from_secs(15);
@@ -34,6 +40,22 @@ const MAX_LINE: u64 = 1_000_000;
 const SETTLED: Duration = Duration::from_secs(60);
 /// A sender that cannot be looked up is tried again after these many seconds, and then reported as unreadable.
 const LOOKUP_AGAIN: [u64; 3] = [2, 10, 60];
+/// How many attachments, or messages with attachments, are moved at once. The others wait.
+const TRANSFERS: usize = 3;
+/// After this a message whose attachments are still not with Apple is given up. Nothing of it was sent.
+const UPLOAD_WAIT: Duration = Duration::from_secs(1800);
+/// How long the bridge waits for what is on its way when it is told to stop.
+const STOP_WAIT: Duration = Duration::from_secs(10);
+/// How long it knows what it sent and received, and how long a file that nobody took stays.
+const KEEP: Duration = Duration::from_secs(30 * 86_400);
+const KEEP_FILES: Duration = Duration::from_secs(2 * 86_400);
+const MAX_ATTACHMENTS: usize = 50;
+
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_signal(_: libc::c_int) {
+    STOP.store(true, Ordering::Relaxed);
+}
 
 #[allow(clippy::large_enum_variant)] // One at a time, never stored.
 enum In {
@@ -41,7 +63,15 @@ enum In {
     Line(String),
     Gone,
     Connected(Result<Courier>),
+    /// A transfer needs Apple's permission.
+    Ask(Dictionary, Sender<Answer>),
+    Uploaded(String, std::result::Result<Vec<AttachmentXml>, Fault>),
+    Downloaded(String, std::result::Result<(u64, String), Fault>),
 }
+
+type Answer = std::result::Result<Dictionary, Fault>;
+/// Runs on a thread of its own. What it returns goes to the loop.
+type Job = Box<dyn FnOnce(&Store, transfer::Ask) -> In + Send>;
 
 /// What to do with the answer to a lookup.
 enum Then {
@@ -60,6 +90,8 @@ struct Sending {
     call: Value,
     to: Vec<String>,
     msg: IMMessage,
+    /// What Apple does not have yet.
+    files: Vec<Outgoing>,
     until: Instant,
     /// It went out a second time, because a recipient's keys had changed.
     again: bool,
@@ -92,6 +124,19 @@ struct Bridge {
     lookups: HashMap<Vec<u8>, Lookup>,
     sending: HashMap<String, Sending>,
     out: Option<UnixStream>,
+    /// Where files change hands with the client, beside the socket.
+    files: PathBuf,
+    /// The client takes attachments: it is told of them.
+    takes: bool,
+    /// Told after the message they came with.
+    fresh: Vec<u64>,
+    transfers: Arc<Store>,
+    tx: Sender<In>,
+    jobs: VecDeque<Job>,
+    running: usize,
+    asks: HashMap<i64, (Instant, Sender<Answer>)>,
+    /// Who waits for which attachment.
+    fetching: HashMap<String, Vec<Value>>,
 }
 
 fn now_ms() -> u64 {
@@ -124,6 +169,15 @@ fn key(d: &Dictionary) -> String {
     format!("{}:{}:{device}", d.get("c").and_then(P::as_signed_integer).unwrap_or(-1), uuid(d))
 }
 
+fn sent_at(d: &Dictionary) -> Option<u64> {
+    d.get("e").and_then(P::as_unsigned_integer).map(|ns| ns / 1_000_000).filter(|ms| (1_262_304_000_000..4_102_444_800_000).contains(ms))
+}
+
+/// The name of a file that changes hands. It comes from outside, so it is never a path.
+fn file_name(v: &Value) -> Option<&str> {
+    v.as_str().filter(|n| (1..=64).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
 fn fail(code: &str, message: &str) -> Value {
     json!({ "code": code, "message": message })
 }
@@ -134,13 +188,17 @@ fn disk(e: std::io::Error) -> IMessageError {
 }
 
 impl Bridge {
-    fn open(state: PathBuf) -> Result<Self> {
+    fn open(state: PathBuf, files: PathBuf, local: bool, tx: Sender<In>) -> Result<Self> {
         let read = |name: &str| fs::read(state.join(name)).map_err(|e| IMessageError::Storage(format!("{name}: {e} (has `imsg setup` finished?)")));
         let config: Value = serde_json::from_slice(&read("config.json")?).unwrap_or_default();
         let me = config["default_handle"].as_str().ok_or_else(|| IMessageError::Storage("config.json names no default_handle".into()))?.to_string();
         let missing = |name: &str| IMessageError::Storage(format!("{name} is missing (has `imsg setup` finished?)"));
         let own = state.join("appport");
-        private_dir(&own.join("sent")).map_err(disk)?;
+        for dir in [&own.join("sent"), &own.join("attachments"), &files] {
+            private_dir(dir).map_err(disk)?;
+        }
+        let device: Value = serde_json::from_slice(&read("device.json")?).unwrap_or_default();
+        let info = device["server_friendly_description"].as_str().unwrap_or_default().to_string();
         Ok(Bridge {
             push: PushIdentity::load_json(&state.join("push_identity.json"))?.ok_or_else(|| missing("push_identity.json"))?,
             ids_key: RsaPrivateKey::from_pkcs1_der(&read("ids_key.der")?)?,
@@ -156,6 +214,15 @@ impl Bridge {
             lookups: HashMap::new(),
             sending: HashMap::new(),
             out: None,
+            takes: false,
+            fresh: vec![],
+            transfers: Arc::new(Store::new(info, local, &STOP)),
+            jobs: VecDeque::new(),
+            running: 0,
+            asks: HashMap::new(),
+            fetching: HashMap::new(),
+            files,
+            tx,
             me,
             own,
             state,
@@ -177,7 +244,7 @@ impl Bridge {
     fn status(&self, kind: &str) -> Value {
         let expires = imsg::csr::cert_validity_unix(&self.ids_cert).map(|v| v.1 * 1000).ok();
         json!({ "type": kind, "protocol": PROTOCOL, "bridge": env!("CARGO_PKG_VERSION"), "account": self.me, "connected": self.connected,
-            "registrationExpiresAt": expires, "registrationNeeded": self.registration_note().exists() })
+            "registrationExpiresAt": expires, "registrationNeeded": self.registration_note().exists(), "files": self.files.file_name().and_then(|n| n.to_str()) })
     }
 
     fn answer(&mut self, call: &Value, result: std::result::Result<Value, Value>) {
@@ -199,14 +266,15 @@ impl Bridge {
             }
             "send" => {
                 let (guid, to, text) = (v["guid"].as_str().unwrap_or_default().to_uppercase(), strings("to"), v["text"].as_str().unwrap_or_default());
-                if parse_uuid_bytes(&guid).is_err() || to.is_empty() || text.is_empty() {
-                    self.answer(&call, Err(fail("invalid", "send needs guid, to and text")));
+                let files = self.outgoing(&v["attachments"]);
+                if parse_uuid_bytes(&guid).is_err() || to.is_empty() || files.as_ref().is_none_or(|f| f.is_empty() && text.is_empty()) {
+                    self.answer(&call, Err(fail("invalid", "send needs guid, to, and text or attachments that are where it says")));
                 } else if self.sending.get(&guid).is_some_and(|s| !s.answered) {
                     self.answer(&call, Err(fail("in_progress", "this message is being sent")));
                 } else if let Some(sent) = self.sent(&guid) {
                     // Asked before: what happened then, never a second message.
                     self.answer(&call, outcome(&sent));
-                } else if !self.connected {
+                } else if !self.connected || STOP.load(Ordering::Relaxed) {
                     self.answer(&call, Err(fail("not_connected", "the bridge is not connected to Apple")));
                 } else {
                     let mut people = to.clone();
@@ -217,8 +285,8 @@ impl Bridge {
                     let mut msg = IMMessage::new_text(text, people.clone(), self.me.clone());
                     msg.id = guid.clone();
                     msg.group_id = self.store.get_or_create_group_id(&people);
-                    self.sending
-                        .insert(guid.clone(), Sending { call, to, msg, until: Instant::now() + LOOKUP_WAIT + CONFIRM_WAIT, again: false, answered: false });
+                    let until = Instant::now() + LOOKUP_WAIT + CONFIRM_WAIT;
+                    self.sending.insert(guid.clone(), Sending { call, to, msg, files: files.unwrap_or_default(), until, again: false, answered: false });
                     self.look_up(people, Then::Send(guid))?;
                 }
             }
@@ -231,7 +299,207 @@ impl Bridge {
                 };
                 self.answer(&call, answer);
             }
+            "attachments" => {
+                self.takes = true;
+                for (seq, event) in self.inbox.ready.clone().into_iter().filter(|(_, e)| e["kind"] == "attachment") {
+                    self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+                }
+            }
+            "attachment" => {
+                let found = self.attachment(&v["id"]).map(public).ok_or_else(unknown);
+                self.answer(&call, found);
+            }
+            "fetch" => self.fetch(call, &v["id"], v["max"].as_u64().unwrap_or(u64::MAX)),
+            "note" => {
+                let noted = self.attachment(&v["id"]).map(|mut a| {
+                    a["note"] = v["note"].clone();
+                    a
+                });
+                if let Some(a) = &noted {
+                    self.keep_attachment(a)?;
+                    if v["release"] == true {
+                        let _ = fs::remove_file(self.files.join(a["id"].as_str().unwrap_or_default()));
+                    }
+                }
+                self.answer(&call, noted.map(public).ok_or_else(unknown));
+            }
+            "offer" => {
+                let mut offered = self.attachment(&v["id"]);
+                if let Some(a) = &mut offered {
+                    let before =
+                        self.inbox.ready.iter().filter(|(_, e)| e["kind"] == "attachment" && e["id"] == a["id"]).map(|(seq, _)| *seq).collect::<Vec<_>>();
+                    a["offers"] = (a["offers"].as_u64().unwrap_or_default() + 1).into();
+                    a["note"] = Value::Null;
+                    self.keep_attachment(a)?;
+                    self.offer(a)?;
+                    for seq in before {
+                        self.inbox.taken(seq).map_err(disk)?;
+                    }
+                }
+                self.tell_fresh();
+                self.answer(&call, offered.map(public).ok_or_else(unknown));
+            }
             _ => self.answer(&call, Err(fail("invalid", "not a request of this protocol version"))),
+        }
+        Ok(())
+    }
+
+    // ── Attachments ──────────────────────────────────────────────────────────────────────────────
+
+    /// The files a client has put down to be sent, if all of them are what it says.
+    fn outgoing(&self, described: &Value) -> Option<Vec<Outgoing>> {
+        let Some(described) = described.as_array() else { return described.is_null().then(Vec::new) };
+        let one = |d: &Value| {
+            let path = self.files.join(file_name(&d["file"])?);
+            let (size, found) = (d["size"].as_u64()?, fs::symlink_metadata(&path).ok()?);
+            let name = d["name"].as_str().filter(|n| !n.is_empty() && !n.contains(char::is_control))?.to_string();
+            (found.is_file() && found.len() == size && size > 0).then_some(Outgoing {
+                path,
+                name,
+                size,
+                mime: d["mimeType"].as_str().map(str::to_owned),
+                sha256: d["sha256"].as_str()?.to_string(),
+            })
+        };
+        described.iter().map(one).collect()
+    }
+
+    fn attachment(&self, id: &Value) -> Option<Value> {
+        serde_json::from_slice(&fs::read(self.own.join("attachments").join(format!("{}.json", file_name(id)?))).ok()?).ok()
+    }
+
+    fn keep_attachment(&self, a: &Value) -> Result<()> {
+        write_private(&self.own.join("attachments").join(format!("{}.json", a["id"].as_str().unwrap_or_default())), a.to_string().as_bytes()).map_err(disk)
+    }
+
+    /// Puts it into the inbox, where it stays, like a message, until the client has taken it.
+    fn offer(&mut self, a: &Value) -> Result<()> {
+        let mut event = public(a.clone());
+        // That changes; `attachment` answers with what it is now.
+        event.as_object_mut().map(|e| e.remove("note"));
+        event["kind"] = "attachment".into();
+        event["key"] = format!("attachment:{}:{}", a["id"].as_str().unwrap_or_default(), a["offers"]).into();
+        self.fresh.extend(self.inbox.add(event).map_err(disk)?);
+        Ok(())
+    }
+
+    fn tell_fresh(&mut self) {
+        for seq in std::mem::take(&mut self.fresh) {
+            if let (true, Some(event)) = (self.takes, self.inbox.ready.get(&seq).cloned()) {
+                self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+            }
+        }
+    }
+
+    /// Writes down where the attachments of a message are and how to open them, before the message itself is let go of.
+    /// Named after the notification, so that no later message can take the place of this one's.
+    fn arrived(&mut self, d: &Dictionary, m: &IMMessage) -> Result<Vec<Value>> {
+        let mut told = vec![];
+        for (i, a) in m.attachments.iter().take(MAX_ATTACHMENTS).enumerate() {
+            let id = seal::hex(&Sha256::digest(format!("{}:{i}", key(d)))[..16]);
+            let kept = match self.attachment(&json!(id)) {
+                Some(kept) => kept,
+                None => {
+                    let kept = json!({
+                        "id": id, "guid": m.id, "sender": m.sender, "participants": m.participants, "group": (!m.group_id.is_empty()).then_some(&m.group_id), "groupName": m.group_name,
+                        "at": sent_at(d), "name": a.name, "mimeType": a.mime_type, "size": (a.file_size > 0).then_some(a.file_size), "uti": a.uti_type, "width": a.width, "height": a.height,
+                        "voice": m.is_audio_message, "sticker": a.sticker.is_some(), "note": null, "offers": 1, "sealed": transfer::sealed(a),
+                    });
+                    self.keep_attachment(&kept)?;
+                    kept
+                }
+            };
+            self.offer(&kept)?;
+            told.push(json!({ "id": id, "name": a.name, "mimeType": a.mime_type, "size": (a.file_size > 0).then_some(a.file_size) }));
+        }
+        Ok(told)
+    }
+
+    /// Brings the content of an attachment into the shared directory, and answers when it is there.
+    fn fetch(&mut self, call: Value, id: &Value, max: u64) {
+        let Some(a) = self.attachment(id) else { return self.answer(&call, Err(unknown())) };
+        let id = a["id"].as_str().unwrap_or_default().to_string();
+        let file = self.files.join(&id);
+        if let (Some(_), Some(size)) = (a["sha256"].as_str(), fs::metadata(&file).ok().map(|m| m.len())) {
+            return self.answer(&call, Ok(json!({ "file": id, "size": size, "sha256": a["sha256"] })));
+        }
+        if let Some(waiting) = self.fetching.get_mut(&id) {
+            return waiting.push(call);
+        }
+        if !self.connected || STOP.load(Ordering::Relaxed) {
+            return self.answer(&call, Err(fail("not_connected", "the bridge is not connected to Apple")));
+        }
+        self.fetching.insert(id.clone(), vec![call]);
+        self.jobs.push_back(Box::new(move |store, ask| In::Downloaded(id, store.download(&a["sealed"], max, &file, ask))));
+        self.start_jobs();
+    }
+
+    fn start_jobs(&mut self) {
+        while self.running < TRANSFERS {
+            let Some(job) = self.jobs.pop_front() else { return };
+            self.running += 1;
+            let (store, tx) = (self.transfers.clone(), self.tx.clone());
+            std::thread::spawn(move || {
+                let ask = |request: Dictionary| {
+                    let (answer, answered) = channel();
+                    let lost = || Fault("not_connected", "the connection to Apple was lost".into());
+                    tx.send(In::Ask(request, answer)).map_err(|_| lost())?;
+                    answered.recv().map_err(|_| lost())?
+                };
+                let _ = tx.send(job(&store, &ask));
+            });
+        }
+    }
+
+    /// Asks Apple on behalf of a transfer. The answer names the question, and arrives like any other notification.
+    fn ask(&mut self, mut request: Dictionary, answer: Sender<Answer>) -> Result<()> {
+        // Without a connection the sender of the answer is dropped, which says so.
+        let Some(m) = self.m.as_mut().filter(|_| self.connected) else { return Ok(()) };
+        let id = i64::from(u32::from_be_bytes(random_uuid().0[..4].try_into().unwrap()) >> 1);
+        request.insert("i".into(), P::Integer(id.into()));
+        let mut body = Vec::new();
+        plist::to_writer_binary(&mut body, &P::Dictionary(request)).map_err(|e| IMessageError::Plist(e.to_string()))?;
+        self.asks.insert(id, (Instant::now() + LOOKUP_WAIT, answer));
+        let n = m.courier.next_msg_id();
+        m.courier.send_message(TOPIC_MADRID, &body, n)
+    }
+
+    fn uploaded(&mut self, guid: String, result: std::result::Result<Vec<AttachmentXml>, Fault>) -> Result<()> {
+        let Some(s) = self.sending.get_mut(&guid) else { return Ok(()) };
+        match result {
+            Ok(attachments) => {
+                s.msg.xml = Some(render_attachment_xml(&attachments, Some(&s.msg.text)));
+                s.msg.attachments = attachments;
+                s.until = Instant::now() + LOOKUP_WAIT + CONFIRM_WAIT;
+                // That took a while: who has which device is asked again.
+                let people = s.msg.participants.clone();
+                self.look_up(people, Then::Send(guid))
+            }
+            Err(Fault(code, why)) => {
+                eprintln!("an upload failed ({code}): {why}");
+                let code = if code == "stopping" { "not_connected" } else { "upload_failed" };
+                self.give_up(&guid, fail(code, &why));
+                Ok(())
+            }
+        }
+    }
+
+    fn downloaded(&mut self, id: String, result: std::result::Result<(u64, String), Fault>) -> Result<()> {
+        let answer = match result {
+            Ok((size, sha256)) => {
+                if let Some(mut a) = self.attachment(&json!(id)) {
+                    a["sha256"] = sha256.clone().into();
+                    self.keep_attachment(&a)?;
+                }
+                Ok(json!({ "file": id, "size": size, "sha256": sha256 }))
+            }
+            Err(Fault(code, why)) => {
+                eprintln!("a download failed ({code}): {why}");
+                Err(fail(code, &why))
+            }
+        };
+        for call in self.fetching.remove(&id).into_iter().flatten() {
+            self.answer(&call, answer.clone());
         }
         Ok(())
     }
@@ -277,6 +545,19 @@ impl Bridge {
         if !without.is_empty() && !s.again {
             let error = json!({ "code": "not_reachable", "message": "not every recipient can receive iMessage", "handles": without });
             self.give_up(guid, error);
+            return Ok(());
+        }
+        if !s.files.is_empty() {
+            // Everyone can be reached: now the content, and then the message.
+            s.until = Instant::now() + UPLOAD_WAIT;
+            let (guid, files) = (guid.to_string(), std::mem::take(&mut s.files));
+            self.jobs.push_back(Box::new(move |store, ask| {
+                let uploaded = files.iter().map(|f| store.upload(f, ask)).collect();
+                // The client may no longer wait for an answer, so it is not left to it.
+                files.iter().for_each(|f| drop(fs::remove_file(&f.path)));
+                In::Uploaded(guid, uploaded)
+            }));
+            self.start_jobs();
             return Ok(());
         }
         let (Some(m), true) = (&mut self.m, self.connected) else {
@@ -404,7 +685,13 @@ impl Bridge {
         let d = outer(&raw);
         let command = d.as_ref().and_then(|d| d.get("c")).and_then(P::as_signed_integer);
         let mut answered = None;
-        if let (Some(97), Some(d)) = (command, &d) {
+        let asked = d.as_ref().and_then(|d| d.get("i")).and_then(P::as_signed_integer).filter(|_| matches!(command, Some(150 | 151 | 255)));
+        if let Some((_, answer)) = asked.and_then(|i| self.asks.remove(&i)) {
+            let d = d.clone().unwrap_or_default();
+            let status = d.get("s").and_then(P::as_signed_integer).unwrap_or(0);
+            let refused = command == Some(255) || status != 0;
+            let _ = answer.send(if refused { Err(Fault("refused", format!("Apple refused the transfer with status {status}"))) } else { Ok(d) });
+        } else if let (Some(97), Some(d)) = (command, &d) {
             answered = data(d, "U").and_then(|u| self.lookups.remove(u)).map(|l| (l, d.clone()));
         } else if !matches!(command, Some(96 | 150 | 151)) && (command == Some(255) || !d.as_ref().is_some_and(|d| self.has(&key(d)))) {
             // Written down first. If that fails, Apple keeps it.
@@ -469,8 +756,7 @@ impl Bridge {
                 continue;
             };
             event["key"] = key(&d).into();
-            event["at"] =
-                d.get("e").and_then(P::as_unsigned_integer).map(|ns| ns / 1_000_000).filter(|ms| (1_262_304_000_000..4_102_444_800_000).contains(ms)).into();
+            event["at"] = sent_at(&d).into();
             self.inbox.decoded(seq, event.clone()).map_err(disk)?;
             self.save_sessions()?;
             self.inbox.drop_raw(seq).map_err(disk)?;
@@ -480,6 +766,7 @@ impl Bridge {
                 self.m.as_mut().unwrap().send_receipt_with_self_sync(101, &uuid(&d), &[from])?;
             }
             self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+            self.tell_fresh();
         }
         Ok(())
     }
@@ -521,8 +808,9 @@ impl Bridge {
                     }
                     _ => Err(IMessageError::Crypto("the sender's device could not be looked up".into())),
                 };
-                Ok(match opened.and_then(|plain| self.contents(command, &plain, &guid, sender)) {
+                Ok(match opened.and_then(|plain| self.contents(d, command, &plain, &guid, sender)) {
                     Ok(event) => event,
+                    Err(e @ IMessageError::Storage(_)) => return Err(e),
                     Err(e) => {
                         eprintln!("a message could not be read: {e}");
                         Some(json!({ "kind": "unreadable", "guid": guid, "sender": sender }))
@@ -534,7 +822,7 @@ impl Bridge {
     }
 
     /// What a message says. Kinds this version does not carry are named, not dropped.
-    fn contents(&mut self, command: i64, plain: &[u8], guid: &str, sender: &str) -> Result<Option<Value>> {
+    fn contents(&mut self, outer: &Dictionary, command: i64, plain: &[u8], guid: &str, sender: &str) -> Result<Option<Value>> {
         let plain = if plain.starts_with(&[0x1f, 0x8b]) { gzip_decompress(plain)? } else { plain.to_vec() };
         let d = plist::from_bytes::<P>(&plain).ok().and_then(P::into_dictionary).ok_or_else(|| IMessageError::Plist("not a property list".into()))?;
         let other = |what: &str| Ok(Some(json!({ "kind": "other", "what": what, "guid": guid, "sender": sender })));
@@ -550,11 +838,12 @@ impl Bridge {
             // An answer to the same people belongs in the same thread.
             self.store.set_group_id(&m.participants, &m.group_id);
         }
+        let attachments = self.arrived(outer, &m)?;
         let link = d.contains_key("bid").then(|| parse_balloon(&plain).and_then(|b| parse_url_preview(&b)).ok()).flatten();
         Ok(Some(json!({
             "kind": "message", "guid": guid, "sender": sender, "participants": m.participants, "group": (!m.group_id.is_empty()).then_some(m.group_id), "groupName": m.group_name,
-            "text": m.text, "subject": m.subject, "replyTo": m.reply_to_guid, "app": get(&d, "bid"), "link": link.map(|l| json!({ "url": l.url, "title": l.title })),
-            "attachments": m.attachments.iter().map(|a| json!({ "name": a.name, "mimeType": a.mime_type, "size": a.file_size })).collect::<Vec<_>>(),
+            "text": m.text, "subject": m.subject, "replyTo": m.reply_to_guid, "app": get(&d, "bid"), "link": link.map(|l| json!({ "url": l.url, "title": l.title, "summary": l.summary, "siteName": l.site_name })),
+            "effect": m.effect, "attachments": attachments,
         })))
     }
 
@@ -632,11 +921,26 @@ impl Bridge {
     }
 
     fn set_connected(&mut self, connected: bool) {
+        // An answer to a question asked before does not come on another connection.
+        self.asks.clear();
         if self.connected != connected {
             self.connected = connected;
             let status = self.status("status");
             self.tell(status);
         }
+    }
+
+    /// Forgets what is old, and with it the attachments that nobody took.
+    fn tidy(&mut self) -> Result<()> {
+        prune(&self.own.join("sent"), KEEP);
+        prune(&self.own.join("attachments"), KEEP);
+        prune(&self.files, KEEP_FILES);
+        for (seq, event) in self.inbox.ready.clone() {
+            if event["kind"] == "attachment" && self.attachment(&event["id"]).is_none() {
+                self.inbox.taken(seq).map_err(disk)?;
+            }
+        }
+        Ok(())
     }
 
     fn overdue(&mut self) -> Result<()> {
@@ -646,15 +950,31 @@ impl Bridge {
             let lookup = self.lookups.remove(&id).unwrap();
             self.looked_up(lookup.then, Err(fail("lookup_failed", "Apple did not answer the lookup")))?;
         }
+        for id in self.asks.iter().filter(|(_, a)| a.0 <= now).map(|(i, _)| *i).collect::<Vec<_>>() {
+            let _ = self.asks.remove(&id).unwrap().1.send(Err(Fault("unavailable", "Apple did not answer".into())));
+        }
         let late: Vec<(String, bool)> = self.sending.iter().filter(|(_, s)| s.until <= now).map(|(g, s)| (g.clone(), s.answered)).collect();
         for (guid, answered) in late {
             if !answered {
                 self.settle(&guid, "unconfirmed", None)?;
             }
+            if self.sent(&guid).is_none() {
+                self.give_up(&guid, fail("upload_failed", "the attachments took too long"));
+            }
             self.sending.remove(&guid);
         }
         Ok(())
     }
+}
+
+/// What a client may know of an attachment: everything but where it is and how to open it.
+fn public(mut a: Value) -> Value {
+    a.as_object_mut().map(|a| a.remove("sealed"));
+    a
+}
+
+fn unknown() -> Value {
+    fail("unknown_attachment", "the bridge knows no such attachment, or no longer")
 }
 
 fn outcome(sent: &Value) -> std::result::Result<Value, Value> {
@@ -694,8 +1014,7 @@ fn serve(listener: UnixListener, tx: Sender<In>) {
     }
 }
 
-fn prune(dir: &Path) {
-    let old = Duration::from_secs(30 * 86_400);
+fn prune(dir: &Path, old: Duration) {
     for file in fs::read_dir(dir).into_iter().flatten().flatten() {
         if file.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > old)) {
             let _ = fs::remove_file(file.path());
@@ -724,18 +1043,22 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<()> {
     // Two processes on one push identity would split the messages between them.
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(own.join("lock"))?;
     lock.try_lock().map_err(|_| IMessageError::Storage("another bridge is using this account".into()))?;
-    let mut b = Bridge::open(state)?;
-    prune(&own.join("sent"));
+    let socket = option("--socket").map_or(own.join("bridge.sock"), PathBuf::from);
+    let (tx, rx) = channel();
+    let local = courier.as_ref().is_some_and(|c| c.0 == "127.0.0.1");
+    let mut b = Bridge::open(state, socket.with_extension("files"), local, tx.clone())?;
     let registered = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     if registered(&b.registration_note()) < registered(&b.state.join("ids_cert.der")) {
         let _ = fs::remove_file(b.registration_note());
     }
 
-    let socket = option("--socket").map_or(own.join("bridge.sock"), PathBuf::from);
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        // Safe: the handler only sets a flag, which the loop looks at.
+        unsafe { libc::signal(signal, on_signal as *const () as libc::sighandler_t) };
+    }
     let _ = fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
     fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))?;
-    let (tx, rx) = channel();
     {
         let tx = tx.clone();
         std::thread::spawn(move || serve(listener, tx));
@@ -754,13 +1077,29 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<()> {
         });
     };
     connect(&b, Duration::ZERO);
-    work(&mut b, &rx, keepalive, connect)
+    let ended = work(&mut b, &rx, keepalive, connect);
+    let _ = fs::remove_file(&socket);
+    ended
 }
 
 fn work(b: &mut Bridge, rx: &Receiver<In>, keepalive: Duration, connect: impl Fn(&Bridge, Duration)) -> Result<()> {
     let (mut failures, mut connecting) = (0u32, true);
     let (mut since, mut heard, mut asked) = (Instant::now(), Instant::now(), None::<Instant>);
+    let (mut tidied, mut stopping) = (None::<Instant>, None::<Instant>);
     loop {
+        if tidied.is_none_or(|t| t.elapsed() > Duration::from_secs(86_400)) {
+            tidied = Some(Instant::now());
+            b.tidy()?;
+        }
+        if STOP.load(Ordering::Relaxed) {
+            // Nothing new is begun. What was handed to Apple may still be confirmed; a transfer ends by itself.
+            b.jobs.clear();
+            let busy = b.running > 0 || b.sending.values().any(|s| !s.answered);
+            if !busy || stopping.get_or_insert_with(Instant::now).elapsed() > STOP_WAIT {
+                eprintln!("told to stop");
+                return if b.m.is_some() { b.save_sessions() } else { Ok(()) };
+            }
+        }
         let wait = if b.connected { Duration::ZERO } else { Duration::from_millis(100) };
         // What went wrong with the connection, if anything did. Nothing else ends the loop but a failing disk.
         let mut trouble = None;
@@ -768,10 +1107,10 @@ fn work(b: &mut Bridge, rx: &Receiver<In>, keepalive: Duration, connect: impl Fn
         while let Some(input) = next {
             let done = match input {
                 In::Client(out) => {
-                    b.out = Some(out);
+                    (b.out, b.takes) = (Some(out), false);
                     let hello = b.status("hello");
                     b.tell(hello);
-                    for (seq, event) in b.inbox.ready.clone() {
+                    for (seq, event) in b.inbox.ready.clone().into_iter().filter(|(_, e)| e["kind"] != "attachment") {
                         b.tell(json!({ "type": "event", "seq": seq, "event": event }));
                     }
                     Ok(())
@@ -780,6 +1119,17 @@ fn work(b: &mut Bridge, rx: &Receiver<In>, keepalive: Duration, connect: impl Fn
                 In::Gone => {
                     b.out = None;
                     Ok(())
+                }
+                In::Ask(request, answer) => b.ask(request, answer),
+                In::Uploaded(guid, result) => {
+                    b.running -= 1;
+                    b.start_jobs();
+                    b.uploaded(guid, result)
+                }
+                In::Downloaded(id, result) => {
+                    b.running -= 1;
+                    b.start_jobs();
+                    b.downloaded(id, result)
                 }
                 In::Connected(result) => {
                     (connecting, since, heard, asked) = (false, Instant::now(), Instant::now(), None);

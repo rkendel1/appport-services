@@ -22,3 +22,11 @@ path = "src/main.rs"
 imsg = { git = "https://github.com/ehmo/imsg", rev = "0237ff11eda6a3beee769108c93f91bb7b6a79e1" }
 plist = "1"
 serde_json = "1"
+# What imsg builds on too, for attachments a chunk at a time (src/transfer.rs). Only `md-5` is not in imsg's own tree.
+md-5 = "0.10"
+prost = "0.13"
+sha1 = "0.10"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false }
+# To end in an orderly way on SIGTERM.
+libc = "0.2"

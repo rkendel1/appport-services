@@ -7,6 +7,9 @@
 //! It delivers nothing until the client says that it is active and which topics it takes, keeps a notification until
 //! it is acknowledged, and sends it again on the next connection.
 
+#[path = "../mmcs.rs"]
+mod mmcs;
+
 use imsg::apns::*;
 use imsg::messages::{gzip_compress, gzip_decompress, IdsMessageIdentity};
 use imsg::ngm::NgmIdentity;
@@ -46,6 +49,7 @@ struct Queued {
 #[derive(Default)]
 struct World {
     devices: Vec<Device>,
+    store: mmcs::Shared,
     next: u32,
     connections: u64,
 }
@@ -148,6 +152,11 @@ impl World {
             let body = gzip_compress(&binary(dict(vec![("status", Value::Integer(0.into())), ("results", Value::Dictionary(results))]))).unwrap();
             let reply = binary(dict(vec![("c", Value::Integer(97.into())), ("U", d["U"].clone()), ("b", Value::Data(body))]));
             return Some((self.devices[from].query_delay, reply));
+        }
+        if let 150 | 151 = command {
+            let mut reply = self.store.lock().unwrap().authorize(command, &d);
+            reply.insert("i".into(), d["i"].clone());
+            return Some((self.devices[from].query_delay, binary(reply)));
         }
         for target in d.get("dtl").and_then(Value::as_array).into_iter().flatten() {
             let target = target.as_dictionary().unwrap();
@@ -367,6 +376,9 @@ fn client(world: Arc<Mutex<World>>, config: Arc<rustls::ServerConfig>, tcp: TcpS
 
 fn control(world: &Mutex<World>, command: &Json) -> Json {
     let mut w = world.lock().unwrap();
+    if command["op"] == "store" {
+        return w.store.lock().unwrap().control(command);
+    }
     let handle = command["handle"].as_str().unwrap_or_default();
     let Some(i) = w.devices.iter().position(|d| d.handle == handle) else { return json!({ "error": "unknown handle" }) };
     let d = &mut w.devices[i];
@@ -396,7 +408,8 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("init") => init(Path::new(&args[1]), &args[2]),
         Some("serve") => {
-            let world = Arc::new(Mutex::new(World { devices: args[2..].iter().map(|p| device(Path::new(p))).collect(), ..Default::default() }));
+            let world =
+                Arc::new(Mutex::new(World { devices: args[2..].iter().map(|p| device(Path::new(p))).collect(), store: mmcs::serve(), ..Default::default() }));
             let key = rustls::pki_types::PrivateKeyDer::Pkcs8(webpki_roots::COURIER_KEY.to_vec().into());
             #[allow(deprecated)] // imsg uses the same one.
             let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))

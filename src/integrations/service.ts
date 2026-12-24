@@ -598,7 +598,7 @@ export class IntegrationService {
     return this.gateway.execute(capability, principal, resource, { service: 'integrations', provider: provider.id, credentialRef: connection.credentialRef, requestId },
       async (context, tools) => {
         const state: CallState = { connection, provider, context, tools, rawCredentialUsed: false };
-        const scope = { tenantId, applicationId: this.gateway.application, connectionId: connection.id, provider: provider.id, requestId, decisionId: context.authorization.decisionId, principalId: principal.principalId };
+        const scope = { tenantId, applicationId: this.gateway.application, connectionId: connection.id, provider: provider.id, requestId, decisionId: context.authorization.decisionId, principalId: principal.principalId, caller: principal };
         const response = await callScope.run(scope, () => {
           this.activeCalls.set(scope, state);
           return started.application.handleRequest({
@@ -652,7 +652,7 @@ export class IntegrationService {
     const resource: ServiceResource = { type: 'integration_provider', tenantId, id: provider.id, attributes: { provider: provider.id, ...(declared.options.authority ? { authority: declared.options.authority } : {}), ...named } };
     return this.gateway.execute(capability, principal, resource, { service: 'integrations', provider: provider.id, requestId }, async (context) => {
       const started = await this.start(provider);
-      const scope = { tenantId, applicationId: this.gateway.application, connectionId: `provider:${provider.id}`, provider: provider.id, requestId, decisionId: context.authorization.decisionId, principalId: principal.principalId };
+      const scope = { tenantId, applicationId: this.gateway.application, connectionId: `provider:${provider.id}`, provider: provider.id, requestId, decisionId: context.authorization.decisionId, principalId: principal.principalId, caller: principal };
       const response = await callScope.run(scope, () => started.application.handleRequest({
         ...createRequest({ requestId, capability: { name: capability, version: declared.options.version }, input: input.input ?? {} }),
         ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),

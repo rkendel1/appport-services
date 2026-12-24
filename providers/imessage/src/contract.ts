@@ -5,6 +5,9 @@ import { s, type Infer } from "@appport/schema";
 
 const handle = (description: string) => s.string({ minLength: 1, maxLength: 254, description });
 const at = () => s.string({ description: "ISO 8601" });
+export const iso = (ms: number | null | undefined) => new Date(ms ?? Date.now()).toISOString();
+/** The field, if there is a value for it. */
+export const some = <K extends string, T>(key: K, value: T | null | undefined) => (value === null || value === undefined ? {} : { [key]: value }) as { [P in K]?: T };
 
 export const conversationSchema = s.object({
   id: s.string({ description: "Stable for the account: the other person's handle, or the group's own id" }),
@@ -23,10 +26,29 @@ export const messageSchema = s.object({
   text: s.string(),
   subject: s.optional(s.string()),
   replyTo: s.optional(s.string({ description: "The id of the message it answers" })),
-  link: s.optional(s.object({ url: s.string(), title: s.optional(s.string()) })),
-  attachments: s.array(s.object({ name: s.string({ description: "Its content is not available in this version" }), mimeType: s.optional(s.string()), size: s.optional(s.integer()) }))
+  link: s.optional(s.object({ url: s.string(), title: s.optional(s.string()), summary: s.optional(s.string()), siteName: s.optional(s.string()) })),
+  effect: s.optional(s.string({ description: "Apple's name for the effect it was sent with" })),
+  attachments: s.array(s.object({ id: s.optional(s.string({ description: "What the attachment capabilities and events call it. Absent where this application does not take the content of attachments" })), name: s.string(), mimeType: s.optional(s.string()), size: s.optional(s.integer()) }))
 });
 export type Message = Infer<typeof messageSchema>;
+
+export const attachmentSchema = s.object({
+  id: s.string(),
+  message: s.string({ description: "The id of the message it came with" }),
+  conversation: conversationSchema,
+  sender: s.string(),
+  at: at(),
+  name: s.string({ description: "As the sender named it, without any directory" }),
+  mimeType: s.optional(s.string({ description: "What the sender says it is" })),
+  size: s.optional(s.integer()),
+  sha256: s.optional(s.string()),
+  status: s.enum(["waiting", "transferring", "stored", "failed"] as const),
+  file: s.optional(s.blob()),
+  failure: s.optional(s.object({ reason: s.string(), retryable: s.boolean("Whether `imessage.attachments.download` may help") })),
+  /** Apple's own, as the sender's device gave them. */
+  details: s.object({ uti: s.optional(s.string()), width: s.optional(s.integer()), height: s.optional(s.integer()), voice: s.boolean("Recorded in Messages as an audio message"), sticker: s.boolean() })
+});
+export type Attachment = Infer<typeof attachmentSchema>;
 
 const receiptSchema = s.object({ message: s.string({ description: "The id of the message, as `imessage.messages.send` returned it" }), by: s.string() });
 const noticeSchema = s.object({ message: s.string(), sender: s.string() });
@@ -40,8 +62,16 @@ export const EVENT_DATA = {
   "message.unsupported": { data: s.object({ message: s.string(), sender: s.string(), what: s.enum(["reaction", "edit", "unsend", "group"] as const) }), description: "Something arrived that this version recognises and does not carry" },
   "message.unreadable": { data: noticeSchema, description: "A message arrived that this device could not decrypt. Its content is lost here; other devices of the account may have it" }
 } as const;
-export type EventType = keyof typeof EVENT_DATA;
-export const EVENT_TYPES = Object.keys(EVENT_DATA) as EventType[];
+/** The ones of an application that takes the content of attachments. The message itself does not wait for them. */
+export const ATTACHMENT_EVENT_DATA = {
+  "attachment.received": { data: attachmentSchema, description: "An attachment is in the application's storage: `file` refers to it" },
+  "attachment.failed": { data: attachmentSchema, description: "An attachment was given up after several attempts, or is one that this host does not take. Its message is not affected" }
+} as const;
+const ALL_EVENT_DATA = { ...EVENT_DATA, ...ATTACHMENT_EVENT_DATA };
+export type EventType = keyof typeof ALL_EVENT_DATA;
+export const EVENT_TYPES = Object.keys(EVENT_DATA) as Array<keyof typeof EVENT_DATA>;
+export const ATTACHMENT_EVENT_TYPES = Object.keys(ATTACHMENT_EVENT_DATA) as Array<keyof typeof ATTACHMENT_EVENT_DATA>;
+export const describeEvent = (type: EventType) => ALL_EVENT_DATA[type].description;
 
 const envelope = {
   id: s.string({ description: "Stable: a repeated delivery has the same id" }),
@@ -51,8 +81,9 @@ const envelope = {
   at: at()
 };
 /** The payload schema of one event type. */
-export const eventSchemaOf = <T extends EventType>(type: T) => s.object({ ...envelope, type: s.literal(type), data: EVENT_DATA[type].data });
-export const eventSchema = s.object({ ...envelope, type: s.enum(EVENT_TYPES as [EventType, ...EventType[]]), data: s.record(s.unknown()) });
+export const eventSchemaOf = <T extends EventType>(type: T) => s.object({ ...envelope, type: s.literal(type), data: ALL_EVENT_DATA[type].data });
+export const eventSchemaFor = (types: readonly EventType[]) => s.object({ ...envelope, type: s.enum(types as [EventType, ...EventType[]]), data: s.record(s.unknown()) });
+export const eventSchema = eventSchemaFor(EVENT_TYPES);
 
 export interface ImessageEvent {
   readonly id: string;

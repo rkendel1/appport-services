@@ -1,6 +1,7 @@
 // Runs the local courier and bridges against it. Local means local: nothing here reaches Apple.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, readdirSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,21 @@ export async function until(what, check, ms = 15_000) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await sleep(20);
   }
+}
+
+export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/** Files of `size` bytes that begin as such files do. Only the beginning is real: nothing here plays them. */
+export const media = {
+  image: (size = 3000) => ({ name: "photo.png", mimeType: "image/png", bytes: started(size, "89504e470d0a1a0a0000000d4948445200000280000001e00802000000") }),
+  video: (size = 5000) => ({ name: "clip.mov", mimeType: "video/quicktime", bytes: started(size, "00000014667479707174202000000200717420200000") }),
+  audio: (size = 4000) => ({ name: "voice.caf", mimeType: "audio/x-caf", bytes: started(size, "63616666000100006465736300000000") }),
+  document: (size = 6000) => ({ name: "Bill & \"terms\" <2>.pdf", mimeType: "application/pdf", bytes: started(size, Buffer.from("%PDF-1.7\n").toString("hex")) }),
+};
+function started(size, hex) {
+  const bytes = randomBytes(size);
+  bytes.set(Buffer.from(hex, "hex"));
+  return bytes;
 }
 
 /** One side of a JSON-lines socket. */
@@ -62,13 +78,28 @@ export async function rig(t, ...names) {
     control.send({ op, handle: accounts[name].handle, ...more });
   });
 
+  /** Tells the content store how to behave, and hears what it was asked for. */
+  const store = (faults = {}) => new Promise((done) => {
+    answers.push(done);
+    control.send({ op: "store", ...faults });
+  });
+
   /** Starts a bridge and connects to it, taking its events unless told to leave them. */
-  const bridge = async (name, { take = true, args = [] } = {}) => {
+  const bridge = async (name, { take = true, attachments = false, args = [] } = {}) => {
     const child = run("bridge", ["--state", accounts[name].dir, "--courier", address, ...args]);
     const b = { child, events: [], status: null, all: [], take };
     const calls = new Map();
     let next = 0;
     b.attach = async () => {
+      const files = join(accounts[name].dir, "appport/bridge.files");
+      b.files = () => readdirSync(files).sort();
+      b.file = (n) => readFileSync(join(files, n));
+      /** Puts a file down to be sent, and describes it. */
+      b.put = ({ name: called, mimeType, bytes }) => {
+        const file = crypto.randomUUID();
+        writeFileSync(join(files, file), bytes, { mode: 0o600 });
+        return { file, name: called, mimeType, size: bytes.length, sha256: sha256(bytes) };
+      };
       b.client = await jsonLines(join(accounts[name].dir, "appport/bridge.sock"), (line) => {
         b.all.push(line);
         if (line.type === "hello" || line.type === "status") b.status = line;
@@ -92,12 +123,17 @@ export async function rig(t, ...names) {
       await child.exited;
     };
     await b.attach();
+    b.sendFiles = (to, files, text = "", guid = crypto.randomUUID().toUpperCase()) => b.call({ type: "send", guid, to: [accounts[to].handle], text, attachments: files.map(b.put) });
+    b.fetch = (id, max = 1e9) => b.call({ type: "fetch", id, max });
+    b.attachments = () => b.events.filter((e) => e.event.kind === "attachment").map((e) => e.event);
+    if (attachments) b.client.send({ type: "attachments" });
     await until("the connection", () => b.status?.connected);
     return b;
   };
   /** Another person's device, running imsg itself. */
   const upstream = (from, to, what) => execFileSync(join(BIN, "upstream"), ["send", address, accounts[from].dir, accounts[to].handle, what], { stdio: "pipe" });
+  upstream.file = (from, to, path, mimeType, caption) => String(execFileSync(join(BIN, "upstream"), ["file", address, accounts[from].dir, accounts[to].handle, path, mimeType, caption])).trim();
   const probe = (a, b) => JSON.parse(execFileSync(join(BIN, "upstream"), ["probe", address, commands, accounts[a].dir, accounts[b].dir]));
   const inbox = (name) => readdirSync(join(accounts[name].dir, "appport/inbox")).filter((f) => f !== "seen");
-  return { dir, accounts, address, courier, bridge, run, upstream, probe, inbox };
+  return { dir, accounts, address, courier, store, bridge, run, upstream, probe, inbox };
 }

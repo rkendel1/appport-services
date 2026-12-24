@@ -12,10 +12,12 @@ export interface BridgeStatus {
   readonly connected: boolean;
   readonly registrationExpiresAt: number | null;
   readonly registrationNeeded: boolean;
+  /** The directory beside the socket in which files change hands. */
+  readonly files?: string;
 }
 /** An event as the bridge kept it. `key` names it for good, `seq` in the bridge's own inbox. */
 export interface BridgeEvent {
-  readonly kind: "message" | "delivered" | "read" | "other" | "unreadable";
+  readonly kind: "message" | "delivered" | "read" | "other" | "unreadable" | "attachment";
   readonly key: string;
   readonly at: number | null;
   readonly guid: string;
@@ -40,7 +42,8 @@ export class Bridge {
   #timer: NodeJS.Timeout | undefined;
   #closed = false;
 
-  constructor(path: string, sink: BridgeSink) {
+  /** With `attachments` it is also told of those, which a client has to ask for. */
+  constructor(path: string, sink: BridgeSink, private readonly attachments = false) {
     this.#path = path;
     this.#sink = sink;
   }
@@ -70,11 +73,11 @@ export class Bridge {
     this.#socket?.destroy();
   }
 
-  call(request: { readonly type: string; readonly [field: string]: unknown }): Promise<BridgeResult> {
+  call(request: { readonly type: string; readonly [field: string]: unknown }, waitMs = CALL_WAIT_MS): Promise<BridgeResult> {
     if (!this.#status) return Promise.resolve({ ok: false, error: { code: "no_bridge", message: "the bridge is not running" } });
     const call = `c${(this.#next += 1)}`;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => done({ ok: false, error: { code: "gone", message: "the bridge did not answer" } }), CALL_WAIT_MS);
+      const timer = setTimeout(() => done({ ok: false, error: { code: "gone", message: "the bridge did not answer" } }), waitMs);
       const done = (result: BridgeResult) => { clearTimeout(timer); this.#calls.delete(call); resolve(result); };
       this.#calls.set(call, done);
       this.#socket!.write(`${JSON.stringify({ ...request, call })}\n`);
@@ -98,6 +101,7 @@ export class Bridge {
       if (before?.connected !== said.connected) this.#sink.log(said.connected ? "info" : "warn", said.connected ? "connected to Apple" : "not connected to Apple");
       if (said.registrationNeeded && !before?.registrationNeeded) this.#sink.log("warn", "Apple wants the device registered again");
       this.#complaint = "";
+      if (said.type === "hello" && this.attachments) this.#socket!.write(`${JSON.stringify({ type: "attachments" })}\n`);
     } else if (!this.#status) {
       return;
     } else if (said.type === "result") this.#calls.get(said.call)?.(said);
