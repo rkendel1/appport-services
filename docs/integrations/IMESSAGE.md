@@ -66,9 +66,9 @@ From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setu
 
 | Requirement | How it is met |
 |---|---|
-| No credentials in Git, logs, arguments | The password and code are typed into `imsg setup`. The provider has no credential. Neither log has text, recipients or keys (tested) |
+| No credentials in Git, logs, arguments | The password and code are typed into `imsg setup`. The provider has no credential. No log and no record of a call has text or recipients (tested); nor do they have keys |
 | File permissions | The bridge's own directory is 0700, its files and socket 0600 (tested). `chmod 700` the state directory |
-| No sharing between accounts or tenants | One process, directory and lock per account. An account of one tenant does not exist for another (tested) |
+| No sharing between accounts or tenants | One process, directory and lock per account. An account of one tenant does not exist for another, and only that tenant can read or release its events (tested) |
 | Authorization before sending | `imessage.send`, separate from reading and receiving; under Services, AuthBoundry decides each call and can grant one account and not another |
 | Consent | Sign-in and registration happen only in `imsg setup`, by a person. No capability starts them |
 | Received content | Data from strangers. An agent that reads messages and may also send them can be told by a message to send one. Give both to the same agent only behind an approval |

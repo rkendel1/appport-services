@@ -99,12 +99,13 @@ export class Accounts {
     this.#log.info(`account=${account.name} message=${id} ${sent.ok ? "accepted" : sent.error.code}`);
     if (sent.ok) return { id, account: account.name, conversation: conversationOf(status.account, sent.value.to, sent.value.group), at: iso(sent.value.at), status: "accepted" as const };
     const { code, message } = sent.error;
+    // The text of an error is kept in the host's record of the call, so it names nobody. The details are the caller's.
     switch (code) {
-      case "not_reachable": throw effectFailed("imessage.NOT_REACHABLE", `Not every recipient can receive iMessage: ${(sent.error.handles as string[]).join(", ")}`, { ...facts, recipients: sent.error.handles as string[] });
+      case "not_reachable": throw effectFailed("imessage.NOT_REACHABLE", "Not every recipient can receive iMessage", { ...facts, recipients: sent.error.handles as string[] });
       case "rejected": throw effectFailed("imessage.REJECTED", "Apple refused the message", { ...facts, status: (sent.error.status as number | null) ?? null });
-      case "no_bridge": case "not_connected": case "lookup_failed": throw effectFailed("imessage.UNAVAILABLE", `The message was not sent: ${message}`, facts);
-      case "invalid": case "not_sent": throw effectFailed("imessage.NOT_SENT", `The message was not sent: ${message}`, facts);
-      default: throw outcomeUnknown(`The message may have been sent: ${message}`, facts);
+      case "no_bridge": case "not_connected": case "lookup_failed": throw effectFailed("imessage.UNAVAILABLE", "The message was not sent: the account is not connected", { ...facts, reason: message });
+      case "invalid": case "not_sent": throw effectFailed("imessage.NOT_SENT", "The message was not sent", { ...facts, reason: message });
+      default: throw outcomeUnknown("The message may have been sent: Apple did not confirm it", { ...facts, reason: message });
     }
   }
 
@@ -157,11 +158,11 @@ export class Accounts {
 
   /**
    * The next events. A cursor passed back says that everything up to it is stored: only then does the bridge forget it.
-   * One consumer per tenant, or one for all.
+   * One consumer per tenant, and one for the accounts of none.
    */
   async readEvents(caller: Caller, options: { cursor?: string | undefined; limit?: number | undefined; waitMs?: number | undefined }) {
     const tenant = tenantOf(caller.principal);
-    const mine = (h: Held) => tenant === undefined || h.account.tenant === tenant;
+    const mine = (h: Held) => h.account.tenant === tenant;
     const [epoch, seen] = (options.cursor ?? "").split(".");
     let position = 0;
     // A cursor from before a restart releases nothing here: whatever was not released then is coming again.

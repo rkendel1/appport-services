@@ -51,10 +51,11 @@ test("tells what did not happen from what may have, and looks it up without send
   const refuse = (c: string, more: object = {}) => () => ({ ok: false as const, error: { code: c, message: "no", ...more } });
   for (const [said, expected, more] of [["not_reachable", "imessage.NOT_REACHABLE", { handles: ["tel:+15550100100"] }], ["rejected", "imessage.REJECTED", { status: 5000 }], ["not_connected", "imessage.UNAVAILABLE", {}], ["lookup_failed", "imessage.UNAVAILABLE", {}], ["not_sent", "imessage.NOT_SENT", {}]] as const) {
     bridge.onSend = refuse(said, more);
-    await assert.rejects(send(said), code(expected), said);
+    await assert.rejects(send(said), (e) => code(expected)(e) && (said !== "not_reachable" || String((e as Refused).details["recipients"]) === "tel:+15550100100"), said);
     assert.equal(h.records().at(-1)!.outcome, "failed", said);
   }
   assert.equal(bridge.sends.length, 0);
+  assert.doesNotMatch(JSON.stringify(h.records()) + h.log.join(), /5550100|private text/, "nor is it in a record to whom");
 
   bridge.onSend = refuse("unconfirmed");
   await assert.rejects(send("u"), (e) => e instanceof Refused && /may have been sent/.test(e.message));
@@ -101,7 +102,16 @@ test("an account of one tenant does not exist for another, nor do its messages",
   assert.deepEqual((await h.call("imessage.events.read", {}, { tenant: "globex" })).events, []);
   const cursor = (await h.call("imessage.events.read", {}, { tenant: "globex" })).cursor;
   await h.call("imessage.events.read", { cursor }, { tenant: "globex" });
-  assert.equal(bridge.inbox.size, 1, "another tenant's reading releases nothing");
+  // Neither does the consumer of the accounts of no tenant, nor publishing it to everyone.
+  const errors: string[] = [];
+  const stop = new AbortController();
+  const publish = (tenant?: string) => publishImessageEvents({ read: (input) => h.call("imessage.events.read", { ...input, waitMs: 50 }, tenant ? { tenant } : {}), emit: async () => assert.fail("published"), signal: stop.signal, retryMs: 10, onError: (e) => errors.push(String(e)) });
+  const both = [publish(), publish("acme")];
+  await until("the complaint", () => errors.length > 1);
+  stop.abort();
+  await Promise.all(both);
+  assert.match(errors[0]!, /belongs to one tenant/);
+  assert.equal(bridge.inbox.size, 1, "another's reading releases nothing");
 });
 
 test("an event is released only when its reader has stored it, and keeps its id through every repeat", async (t) => {

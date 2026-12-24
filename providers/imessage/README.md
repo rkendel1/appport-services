@@ -53,7 +53,7 @@ AppPort Services passes `account` to the policy, so a grant can name one account
 
 ## Events
 
-`publishImessageEvents` moves the provider's events into the application's own, and confirms each only after it was kept:
+`publishImessageEvents` moves the provider's events into the application's own, and confirms each only after it was kept. It is for accounts of no tenant, because everyone with `imessage.receive` sees an application's events. For an account of one tenant, read `imessage.events.read` as a service of that tenant and store what it returns before passing the cursor back.
 
 ```ts
 import { imessageEvents, publishImessageEvents } from "@appport/imessage";

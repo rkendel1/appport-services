@@ -19,8 +19,8 @@ export interface PublishOptions {
 
 /**
  * Moves the provider's events to the application's own until aborted. An event is released only after `emit` resolved
- * for it: a crash in between publishes it again, under the same id. An account of one tenant is left out, because an
- * application's events are the same for everyone who may subscribe to them.
+ * for it: a crash in between publishes it again, under the same id. It is for accounts of no tenant: an application's
+ * events are the same for everyone who may subscribe to them, so it reports an event of one tenant and releases nothing.
  */
 export async function publishImessageEvents({ read, emit, signal, onError, retryMs = 1_000 }: PublishOptions): Promise<void> {
   const aborted = new Promise<null>((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true }));
@@ -30,7 +30,10 @@ export async function publishImessageEvents({ read, emit, signal, onError, retry
       const reading = read({ ...(cursor !== undefined ? { cursor } : {}), limit: 100, waitMs: 20_000 });
       const page = await Promise.race([reading, aborted]);
       if (page === null) { reading.catch(() => undefined); return; }
-      for (const event of page.events) if (event.tenant === undefined) await emit({ name: `imessage.${event.type}`, version: 1, payload: event, eventId: event.id });
+      for (const event of page.events) {
+        if (event.tenant !== undefined) throw new Error(`account ${event.account} belongs to one tenant; read its events with imessage.events.read`);
+        await emit({ name: `imessage.${event.type}`, version: 1, payload: event, eventId: event.id });
+      }
       cursor = page.cursor;
     } catch (error) {
       if (signal.aborted) return;

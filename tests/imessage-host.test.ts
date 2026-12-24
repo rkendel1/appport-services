@@ -67,8 +67,10 @@ test('iMessage through Services: in the catalog, decided per account, recorded, 
 
   support.onSend = () => ({ ok: false, error: { code: 'unconfirmed', message: 'no answer' } });
   await assert.rejects(s.call(clerk, 'imessage.messages.send', message('support'), 'order-2'), (e) => e instanceof IntegrationError && e.details.reason === 'effect_outcome_unknown');
+  support.onSend = () => ({ ok: false, error: { code: 'not_reachable', message: 'no', handles: ['tel:+15550100'] } });
+  await assert.rejects(s.call(clerk, 'imessage.messages.send', message('support'), 'order-3'), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.NOT_REACHABLE');
   const calls = await s.app.invoke('integrations.calls.read' as never, {} as never, { principal: s.app.identify(clerk)! }) as any[];
-  assert.deepEqual(calls.map((c) => [c.capability, c.outcome]).sort(), [['imessage.messages.send', 'succeeded'], ['imessage.messages.send', 'unknown']]);
+  assert.deepEqual(calls.map((c) => [c.capability, c.outcome]).sort(), [['imessage.messages.send', 'failed'], ['imessage.messages.send', 'succeeded'], ['imessage.messages.send', 'unknown']]);
 
   support.message('M1', 'the private answer');
   const page = await s.call(reader, 'imessage.events.read', { waitMs: 3000 });
