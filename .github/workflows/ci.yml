@@ -139,6 +139,53 @@ jobs:
       - run: npm ci && npx feltkit codegen && npm run typecheck && npm test
         working-directory: providers/physical/examples/facility
 
+  # @appport/imessage (providers/imessage), against a stand-in for its bridge.
+  imessage-provider:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: providers/imessage
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: providers/imessage/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # The bridge itself (bridges/imessage, Rust): against a courier on the runner, then under the provider, a host and an
+  # application that knows only AppPort. Nothing here reaches Apple.
+  imessage-bridge:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: providers/imessage/**/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            bridges/imessage/e2e/target
+          key: imessage-bridge-${{ hashFiles('bridges/imessage/**/Cargo.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy && rustup default 1.89.0
+      - run: cargo fmt --check && cargo clippy --locked -- -D warnings
+        working-directory: bridges/imessage
+      - run: cargo build --locked && node --test bridge.test.mjs
+        working-directory: bridges/imessage/e2e
+      - run: npm ci && npm run build
+        working-directory: providers/imessage
+      - run: npm ci && npm test
+        working-directory: providers/imessage/examples/host
+
   identity-providers:
     runs-on: ubuntu-24.04
     defaults:
