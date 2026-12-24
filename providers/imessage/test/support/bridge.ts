@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-export interface Sent { guid: string; to?: string[]; group?: string; new?: boolean; name?: string; text: string; attachments?: Array<{ name: string; mimeType: string; size: number; sha256: string; content: Buffer }> }
+export interface Sent { guid: string; to?: string[]; group?: string; new?: boolean; name?: string; text: string; replyTo?: string; attachments?: Array<{ name: string; mimeType: string; size: number; sha256: string; content: Buffer }> }
+export interface Acted { guid: string; do: string; conversation: string; message: string; [field: string]: unknown }
 export interface Changed { guid: string; group: string; from: string[]; to: string[] }
 type Answer = { ok: true; value: unknown } | { ok: false; error: Record<string, unknown> } | "silence" | "vanish";
 
-const ASKED_FOR = new Set<unknown>(["attachment", "conversation"]);
+/** What a client has to ask for, and by which word. */
+const ASKED_FOR: Record<string, string> = { attachment: "attachments", conversation: "conversations", reaction: "interactions", edit: "interactions", unsend: "interactions" };
 
 export class FakeBridge {
   readonly dir = mkdtempSync(join(tmpdir(), "imessage-bridge-"));
@@ -24,6 +26,11 @@ export class FakeBridge {
   /** What it knows of conversations, and what it was asked to change. */
   readonly conversations = new Map<string, Record<string, any>>();
   readonly changes: Changed[] = [];
+  readonly acted: Acted[] = [];
+  /** Everything that it was asked to do to someone else's device, also what it refused. */
+  readonly requests: Array<{ type: string; guid: string; do?: string }> = [];
+  /** An earlier bridge does not say what it can do to a message, and cannot. */
+  acts: string[] | undefined = ["react", "reply", "edit", "unsend"];
   readonly asked: Array<Record<string, any>> = [];
   readonly outcomes = new Map<string, "accepted" | "rejected" | "unconfirmed">();
   readonly sending = new Set<string>();
@@ -35,6 +42,7 @@ export class FakeBridge {
   reachable = (_handle: string) => true;
   onSend: (guid: string) => Answer | Promise<Answer> = () => ({ ok: true, value: {} });
   onFetch: (id: string) => Answer | undefined | Promise<Answer | undefined> = () => undefined;
+  onAct: (act: Acted) => Answer = () => ({ ok: true, value: {} });
   onChange: (change: Changed) => Answer = () => ({ ok: true, value: {} });
   readonly #takes = new Set<string>();
   #server: Server | undefined;
@@ -50,7 +58,7 @@ export class FakeBridge {
       this.#takes.clear();
       socket.on("error", () => undefined);
       this.#say(this.#status("hello"));
-      for (const [seq, event] of this.inbox) if (!ASKED_FOR.has(event["kind"])) this.#say({ type: "event", seq, event });
+      for (const [seq, event] of this.inbox) if (!ASKED_FOR[String(event["kind"])]) this.#say({ type: "event", seq, event });
       createInterface({ input: socket }).on("line", (line) => void this.#heard(JSON.parse(line)));
     });
     await new Promise<void>((resolve) => this.#server!.listen(this.socket, resolve));
@@ -67,7 +75,7 @@ export class FakeBridge {
     const kept = { at: 1_760_000_000_000, key: `100:${String(event["guid"])}:aa`, sender: "tel:+15550100", ...event };
     this.inbox.set((this.#seq += 1), kept);
     const kind = (event as { kind: string }).kind;
-    if (!ASKED_FOR.has(kind) || this.#takes.has(`${kind}s`)) this.#say({ type: "event", seq: this.#seq, event: kept });
+    if (!ASKED_FOR[kind] || this.#takes.has(ASKED_FOR[kind])) this.#say({ type: "event", seq: this.#seq, event: kept });
   }
   /** A message with attachments: as with the real bridge, the message is told first. */
   messageWith(guid: string, text: string, files: Array<{ name: string; mimeType?: string | null; content: Buffer; size?: number; voice?: boolean }>): string[] {
@@ -97,21 +105,28 @@ export class FakeBridge {
   news(what: string, conversation: Record<string, any>, more: Record<string, unknown> = {}): void {
     this.arrives({ kind: "conversation", what, conversation: { ...conversation }, source: "change", by: "tel:+15550100", key: `190:${this.#seq}:aa`, ...more });
   }
+  /** Tells one again that waits, without what was taken back. */
+  redacts(seq: number, more: Record<string, unknown>): void {
+    const event = { ...this.inbox.get(seq)!, ...more };
+    this.inbox.set(seq, event);
+    this.#say({ type: "event", seq, event });
+  }
   leftFiles(): string[] { return readdirSync(this.files); }
   message(guid: string, text: string, more: Record<string, unknown> = {}): void {
     this.arrives({ kind: "message", guid, text, participants: [this.account, "tel:+15550100"], group: null, groupName: null, subject: null, replyTo: null, app: null, link: null, attachments: [], ...more });
   }
 
-  #status(type: string) { return { type, protocol: this.protocol, bridge: "fake", account: this.account, connected: this.connected, registrationExpiresAt: 1_800_000_000_000, registrationNeeded: this.registrationNeeded, files: "bridge.files" }; }
+  #status(type: string) { return { type, protocol: this.protocol, bridge: "fake", account: this.account, connected: this.connected, registrationExpiresAt: 1_800_000_000_000, registrationNeeded: this.registrationNeeded, files: "bridge.files", ...(this.acts ? { acts: this.acts } : {}) }; }
   #say(line: unknown): void { if (this.#client && !this.#client.destroyed) this.#client.write(`${JSON.stringify(line)}\n`); }
   async #heard(said: any): Promise<void> {
     const answer = (a: Answer) => { if (a === "vanish") void this.down(); else if (a !== "silence") this.#say({ type: "result", call: said.call, ...a }); };
+    if (["send", "act", "change"].includes(said.type)) this.requests.push(said);
     if (said.type === "ack") { this.inbox.delete(said.seq); this.acknowledged.push(said.seq); }
     if (said.type === "resolve") answer({ ok: true, value: said.handles.map((handle: string) => ({ handle, devices: this.reachable(handle) ? 2 : 0 })) });
     if (said.type === "outcome") { const state = this.outcomes.get(said.guid); answer(this.sending.has(said.guid) ? { ok: false, error: { code: "in_progress", message: "being sent" } } : state ? { ok: true, value: { guid: said.guid, state } } : { ok: false, error: { code: "unknown_message", message: "not sent" } }); }
-    if (said.type === "attachments" || said.type === "conversations") {
+    if (said.type === "attachments" || said.type === "conversations" || said.type === "interactions") {
       this.#takes.add(said.type);
-      for (const [seq, event] of this.inbox) if (`${String(event["kind"])}s` === said.type) this.#say({ type: "event", seq, event });
+      for (const [seq, event] of this.inbox) if (ASKED_FOR[String(event["kind"])] === said.type) this.#say({ type: "event", seq, event });
     }
     const unknown: Answer = { ok: false, error: { code: "unknown_conversation", message: "none" } };
     if (said.type === "list") {
@@ -121,6 +136,18 @@ export class FakeBridge {
       return answer({ ok: true, value: { items: all.slice(from, from + said.limit), next: all.length > from + said.limit ? String(from + said.limit) : null, since: 1_750_000_000_000 } });
     }
     if (said.type === "conversation") { const c = this.conversations.get(said.id); return answer(c ? { ok: true, value: c } : unknown); }
+    if (said.type === "act") {
+      const c = this.conversations.get(said.conversation);
+      const value = () => ({ guid: said.guid, to: c!["participants"], group: c!["group"] ?? "GID", name: c!["name"], direct: c!["direct"], at: 1_760_000_000_000, state: "accepted" });
+      const before = this.outcomes.get(said.guid);
+      if (before) return answer(before === "accepted" ? { ok: true, value: value() } : { ok: false, error: { code: before, message: "as before" } });
+      if (!c) return answer(unknown);
+      const result = this.onAct(said);
+      if (typeof result === "object" && !result.ok) return answer(result);
+      this.acted.push(said);
+      this.outcomes.set(said.guid, typeof result === "string" ? "unconfirmed" : "accepted");
+      return answer(typeof result === "string" ? result : { ok: true, value: value() });
+    }
     if (said.type === "change") {
       const before = this.outcomes.get(said.guid);
       const c = this.conversations.get(said.group);

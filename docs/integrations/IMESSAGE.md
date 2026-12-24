@@ -2,7 +2,7 @@
 
 Provider: `providers/imessage` (`@appport/imessage`, 0.1.0, unreleased). Companion process: `bridges/imessage`.
 
-**State: text, attachments, conversations and groups are complete against a local stand-in for Apple's servers. Never run against Apple**, neither the first version nor anything since. See [Evidence](#evidence).
+**State: text, attachments, conversations, groups, and reactions, replies, edits and taking back are complete against a local stand-in for Apple's servers. Never run against Apple**, neither the first version nor anything since. See [Evidence](#evidence).
 
 ## Architecture
 
@@ -92,6 +92,47 @@ Three things that sound alike are kept apart. **Discovery** is what this device 
 
 An application that wants its own directory, in FeltDB or elsewhere, builds it from the events. Nothing in AppPort has to be asked for it, and the bridge's record is not one: it has no messages, and forgets.
 
+## Reactions, replies, edits and taking back
+
+How they look to an application is in [the provider's README](../../providers/imessage/README.md#what-is-done-to-a-message). What they rest on:
+
+| | imsg, at the pinned commit `0237ff1` | Apple says | Here |
+|---|---|---|---|
+| Reaction | `send_reaction`: the six, any emoji, stickers. Apple's lookup says of a device whether it shows any emoji | | The six; an emoji where every person has such a device. Stickers are only received |
+| Reply | The parent's id in the message (`tg`), also with attachments | | Yes |
+| Edit | `send_edit_plain` | [15 minutes, five times](https://support.apple.com/guide/iphone/unsend-or-edit-messages-iphe67195653/ios) | Text messages sent from here, with those limits checked first |
+| Taking back | `retract`: the first part | [2 minutes](https://support.apple.com/guide/iphone/unsend-or-edit-messages-iphe67195653/ios) | Messages of one part sent from here, with that limit checked first |
+| Deleting from one's own devices | A command in a table of its documentation (`119`), and no code | | **Not offered** |
+| What comes back | Apple's answer that it took it; for a reaction also a receipt of the device | | `accepted`. That a device shows it is **not claimed** |
+| Tested upstream | Only that each is encoded as expected | | See [Evidence](#evidence) |
+
+imsg checks none of the limits and not whose a message is. The bridge does, from what it has written down of each message, without its text.
+
+### There are two programs called imsg
+
+This integration uses [**ehmo/imsg**](https://github.com/ehmo/imsg), a Rust library that speaks Apple's protocol itself. [**openclaw/imsg**](https://github.com/openclaw/imsg) (looked at in version 0.22.3) is another program with the same name: it works the Messages app of a Mac that is signed in. What needs what is different:
+
+| | ehmo/imsg, used here | openclaw/imsg |
+|---|---|---|
+| The six reactions | Nothing more than sending does | The Messages app, by automation |
+| Emoji reactions, replies, edits, taking back | Nothing more than sending does | Its advanced mode: a helper put into the Messages app |
+| Deleting | No | The same helper. It moves a message to Recently Deleted |
+| Events of edits and taking back | From Apple's connection | From the Mac's database of messages |
+| What an operator accepts | [Registering a device](#what-an-operator-needs) that Apple did not make | For the advanced mode: System Integrity Protection off, library validation off, and on macOS 26 Apple may refuse it all the same ([its guide](https://github.com/openclaw/imsg/blob/main/docs/advanced-imcore.md), which advises most readers against it) |
+
+So **nothing here needs that helper, or has a mode for it**. What the four actions need is in the bridge, and it says so when it is connected to. If the bridge were ever replaced by one that can do less, or by one whose helper has gone, it would name fewer of them in `acts`, and the provider would refuse those and go on with the rest. That is tested with a bridge that names none.
+
+### When something was missed
+
+| | |
+|---|---|
+| The bridge was away | Apple keeps what it has not acknowledged, and sends it when the bridge is back. How long, Apple does not say |
+| The same comes again | Known by its key, in the bridge, and by its id, in the application |
+| The provider or the application was away | The bridge offers everything again until it is taken, under the same ids |
+| An edit or a reaction comes before its message | It is told with the message's id. An application that keeps them by that id is right at the end |
+| Too many events | None are dropped: they wait on the bridge's disk |
+| Something never came | Nobody can say so. Apple gives a device no history, and imsg reads none, so there is nothing to compare with. **This is weaker than what a Mac's own database could tell** |
+
 ## What an operator needs
 
 From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setup-and-baa-helper-guide.md), [docs/07](https://github.com/ehmo/imsg/blob/main/docs/07-apns-courier-transport.md)); we have not carried it out.
@@ -117,7 +158,7 @@ From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setu
 
 2. Start the bridge ([how](../../bridges/imessage/README.md#build-and-run)). Only its own user can open its socket, so the AppPort host runs as that user. To keep the account's keys out of the host's reach, run the two in containers with the same user id and share only a directory for the socket (`--socket`), where the files that change hands are too.
 3. Name the account in the provider's configuration ([how](../../providers/imessage/README.md#configure)).
-4. Run [`live.mjs`](../../providers/imessage/examples/host/live.mjs) with someone who has agreed to answer, then [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs), and [`live-conversations.mjs`](../../providers/imessage/examples/host/live-conversations.mjs) with three people who have agreed.
+4. Run [`live.mjs`](../../providers/imessage/examples/host/live.mjs) with someone who has agreed to answer, then [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs), [`live-interactions.mjs`](../../providers/imessage/examples/host/live-interactions.mjs), and [`live-conversations.mjs`](../../providers/imessage/examples/host/live-conversations.mjs) with three people who have agreed.
 5. For attachments, call `services.files.sweep(tenant)` from a schedule ([`files-host.mjs`](../../providers/imessage/examples/host/files-host.mjs) does it every hour).
 
 ## Operations
@@ -143,6 +184,9 @@ From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setu
 | No sharing between accounts or tenants | One process, directory and lock per account. An account of one tenant does not exist for another, and only that tenant can read or release its events (tested) |
 | Authorization before sending | `imessage.send`, separate from reading and receiving; under Services, AuthBoundry decides each call and can grant one account and not another |
 | Groups | Seeing conversations, seeing who is in them, beginning a group and changing one are four permissions, and none comes with `imessage.send` (tested). Under Services each is granted for one account, and reading, writing into or changing one for one conversation |
+| Doing something to a message | Four permissions, one for each, and none comes with `imessage.send` or with another (tested). Under Services each can be granted for one account and one conversation |
+| Whose message it is | Only what this bridge sent itself can be edited or taken back, and it is looked up in its own record, not asked of the caller (tested). What others do counts only from the sender of the message, or for a reaction from someone in the conversation (tested) |
+| What a sender takes back | Is taken out of what still waits here, with its attachments and their keys (tested). What an application has stored already is its own to remove |
 | Changes of a group by strangers | Count only from someone who is in it (tested). Its id is known only to those who are or were in it |
 | Consent | Sign-in and registration happen only in `imsg setup`, by a person. No capability starts them |
 | Received files | Fetched only from Apple's hosts over TLS. The sender's name for one is never a path, and it is not in any log. The key that opens it stays with the bridge. Serve them as downloads, not as pages of your site |
@@ -155,11 +199,12 @@ Received messages lie readable in `inbox/*.json` until they are taken, and in th
 - **Apple.** No API, no approval, no support. It can change the protocol or block the account at any time. Bulk or unsolicited messages will get it blocked, and are illegal in many places.
 - **One connection per account**, so one bridge, on one machine. No failover.
 - **Conversations are what this device has seen**, not what the account has. The iMessage limits of groups are Apple's, and the largest group here is 32 people.
-- **Text, files and groups**; [what is left out](../../providers/imessage/README.md#not-in-this-version).
+- **What is done to a message counts for 30 days**, and only if this device has seen the message. Editing and taking back are for messages sent from here.
+- **Text, files, groups and what is done to messages**; [what is left out](../../providers/imessage/README.md#not-in-this-version).
 - **A send has 2 minutes** in AppPort Services, because core ends every call then. A larger file on a slower line ends as an unknown outcome, goes on by itself, and is found with `imessage.messages.status`. A host of your own can allow more (`maxTimeoutMs`).
 - **An upload starts again after a restart**; a download goes on. Nothing was sent yet, so nothing is sent twice.
 - **Phone numbers as the account's own address** need a SIM that answers Apple's silent SMS. imsg has not verified that. Email addresses do not need it. Writing *to* numbers does not either.
-- **Unknown until someone runs it against Apple:** how long Apple keeps messages for a stopped bridge, how soon it repeats an unacknowledged one, how it limits sending, how long a connection lasts, how large a file it takes, how long it keeps one, how a device shows what the bridge sends, whether iPhones follow a change of a group that comes from here, whether Apple confirms such a change like a message, and whether it keeps to the count of changes that imsg describes.
+- **Unknown until someone runs it against Apple:** how long Apple keeps messages for a stopped bridge, how soon it repeats an unacknowledged one, how it limits sending, how long a connection lasts, how large a file it takes, how long it keeps one, how a device shows what the bridge sends, whether iPhones follow a change of a group that comes from here, whether Apple confirms such a change, a reaction, an edit or taking back like a message, how devices show those, whether it enforces its limits of time, and whether it keeps to the count of changes that imsg describes.
 
 ## Evidence
 
@@ -177,14 +222,19 @@ Received messages lie readable in `inbox/*.json` until they are taken, and in th
 | Attachments through kills of the bridge and the host during transfers | `files.test.mjs`: 16 files, 32 MB, 6 to 8 kills a run, each stored once and whole | **not run** |
 | Uploads and downloads that break off, are refused, come back altered | `attachments.test.mjs`, by a store that does so on demand | **not run** |
 | Messages arrive during transfers | `attachments.test.mjs`, `measure.mjs` | **not run** |
-
 | Conversations of one person and of several, participants, numbers, addresses, what is neither | `conversations.test.mjs` (bridge and host), `conversations.test.ts` | **not run** |
 | A group begun, people added and removed | `conversations.test.mjs`: other devices, running unmodified imsg, read it as meant | **not run; no iPhone has seen one** |
 | Changes that others make: people, name, picture, the account itself | `conversations.test.mjs`, made by unmodified imsg | **not run** |
 | No change lost, and none told twice under another name, through kills | `conversations.test.mjs`: 24 changes, 6 to 22 kills of the bridge a run | **not run** |
 | Conversations found, read, written to and changed by an application that knows only AppPort | `conversations.test.mjs` (`conversations-consumer.mjs`) | **not run** |
-| Each permission by itself, tenants, one account beside another | `conversations.test.ts`, `tests/imessage-host.test.ts` | **not run** |
+| Each permission by itself, tenants, one account beside another | `conversations.test.ts`, `interactions.test.ts`, `tests/imessage-host.test.ts` | **not run** |
+| Reactions, replies, edits and taking back, by this account | `interactions.test.mjs` (bridge and host): other devices, running unmodified imsg, read them as meant | **not run; no iPhone has shown one** |
+| The same by others, before their message, after it, and while nothing of ours was running | `interactions.test.mjs`, made by unmodified imsg | **not run** |
+| None missed, none told twice under another id, through kills and lost connections | `interactions.test.mjs` | **not run** |
+| What was taken back is not handed over | `interactions.test.mjs`, `interactions.test.ts` | **not run** |
+| Every refusal with its code and details, through Services | `tests/imessage-host.test.ts` | does not depend on Apple |
+| All of it by an application that knows only AppPort, and that goes on where none of it is offered | `interactions.test.mjs` (`interactions-consumer.mjs`) | **not run** |
 
-`live.mjs`, `live-files.mjs` and `live-conversations.mjs` fill in the last column. The first is outstanding since the first version, and the others build on it. They print one line per step, without content, names of files or handles. Their own tests rehearse them against the local courier, and then the output says so: that is no evidence about Apple.
+`live.mjs`, `live-files.mjs`, `live-conversations.mjs` and `live-interactions.mjs` fill in the last column. The first is outstanding since the first version, and the others build on it. They print one line per step, without content, names of files or handles. Their own tests rehearse them against the local courier, and then the output says so: that is no evidence about Apple.
 
-The local content store was written from imsg's documentation and code, like the bridge. If imsg is wrong about Apple's, both are.
+The local content store was written from imsg's documentation and code, like the bridge. If imsg is wrong about Apple's, both are. The same goes for how a reaction, a reply, an edit or taking back is written: imsg reads what imsg writes, and that has not been compared with an independent implementation or with what an iPhone sends.

@@ -22,6 +22,8 @@ const CLIENTS = {
   // Writes messages. That does not let it see who else the account writes to, or change who is in a group.
   assistant: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive"],
   organizer: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify"],
+  // Each thing that can be done to a message is allowed by itself. Whoever may answer may not take back by that.
+  correspondent: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive", "imessage.conversations.read", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend"],
   archive: ["imessage.receive"],
 };
 

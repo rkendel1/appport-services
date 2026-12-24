@@ -1,7 +1,7 @@
 /** What an application is told of iMessage. Nothing here names the bridge or how Apple is reached. */
 import { createHash } from "node:crypto";
 import { AppPortError } from "@appport/protocol";
-import { s, type Infer } from "@appport/schema";
+import { s, type Infer, type Schema } from "@appport/schema";
 
 const handle = (description: string) => s.string({ minLength: 1, maxLength: 254, description });
 const at = () => s.string({ description: "ISO 8601" });
@@ -46,6 +46,13 @@ export const participantSchema = s.object({
 });
 export type Participant = Infer<typeof participantSchema>;
 
+/** Apple's reactions. A `sticker` is told of, and not sent from here. */
+export const REACTIONS = ["love", "like", "dislike", "laugh", "emphasize", "question", "emoji"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** What can be done to a message that there is already. Each depends on what runs the account. */
+export const INTERACTIONS = ["react", "reply", "edit", "unsend"] as const;
+export type Interaction = (typeof INTERACTIONS)[number];
+
 /** There is no list of an account's conversations to be had from Apple: only what its device has seen since then. */
 export const observed = { coverage: s.literal("observed"), since: s.string({ description: "ISO 8601. What there was before, and was silent since, is not known here" }) };
 
@@ -56,6 +63,7 @@ export const messageSchema = s.object({
   recipients: s.array(s.string()),
   at: at(),
   text: s.string(),
+  unsentAt: s.optional(s.string({ description: "ISO 8601. Its sender has taken it back, or a part of it, before it was handed over. What was taken back is not in here" })),
   subject: s.optional(s.string()),
   replyTo: s.optional(s.string({ description: "The id of the message it answers" })),
   link: s.optional(s.object({ url: s.string(), title: s.optional(s.string()), summary: s.optional(s.string()), siteName: s.optional(s.string()) })),
@@ -82,7 +90,16 @@ export const attachmentSchema = s.object({
 });
 export type Attachment = Infer<typeof attachmentSchema>;
 
-const receiptSchema = s.object({ message: s.string({ description: "The id of the message, as `imessage.messages.send` returned it" }), by: s.string() });
+const receiptSchema = s.object({ message: s.string({ description: "The id of the message, as `imessage.messages.send` or `imessage.messages.reply` returned it. A device may confirm a reaction too" }), by: s.string() });
+/** Of something done to a message: which one, by whom. When it was done is the event's own `at`. */
+const target = {
+  id: s.string({ description: "Apple's id of what was done, not of a message" }),
+  message: s.string({ description: "The id of the message, as the event that brought it or `imessage.messages.send` named it. That one may be unknown to the application, or come later" }),
+  conversation: s.optional(conversationSchema),
+  sender: s.string({ description: "Who did it" }),
+  sentAt: s.optional(s.string({ description: "ISO 8601. When the message itself was sent, if it is known here. This does not change it" })),
+  part: s.optional(s.string({ description: "For a message known to have several parts, the one that is meant: `text`, or an attachment's id" }))
+};
 const noticeSchema = s.object({ message: s.string(), sender: s.string() });
 
 const about = {
@@ -100,7 +117,10 @@ export const EVENT_DATA = {
   "message.sent": { data: messageSchema, description: "The account's owner sent a message from another of their devices" },
   "message.delivered": { data: receiptSchema, description: "A message the account sent reached a recipient's device" },
   "message.read": { data: receiptSchema, description: "A recipient read a message the account sent. Only from people who send read receipts" },
-  "message.unsupported": { data: s.object({ message: s.string(), sender: s.string(), what: s.enum(["reaction", "edit", "unsend", "group"] as const) }), description: "Something arrived that this version recognises and does not carry. `group`: a change of a group that does not count, because it is older than what is known or its sender is not in the group" },
+  "message.reaction": { data: s.object({ ...target, reaction: s.enum([...REACTIONS, "sticker"] as const), emoji: s.optional(s.string()), added: s.boolean("`false`: the reaction was taken away") }), description: "Someone in the conversation reacted to a message, or took a reaction away: also the account's owner, on another of their devices" },
+  "message.edited": { data: s.object({ ...target, text: s.optional(s.string({ description: "What it says now, or that part of it. Absent if the new text came in a form that cannot be read here" })) }), description: "The sender of a message changed what it says. It is the same message, with the same id" },
+  "message.unsent": { data: s.object({ ...target, whole: s.optional(s.boolean("Whether nothing is left of the message. Absent if the message is not known here")) }), description: "The sender of a message took it back, or a part of it. What it said is not to be shown any more" },
+  "message.unsupported": { data: s.object({ message: s.string(), sender: s.string(), what: s.enum(["reaction", "edit", "unsend", "group"] as const) }), description: "Something arrived that this version recognises and does not carry. `reaction`, `edit`, `unsend`: it does not count, because it is not from someone in the conversation, or not from the message's own sender, or the message had been taken back. `group`: a change of a group that does not count, because it is older than what is known or its sender is not in the group" },
   "message.unreadable": { data: noticeSchema, description: "A message arrived that this device could not decrypt. Its content is lost here; other devices of the account may have it" },
   "conversation.discovered": { data: s.object(about), description: "A conversation was seen for the first time here. It may be older. With the source `request` the account began it, and a group did not exist before" },
   "conversation.updated": { data: s.object({ ...about, changed: s.array(s.enum(["name", "photo"] as const)), previousName: s.optional(s.string()) }), description: "A group has another name or picture" },
@@ -146,7 +166,13 @@ export const accountSchema = s.object({
   /** `registration_needed`: Apple wants the device registered again, which its operator does. */
   state: s.enum(["connected", "disconnected", "registration_needed"] as const),
   registrationExpiresAt: s.optional(at()),
-  waitingEvents: s.integer()
+  waitingEvents: s.integer(),
+  /**
+   * What can be done to a message with this account, by the capability's last word. `unavailable`: what runs the account
+   * does not offer it, and trying again does not help. `disconnected`: not at the moment. What iMessage or this
+   * provider does not support at all is not among the capabilities.
+   */
+  interactions: s.object(Object.fromEntries(INTERACTIONS.map((what) => [what, s.enum(["available", "unavailable", "disconnected"] as const)])) as Record<Interaction, Schema<"available" | "unavailable" | "disconnected">>)
 });
 
 export const sentSchema = s.object({
@@ -165,6 +191,17 @@ export const changedSchema = s.object({
   removed: s.array(s.string()),
   at: at(),
   /** Apple took the change to deliver it to everyone's devices. Nothing says that each of them has followed it. */
+  status: s.literal("accepted")
+});
+
+/** Of a reaction, a reply, an edit, or taking a message back. */
+export const actedSchema = s.object({
+  id: s.string({ description: "Of a reply the new message's, otherwise of this act. `imessage.messages.status` tells what became of it" }),
+  account: s.string(),
+  conversation: conversationSchema,
+  message: s.string({ description: "The id of the message that it was about" }),
+  at: at(),
+  /** Apple took it to deliver it to everyone's devices. Nothing says that each of them shows it. */
   status: s.literal("accepted")
 });
 
@@ -196,7 +233,7 @@ export function conversationOf(self: string, people: readonly string[], group?: 
 export const digest = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 32);
 
 /** The capabilities that send something, each with keys of its own. */
-export const ACTS = ["imessage.messages.send", "imessage.groups.create", "imessage.groups.participants.add", "imessage.groups.participants.remove"] as const;
+export const ACTS = ["imessage.messages.send", "imessage.groups.create", "imessage.groups.participants.add", "imessage.groups.participants.remove", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend"] as const;
 export type Act = (typeof ACTS)[number];
 
 /** The id one act will have, whatever becomes of it: work it out before asking, to look for it afterwards. */

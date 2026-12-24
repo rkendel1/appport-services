@@ -9,9 +9,10 @@
 //!   upstream take <courier host:port> <dir> <directory> <seconds>
 //!       The same device sends an attachment, or puts the ones it receives into a directory and prints what they were.
 //!   upstream group <courier host:port> <dir> <what, as JSON>
-//!       It writes to a group ("message"), or changes its "name", "members" or "photo".
+//!       It writes to a group ("message", which may be an answer to another), or changes its "name", "members" or
+//!       "photo"; or it does something to a message, also between two: "react", "edit", "unsend". Prints its id.
 //!   upstream hear <courier host:port> <dir> <seconds>
-//!       What imsg makes of the messages and group changes that come, a line of JSON for each.
+//!       What imsg makes of the messages, of what is done to them, and of the group changes that come, a line of JSON for each.
 
 use imsg::apns::{Courier, PushIdentity, RsaPrivateKey};
 use imsg::message_ops::*;
@@ -169,10 +170,20 @@ fn main() {
                 for e in events {
                     let heard = match e {
                         ReceivedEvent::Message { msg, sender, .. } => {
-                            json!({ "text": msg.text, "group": msg.group_id, "name": msg.group_name, "people": msg.participants, "by": sender })
+                            json!({ "id": msg.id, "text": msg.text, "replyTo": msg.reply_to_guid, "files": msg.attachments.len(), "group": msg.group_id, "name": msg.group_name, "people": msg.participants, "by": sender })
                         }
                         ReceivedEvent::Participants { payload: p, meta } => {
                             json!({ "from": p.source_participants, "to": p.new_participants, "version": p.group_version, "name": p.group_name, "group": p.sender_guid, "by": meta.sender })
+                        }
+                        ReceivedEvent::Reaction { payload: p, meta } => {
+                            json!({ "reaction": p.reaction.index(), "emoji": p.reaction.emoji(), "added": p.enable, "message": p.target_guid, "part": p.target_part,
+                            "people": p.participants, "group": p.sender_guid, "id": meta.uuid, "by": meta.sender })
+                        }
+                        ReceivedEvent::Edit { payload: p, meta } => {
+                            json!({ "edit": p.new_text, "message": p.target_guid, "part": p.part_index, "id": meta.uuid, "by": meta.sender })
+                        }
+                        ReceivedEvent::Unsend { payload: p, meta } => {
+                            json!({ "unsend": p.target_guid, "part": p.part_index, "id": meta.uuid, "by": meta.sender })
                         }
                         ReceivedEvent::SendConfirm { .. } | ReceivedEvent::Delivered { .. } => continue,
                         other => json!({ "other": format!("{other:?}") }),
@@ -192,15 +203,17 @@ fn group(from: &mut Party, v: &Value) {
     let (people, version) = (list("people"), v["version"].as_u64().unwrap_or(0));
     let to = if v["to"].is_null() { people.clone() } else { list("to") };
     let targets = from.query(&to);
-    match v["what"].as_str().unwrap() {
+    let (message, part) = (text("message").unwrap_or_default(), v["part"].as_u64().unwrap_or(0));
+    let id = match v["what"].as_str().unwrap() {
         "message" => {
             let mut msg = IMMessage::new_text(&text("text").unwrap(), people, from.handle.clone());
             (msg.group_id, msg.group_name, msg.group_version) = (text("group").unwrap_or_default(), text("name"), version);
-            from.m.send_message_to_devices(&msg, &targets).unwrap();
+            (msg.reply_to_guid, msg.id) = (text("replyTo"), text("id").unwrap_or(msg.id));
+            from.m.send_message_to_devices(&msg, &targets).unwrap()
         }
         "name" => {
             let rename = RenamePayload { new_name: text("name").unwrap(), old_name: None, participants: people, sender_guid: text("group") };
-            from.m.rename_group(&rename, &targets).unwrap();
+            from.m.rename_group(&rename, &targets).unwrap()
         }
         "members" => {
             let change = ParticipantChange {
@@ -210,14 +223,36 @@ fn group(from: &mut Party, v: &Value) {
                 group_name: text("name"),
                 sender_guid: text("group"),
             };
-            from.m.change_group(&change, &targets).unwrap();
+            from.m.change_group(&change, &targets).unwrap()
         }
         "photo" => {
             let photo = GroupPhotoPayload { participants: people, group_id: text("group"), group_version: version, photo: None };
-            from.m.set_group_photo(&photo, &targets).unwrap();
+            from.m.set_group_photo(&photo, &targets).unwrap()
         }
+        "react" => {
+            let reaction = ReactionPayload {
+                target_guid: message,
+                target_part: Some(part),
+                target_text: String::new(),
+                reaction: Reaction::from_index(v["reaction"].as_u64().unwrap(), text("emoji")).unwrap(),
+                enable: v["remove"] != true,
+                participants: people,
+                after_guid: None,
+                sender_guid: text("group"),
+                group_name: None,
+                sticker_attachment: None,
+            };
+            from.m.send_reaction(&reaction, &targets).unwrap()
+        }
+        "edit" => from
+            .m
+            .send_edit(&EditPayload { target_guid: message, new_text: text("text").unwrap_or_default(), new_html: text("html"), part_index: part }, &targets)
+            .unwrap(),
+        // imsg's own `retract` takes back the first part only, but what comes in may name any.
+        "unsend" => from.m.retract(&message, &targets).unwrap(),
         other => panic!("{other}"),
-    }
+    };
+    println!("{id}");
     std::thread::sleep(Duration::from_millis(100));
 }
 

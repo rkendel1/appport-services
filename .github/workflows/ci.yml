@@ -181,7 +181,7 @@ jobs:
       - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy && rustup default 1.89.0
       - run: cargo fmt --check && cargo clippy --locked -- -D warnings
         working-directory: bridges/imessage
-      - run: cargo build --locked && node --test bridge.test.mjs attachments.test.mjs conversations.test.mjs
+      - run: cargo build --locked && node --test bridge.test.mjs attachments.test.mjs conversations.test.mjs interactions.test.mjs
         working-directory: bridges/imessage/e2e
       - run: npm ci && npm run build
         working-directory: providers/imessage

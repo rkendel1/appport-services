@@ -77,7 +77,7 @@ const CODES = { DENIED: "FORBIDDEN", INVALID_REQUEST: "INVALID_INPUT", NOT_FOUND
 const said = (error) => {
   const { reason } = error.details ?? {};
   const unknown = reason === "effect_outcome_unknown" || reason === "idempotency_outcome_unknown";
-  return new AppPortError(/^imessage\./.test(reason) ? reason : CODES[error.code] ?? "INTERNAL_ERROR", error.message, { details: { ...(reason ? { reason: unknown ? reason.toUpperCase() : reason } : {}), ...(error.callId ? { callId: error.callId } : {}) } });
+  return new AppPortError(/^imessage\./.test(reason) ? reason : CODES[error.code] ?? "INTERNAL_ERROR", error.message, { details: { ...error.failureDetails, ...(reason ? { reason: unknown ? reason.toUpperCase() : reason } : {}), ...(error.callId ? { callId: error.callId } : {}) } });
 };
 /** The provider's capabilities as this application's own: the same contract, carried out by Services for the same caller. */
 const capabilities = definition.capabilities.filter((c) => c.options.name !== "imessage.events.read").map(({ options: { handler, verify, authority, idempotency, ...declared } }) => defineCapability({

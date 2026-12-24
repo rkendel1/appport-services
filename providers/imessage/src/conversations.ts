@@ -74,6 +74,9 @@ export class Conversations {
   }
 }
 
+/** The id of a conversation as someone gives it: two people's is called what the other one is. */
+export const idOf = (conversation: string) => (conversation.startsWith("group:") ? conversation : toHandle(conversation));
+
 /** The people of a group to be made, or to be added or removed: the account itself is none of them. */
 export function othersOf(self: string, people: readonly string[]): string[] {
   const handles = [...new Set(people.map(toHandle))];

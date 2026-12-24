@@ -29,10 +29,11 @@ test("providerConformance, and a manifest that says what an application needs an
     ["imessage.conversations.participants", "observation", ["imessage.participants.read"]], ["imessage.events.read", "observation", ["imessage.consume"]],
     ["imessage.groups.create", "consequential", ["imessage.groups.create", "imessage.send"]],
     ["imessage.groups.participants.add", "consequential", ["imessage.groups.modify"]], ["imessage.groups.participants.remove", "consequential", ["imessage.groups.modify"]],
-    ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.messages.status", "observation", ["imessage.send"]],
+    ["imessage.messages.edit", "consequential", ["imessage.messages.edit"]], ["imessage.messages.react", "consequential", ["imessage.messages.react"]], ["imessage.messages.reply", "consequential", ["imessage.messages.reply"]],
+    ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.messages.status", "observation", ["imessage.send"]], ["imessage.messages.unsend", "consequential", ["imessage.messages.unsend"]],
     ["imessage.participants.get", "observation", ["imessage.conversations.read", "imessage.participants.read"]], ["imessage.recipients.resolve", "observation", ["imessage.recipients.resolve"]]
   ]);
-  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.conversation.discovered", "imessage.conversation.members.changed", "imessage.conversation.updated", "imessage.message.delivered", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsupported", "imessage.participant.discovered"]);
+  assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.conversation.discovered", "imessage.conversation.members.changed", "imessage.conversation.updated", "imessage.message.delivered", "imessage.message.edited", "imessage.message.reaction", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsent", "imessage.message.unsupported", "imessage.participant.discovered"]);
   assert.doesNotMatch(JSON.stringify(manifest), /imsg|rust|socket|apns|courier|madrid|bridge/i);
   await h.close();
 });

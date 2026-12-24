@@ -8,9 +8,9 @@
  */
 import { defineProvider, PROVIDER_CONTRACT_V2, providerCapability, type ProviderCallContext, type ProviderDefinition } from "@appport/core";
 import { s, type Infer, type Schema } from "@appport/schema";
-import { Accounts, type AttachmentOptions, type Caller } from "./accounts.js";
+import { Accounts, type AttachmentOptions, type Caller, type Target } from "./accounts.js";
 import type { AttachmentInput, AttachmentStorage } from "./attachments.js";
-import { accountSchema, ACTS, attachmentSchema, ATTACHMENT_EVENT_TYPES, changedSchema, conversationDetailSchema, EVENT_TYPES, eventSchemaFor, MAX_PEOPLE, observed, participantSchema, recipient, sendingSchema, sentSchema, type Act } from "./contract.js";
+import { accountSchema, actedSchema, ACTS, attachmentSchema, ATTACHMENT_EVENT_TYPES, changedSchema, conversationDetailSchema, EVENT_TYPES, eventSchemaFor, MAX_PEOPLE, observed, participantSchema, REACTIONS, recipient, sendingSchema, sentSchema, type Act, type Reaction } from "./contract.js";
 
 export const IMESSAGE_PROVIDER_VERSION = "0.1.0";
 
@@ -61,6 +61,17 @@ const CHANGE_REFUSED = [
   UNKNOWN_CONVERSATION, NOT_A_MEMBER, refused("NOT_A_GROUP", "This is a conversation with one person"),
   refused("BUSY", "The group is being changed, or was in the meantime, so look who is in it and ask again")
 ];
+/** What doing something to a message may meet. */
+const TARGET_REFUSED = [
+  UNKNOWN_CONVERSATION, NOT_A_MEMBER, refused("NOT_OFFERED", "What runs this account does not offer it. `imessage.accounts.list` says under `interactions` what it does"),
+  refused("UNKNOWN_MESSAGE", "The account's device knows of no such message in this conversation, or no longer: it does for 30 days"),
+  refused("MESSAGE_UNSENT", "The message was taken back")
+];
+const MESSAGE_BUSY = refused("BUSY", "Something else is being done to this message, and it is not known yet what becomes of that");
+const OWN_REFUSED = [
+  refused("NOT_OWN_MESSAGE", "The account did not send this message over AppPort"), refused("UNSUPPORTED_MESSAGE", "It cannot be done to a message of this kind: only a text by itself can be edited, and only a message of one part be taken back"),
+  refused("TOO_LATE", "Apple allows it for 15 minutes (edit) or 2 minutes (unsend) after the message was sent"), MESSAGE_BUSY
+];
 const ADD_REFUSED = [refused("ALREADY_IN_GROUP", "Someone to be added is in the group, as `participants` says"), refused("GROUP_TOO_SMALL", "Apple adds people only to a group of three or more"), refused("GROUP_TOO_LARGE", `A group has at most ${MAX_PEOPLE} people`)];
 const REMOVE_REFUSED = [refused("NOT_IN_GROUP", "Someone to be removed is not in the group, as `participants` says"), refused("GROUP_TOO_SMALL", "Apple removes people only from a group of four or more")];
 const UPLOAD_FAILED = { code: "imessage.UPLOAD_FAILED", retry: "safe", effect: "none", description: "An attachment could not be handed to Apple; nothing was sent" } as const;
@@ -80,6 +91,18 @@ const membership = (how: "add" | "remove") => providerCapability<ImessageRuntime
   input: s.object({ account: account(), conversation: conversation(), participants: people(1) }), output: changedSchema,
   integration: { effects: [{ type: "imessage.group.membership", description: how === "add" ? "People are added to a group" : "People are removed from a group" }], failures: [...FAILURES, ...CHANGE_REFUSED, ...(how === "add" ? ADD_REFUSED : REMOVE_REFUSED)].map((f) => ({ ...f })) },
   handler: (input: { account: string; conversation: string; participants: string[] }, context: Context) => accounts(context).change(callerOf(context), how, input, context.idempotencyKey!, context.effect),
+  verify: (call, { runtime }) => runtime.accounts.verify(call)
+});
+
+const messageId = () => s.string({ minLength: 1, maxLength: 64, description: "The message's id, as the event that brought it or the call that sent it named it" });
+/** Something done to a message that there is already. Each has a permission of its own, called what it is. */
+const interaction = <I extends Target>(what: "react" | "reply" | "edit" | "unsend", o: { description: string; input: Record<string, Schema<any>>; effect: { type: string; description: string }; refused: ReadonlyArray<ReturnType<typeof refused>>; timeoutMs?: number }) => providerCapability<ImessageRuntime, any, any>({
+  name: `imessage.messages.${what}`, version: 1, effect: "consequential", authorization: [`imessage.messages.${what}`], authority: `imessage.messages.${what}`, attributes: BY_CONVERSATION,
+  description: `${o.description} \`accepted\` means that Apple took it to deliver it, not that every device shows it. The idempotency key names this one act: asked again with it, it is not done twice, and an outcome that is not known is not tried again.`,
+  idempotency: { required: true }, timeoutMs: o.timeoutMs ?? 90_000,
+  input: s.object({ account: account(), conversation: conversation(), message: messageId(), ...o.input }), output: actedSchema,
+  integration: { effects: [o.effect], failures: [...FAILURES, ...TARGET_REFUSED, ...o.refused].map((f) => ({ ...f })) },
+  handler: (input: I, context: Context) => (accounts(context)[what] as (...of: any[]) => Promise<unknown>)(callerOf(context), input, context.idempotencyKey!, context.effect),
   verify: (call, { runtime }) => runtime.accounts.verify(call)
 });
 
@@ -109,9 +132,27 @@ const capabilities = (attachments: boolean) => [
     handler: (input: { account: string; to?: string[]; conversation?: string; text?: string; attachments?: AttachmentInput[] }, context: Context) => accounts(context).send(callerOf(context), input, context.idempotencyKey!, context.effect),
     verify: (call, { runtime }) => runtime.accounts.verify(call)
   }),
+  interaction<Target & { text?: string; attachments?: AttachmentInput[] }>("reply", {
+    description: `Answers one message, so that everyone's devices show the two together. It is a message of its own, with a text${attachments ? ", attachments, or both" : ""}, and goes to whoever is in the conversation now.`,
+    input: attachments ? { text: s.optional(TEXT()), attachments: s.optional(ATTACHMENTS()) } : { text: TEXT() }, timeoutMs: attachments ? 30 * 60_000 : 90_000,
+    effect: { type: "imessage.message.reply", description: "People receive a message from the account, as an answer to another" }, refused: attachments ? [UPLOAD_FAILED] : []
+  }),
+  interaction<Target & { reaction: Reaction; emoji?: string; remove?: boolean }>("react", {
+    description: "Reacts to a message, or with `remove` takes such a reaction of the account away. Apple's six, and any other `emoji` where everyone has a device that shows one: it is refused otherwise, and never replaced by another. Of a message with several parts, the first is reacted to.",
+    input: { reaction: s.enum(REACTIONS), emoji: s.optional(s.string({ minLength: 1, maxLength: 40, description: "One emoji, with the reaction `emoji`" })), remove: s.optional(s.boolean()) },
+    effect: { type: "imessage.message.reaction", description: "People see a reaction of the account to a message, or see it go" }, refused: [refused("REACTION_NOT_SUPPORTED", "Not everyone has a device that shows any emoji as a reaction. `recipients` in the details are those who do not"), MESSAGE_BUSY]
+  }),
+  interaction<Target & { text: string }>("edit", {
+    description: "Changes what a message says that this account sent over AppPort, for 15 minutes and up to five times, as Apple allows. Only a text by itself. Everyone sees that it was edited, and may see what it said before; a device with a system older than iOS 16 or macOS 13 gets the new text as another message.",
+    input: { text: TEXT() }, effect: { type: "imessage.message.edit", description: "A message that people received from the account says something else" }, refused: [...OWN_REFUSED, refused("EDITED_TOO_OFTEN", "Apple allows five edits of a message")]
+  }),
+  interaction<Target>("unsend", {
+    description: "Takes a message back from everyone that this account sent over AppPort, within two minutes, as Apple allows. People may have read it by then, they see that something was taken back, and it stays on a device with a system older than iOS 16 or macOS 13. It is not the same as deleting a message from the account's own devices, which cannot be done here.",
+    input: {}, effect: { type: "imessage.message.unsend", description: "A message from the account goes from people's devices" }, refused: OWN_REFUSED
+  }),
   providerCapability<ImessageRuntime, any, any>({
     name: "imessage.messages.status", version: 1, effect: "observation", authorization: ["imessage.send"], attributes: BY_ACCOUNT,
-    description: "What became of a message, or a change of a group, that the caller asked for, by the idempotency key it was asked with, for up to 30 days: for when that call could not tell. After `not_sent` it is safe to ask with a new key. Sends nothing.",
+    description: "What became of a message, of something done to one, or of a change of a group, that the caller asked for, by the idempotency key it was asked with, for up to 30 days: for when that call could not tell. After `not_sent` it is safe to ask with a new key. Sends nothing.",
     input: s.object({ account: account(), idempotencyKey: s.string({ minLength: 1, maxLength: 255 }), capability: s.optional(s.enum(ACTS)) }), output: sendingSchema,
     handler: (input: { account: string; idempotencyKey: string; capability?: Act }, context: Context) => accounts(context).sending(callerOf(context), input)
   }),
@@ -183,7 +224,7 @@ const define = <C extends AttachmentConfiguration>(configuration: Schema<C>, att
   id: "imessage",
   version: IMESSAGE_PROVIDER_VERSION,
   contract: PROVIDER_CONTRACT_V2,
-  description: `iMessage: send messages${attachments ? " with attachments" : ""}, read conversations and manage groups, and receive messages, receipts and changes of groups as durable events.`,
+  description: `iMessage: send messages${attachments ? " with attachments" : ""}, react to them, answer, edit and take back, read conversations and manage groups, and receive messages, what is done to them, receipts and changes of groups as durable events.`,
   display: { name: "iMessage", category: "messaging", docs: "https://github.com/rkendel1/appport-services/tree/main/providers/imessage" },
   configuration,
   capabilities: attachments ? capabilities(true) : IMESSAGE_CAPABILITIES,

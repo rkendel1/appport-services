@@ -448,7 +448,7 @@ test('unknown outcome: a provider failure after begin() is recorded unknown, ans
 test('egress and custody: disallowed hosts and raw credentials are refused before any credential leaves the host', async () => {
   const h = await harness();
   const connection = await connectOAuth(h, alice, { owner: 'application' });
-  await assert.rejects(h.app.invoke('testcal.exfiltrate', { connectionId: connection.id, input: {} }, { principal: who(h.app, alice) }), (error) => error instanceof IntegrationError && error.providerError?.code === 'FORBIDDEN');
+  await assert.rejects(h.app.invoke('testcal.exfiltrate', { connectionId: connection.id, input: {} }, { principal: who(h.app, alice) }), (error) => error instanceof IntegrationError && error.providerError?.code === 'FORBIDDEN' && error.failureDetails === undefined);
   await assert.rejects(h.app.invoke('testcal.raw', { connectionId: connection.id, input: {} }, { principal: who(h.app, alice) }), (error) => isServiceAuthorityError(error) && /RAW_CREDENTIAL_NOT_DECLARED|raw/i.test(`${error.details.reason} ${error.message}`));
   await assert.rejects(h.app.invoke('testcal.events.list', { connectionId: 'conn_missing', input: {} }, { principal: who(h.app, alice) }), code('NOT_FOUND'));
 });

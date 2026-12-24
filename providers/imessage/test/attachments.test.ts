@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getIntegration, lintIntegration } from "@appport/protocol";
 import { providerConformance } from "@appport/testing/providers";
-import { eventSchemaOf, imessageProvider, type AttachmentConfiguration } from "../src/index.js";
+import { eventSchemaOf, imessageProvider, type AttachmentConfiguration, type ImessageEvent } from "../src/index.js";
 import { recognise, safeName } from "../src/attachments.js";
 import { FakeBridge } from "./support/bridge.js";
 import { MemoryFiles } from "./support/files.js";
@@ -276,4 +276,47 @@ test("what a file is, and what a name is", () => {
   assert.deepEqual(says(null, "00"), ["application/octet-stream", false]);
   assert.deepEqual(says("application/x-unheard-of", "00"), ["application/x-unheard-of", false], "what is not known is taken at its word");
   assert.deepEqual(["a.txt", "../../a.txt", "C:\\x\\a.txt", "..", "", "/", "in\u202Evoice\n.txt", "é".repeat(300)].map(safeName), ["a.txt", "a.txt", "a.txt", "attachment", "attachment", "attachment", "invoice.txt", "é".repeat(200)]);
+});
+
+test("a reply takes files as any message does, and does not go out as one if what runs the account is replaced meanwhile", async (t) => {
+  const s = await scene(t);
+  const sent = s.files.add("ada", "chart.png", "image/png", file(500, PNG));
+  const reply = (key: string, more: object = {}) => s.h.call("imessage.messages.reply", { account: "support", conversation: "tel:+15550100100", message: "M0", attachments: [{ file: sent }], ...more }, { key });
+  assert.equal((await reply("a")).status, "accepted");
+  assert.deepEqual(s.bridge.sends.map((m) => [m.replyTo, m.text, m.attachments!.map((a) => a.name)]), [["M0", "", ["chart.png"]]]);
+  await assert.rejects(reply("b", { attachments: undefined }), code("INVALID_INPUT"));
+  const read = s.files.read.bind(s.files);
+  s.files.read = async (...of) => {
+    // Between the question whether it can be done and the doing.
+    await s.bridge.down();
+    s.bridge.acts = undefined;
+    await s.bridge.up();
+    await until("the other", async () => (await s.h.call("imessage.accounts.list", {})).items[0].interactions.reply === "unavailable");
+    return read(...of);
+  };
+  await assert.rejects(reply("c"), code("imessage.NOT_OFFERED"));
+  assert.equal(s.bridge.sends.length, 1);
+});
+
+test("an attachment that its sender takes back is not handed over any more, whether it is here, on its way or neither", async (t) => {
+  const s = await scene(t);
+  const picture = (guid: string) => s.bridge.messageWith(guid, "", [{ name: "p.png", mimeType: "image/png", content: file(2000, PNG) }])[0]!;
+  const [taken, kept] = [picture("M1"), picture("M2")];
+  await s.events(4);
+  let arrive!: () => void;
+  const gate = new Promise<void>((r) => (arrive = r));
+  s.bridge.onFetch = async () => { await gate; return { ok: false, error: { code: "unknown_attachment", message: "taken back meanwhile" } }; };
+  const moving = picture("M3");
+  await until("it to be on its way", () => s.bridge.fetches.includes(moving));
+  for (const [guid, id] of [["M1", taken], ["M3", moving]] as const) {
+    s.bridge.attachments.delete(id);
+    s.bridge.arrives({ kind: "unsend", guid: `U${guid}`, whole: true, part: null, sender: "tel:+15550100", message: guid, conversation: null });
+  }
+  arrive();
+  const seen = async () => (await s.h.call("imessage.events.read")).events as ImessageEvent[];
+  await until("both", async () => (await seen()).filter((e) => e.type === "message.unsent").length === 2);
+  await until("the transfer to end", () => s.h.log.some((l) => /unknown_attachment/.test(l)));
+  assert.deepEqual((await seen()).filter((e) => e.type.startsWith("attachment.")).map((e) => e.data["id"]), [kept]);
+  await assert.rejects(s.get(moving), /NOT_FOUND/);
+  assert.equal(s.files.kept.size, 2, "what the application's storage has already is the application's to delete");
 });

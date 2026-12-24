@@ -1,6 +1,6 @@
 # @appport/imessage
 
-iMessage as an AppPort provider: an application or agent finds it in the manifest, sends messages and files, reads conversations and manages groups, each with a permission of its own, and receives messages, attachments, receipts and changes of groups as events. How Apple is reached is in the operator's configuration and nowhere else.
+iMessage as an AppPort provider: an application or agent finds it in the manifest, sends messages and files, reacts to them, answers, edits and takes back, reads conversations and manages groups, each with a permission of its own, and receives messages, what is done to them, attachments, receipts and changes of groups as events. How Apple is reached is in the operator's configuration and nowhere else.
 
 It is an ordinary `appport.provider/2` provider for AppPort Services or any other AppPort host. It holds no Apple credential: each account is connected by a separate [bridge process](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage), which has its own license.
 
@@ -53,10 +53,14 @@ The account needs a `tenant`, because files belong to one. The host must be able
 
 | Capability | Permission | |
 |---|---|---|
-| `imessage.accounts.list` | `imessage.read` | The accounts, and whether each is `connected`, `disconnected` or `registration_needed` |
+| `imessage.accounts.list` | `imessage.read` | The accounts, whether each is `connected`, `disconnected` or `registration_needed`, and [what can be done to messages](#what-is-done-to-a-message) with it now |
 | `imessage.recipients.resolve` | `imessage.recipients.resolve` | Whether people can receive iMessage, by phone number or email address, and the handle each has here. Asks Apple, sends nothing to them |
 | `imessage.messages.send` | `imessage.send` | A message `to` one person, or to 2 to 31 as a group, or into a `conversation` by its id: a text, and with `imessageProvider` up to 10 `attachments`, or both. Needs an idempotency key |
-| `imessage.messages.status` | `imessage.send` | What became of a message that you sent, by its idempotency key: for when `send` could not tell. With `capability`, of a group that you began or changed |
+| `imessage.messages.reply` | `imessage.messages.reply` | [Answers one message](#what-is-done-to-a-message), with a text, and with `imessageProvider` attachments. Needs an idempotency key, like the next three |
+| `imessage.messages.react` | `imessage.messages.react` | Reacts to a message, or takes the account's reaction away |
+| `imessage.messages.edit` | `imessage.messages.edit` | Changes the text of a message that the account sent |
+| `imessage.messages.unsend` | `imessage.messages.unsend` | Takes a message back that the account sent |
+| `imessage.messages.status` | `imessage.send` | What became of a message that you sent, by its idempotency key: for when `send` could not tell. With `capability`, of anything else here that needs such a key |
 | `imessage.conversations.list` | `imessage.conversations.read` | The conversations [that this account's device has seen](#conversations), the last heard of first; `kind`, `limit`, `cursor` |
 | `imessage.conversations.get` | `imessage.conversations.read` | One of them: kind, name, how many are in it, whether the account still is, Apple's id of it |
 | `imessage.conversations.participants` | `imessage.participants.read` | Who is in it |
@@ -97,8 +101,11 @@ An attachment is a file of the application that the caller may read, by the `Blo
 | `NOT_FOUND` | An attachment is no file that the caller may read. Nothing was sent |
 | `imessage.UNKNOWN_CONVERSATION`, `imessage.NOT_A_MEMBER` | This account's device has seen nothing of the conversation, or the account is no longer in it. Nothing was sent |
 | `imessage.NOT_A_GROUP`, `imessage.ALREADY_IN_GROUP`, `imessage.NOT_IN_GROUP`, `imessage.GROUP_TOO_SMALL`, `imessage.GROUP_TOO_LARGE`, `imessage.BUSY` | [A change of a group](#groups) that cannot be made as things are. Nothing was sent |
+| `imessage.NOT_OFFERED`, `imessage.UNKNOWN_MESSAGE`, `imessage.MESSAGE_UNSENT`, `imessage.NOT_OWN_MESSAGE`, `imessage.UNSUPPORTED_MESSAGE`, `imessage.TOO_LATE`, `imessage.EDITED_TOO_OFTEN`, `imessage.REACTION_NOT_SUPPORTED` | [What cannot be done to a message](#when-it-cannot-be-done). Nothing was sent |
 | `imessage.REJECTED` | Apple refused it |
 | An unknown outcome (`effect_outcome_unknown` in Services) | It may have been sent, or still be on its way. It is not sent again by itself. Ask `imessage.messages.status` with the same key: after `not_sent`, send it with a **new** key. For the host's own records, the provider's `verify` does the same |
+
+What is known beyond the code is in the error's `details`: `recipients` who cannot be reached or cannot see an emoji, Apple's `status`, or `why`. Through AppPort Services the code is `details.reason`, and these are in `failureDetails` of the `IntegrationError`.
 
 After a failure that sent nothing, the same key may be used again. A host ends a call after its own limit, in AppPort Services **2 minutes**. A large file on a slow line takes longer: then the outcome is unknown, the upload goes on, and `status` says how it ended.
 
@@ -111,7 +118,8 @@ None of these comes with another. `imessage.send` lets a client answer in a grou
 | `imessage.read` | See the accounts and their state |
 | `imessage.recipients.resolve` | Ask Apple whether someone has iMessage |
 | `imessage.send` | Write to anyone, and into any conversation of the account by its id |
-| `imessage.receive` | Get the events: messages with their senders and participants, receipts, and what happens to groups |
+| `imessage.messages.reply`, `.react`, `.edit`, `.unsend` | Do that, and nothing else. Whoever may reply can write into any conversation of the account in which it knows of a message |
+| `imessage.receive` | Get the events: messages with their senders and participants, what is done to them, receipts, and what happens to groups |
 | `imessage.conversations.read` | See which conversations there are. The id of one with a single person is that person's handle |
 | `imessage.participants.read` | See who is in a conversation |
 | `imessage.groups.create` | With `imessage.send`: put people into a new group |
@@ -119,6 +127,53 @@ None of these comes with another. `imessage.send` lets a client answer in a grou
 | `imessage.consume` | For the application's own consumer only: take events from the bridge for good |
 
 AppPort Services passes `account` and `conversation` to the policy, so a grant can name one account (`input.account`) and one conversation of it (`input.conversation`): an agent that may write into one group and nowhere else, or a planner that may change that group and no other. It passes no lists, so a grant cannot be limited to certain recipients or participants.
+
+## What is done to a message
+
+```ts
+const { interactions } = (await client.call("imessage.accounts.list", {})).items[0];   // { react: "available", reply: "available", edit: "available", unsend: "available" }
+const target = { account: "support", conversation: "tel:+15551234567", message: "3746A8AD-…" };
+await client.call("imessage.messages.react", { ...target, reaction: "love" }, { idempotencyKey: "thanks-41" });
+await client.call("imessage.messages.reply", { ...target, text: "On its way." }, { idempotencyKey: "answer-41" });
+// { id, account, conversation, message, at, status: "accepted" }
+```
+
+`message` is the id of a message, as the event that brought it or the call that sent it gave it. It is always asked for together with its conversation, and nothing is done if it is not in that one.
+
+| | Which message | |
+|---|---|---|
+| Reply | Any that this account's device has seen in the last 30 days | A message of its own, which people see together with the one it answers. It goes to whoever is in the conversation now. The same limits for text and attachments as for sending |
+| React | The same | `love`, `like`, `dislike`, `laugh`, `emphasize`, `question`; or `emoji` with one `emoji`, if everyone has a device that shows any. Otherwise it is refused, and no other is sent in its place. `remove: true` takes it away. Of a message with several parts (a text and a picture), the first is reacted to |
+| Edit | One that this account sent over AppPort, of text alone, up to 15 minutes ago and at most five times | People see that it was edited, and can see what it said before |
+| Unsend | One that this account sent over AppPort, of one part, up to 2 minutes ago | People see that a message was taken back. They may have read it |
+| Delete | Not offered | Removing a message from one's own devices only is something else than taking it back. imsg has no function for it. Nothing here calls one the other |
+
+The times are [Apple's](https://support.apple.com/guide/iphone/unsend-or-edit-messages-iphe67195653/ios). On a device with a system older than iOS 16, iPadOS 16.1 or macOS 13 an edit arrives as another message, and what is taken back stays. What the owner of the account sent from their own iPhone is told as `imessage.message.sent`, and cannot be edited or taken back from here.
+
+**`accepted` means that Apple took it to deliver it.** Whether anyone's device shows it, Apple does not say, and no event claims it. If the outcome is not known, it is not done again by itself; a second one for the same message is refused with `BUSY` for as long as the first is on its way.
+
+### What works now
+
+| | Told by |
+|---|---|
+| **Not supported** by this version of the provider | The capability is not in the manifest, as for delete |
+| **Not available**: what runs the account cannot do it, for example an older bridge | `interactions.<what>`: `unavailable`. A call is refused with `imessage.NOT_OFFERED` |
+| **Not right now**: the account or its bridge is away | `interactions.<what>`: `disconnected`. A call is refused with `imessage.UNAVAILABLE`, which may be tried again |
+| Works | `available` |
+
+The bridge says what it can do each time it is connected to, so this follows it while everything runs. Sending, receiving, conversations and attachments do not depend on any of the four. None of them needs a Mac's Messages, a helper inside it, or System Integrity Protection switched off: [why not](https://github.com/rkendel1/appport-services/blob/main/docs/integrations/IMESSAGE.md#reactions-replies-edits-and-taking-back).
+
+### When it cannot be done
+
+| `imessage.` | |
+|---|---|
+| `UNKNOWN_MESSAGE` | This account's device has seen no such message in this conversation, or not in the last 30 days. Messages from before this version was running are not known either |
+| `MESSAGE_UNSENT` | It was taken back |
+| `NOT_OWN_MESSAGE` | To edit or take back: someone else sent it, or the owner from another device |
+| `UNSUPPORTED_MESSAGE` | To edit: it is more than a text. To take back: it has several parts, and only the first would go |
+| `TOO_LATE`, `EDITED_TOO_OFTEN` | Apple's limits |
+| `REACTION_NOT_SUPPORTED` | Not everyone in `recipients` has a device that shows any emoji |
+| `BUSY` | Something else is being done to it |
 
 ## Conversations
 
@@ -172,10 +227,13 @@ void publishImessageEvents({ read: (input) => call("imessage.events.read", input
 
 | Event (`imessage.receive`) | `payload.data` |
 |---|---|
-| `imessage.message.received` | `id, conversation, sender, recipients, at, text, subject?, replyTo?, effect?, link?` (`url, title?, summary?, siteName?`), `attachments[]` (`id?, name, mimeType?, size?`) |
+| `imessage.message.received` | `id, conversation, sender, recipients, at, text, subject?, replyTo?, effect?, link?` (`url, title?, summary?, siteName?`), `attachments[]` (`id?, name, mimeType?, size?`). `replyTo` is the id of the message it answers. `unsentAt?`: it was taken back before it was handed over, and what was taken back is not in it |
 | `imessage.message.sent` | The same, for what the account's owner sent from another device |
 | `imessage.message.delivered`, `imessage.message.read` | `message` (its id), `by` |
-| `imessage.message.unsupported` | `message, sender, what`: `reaction`, `edit` or `unsend`, which happened and whose content is not carried; or `group`, a [change that does not count](#groups) |
+| `imessage.message.reaction` | `id, message, sender, reaction, emoji?, added, conversation?, sentAt?, part?`. `added: false`: it was taken away. `reaction` can also be `sticker` |
+| `imessage.message.edited` | `id, message, sender, text?, conversation?, sentAt?, part?`: what it says now. Without `text`, it says something else that cannot be read here |
+| `imessage.message.unsent` | `id, message, sender, whole?, conversation?, sentAt?, part?`. What it said is not told |
+| `imessage.message.unsupported` | `message, sender, what`: `reaction`, `edit` or `unsend` that [does not count](#what-is-done-to-messages) or cannot be read; or `group`, a [change that does not count](#groups) |
 | `imessage.message.unreadable` | `message, sender`: it came, and could not be decrypted |
 | `imessage.conversation.discovered` | Seen here for the first time: from a message, a change, or a message the account sent |
 | `imessage.conversation.updated` | `changed` (`name`, `photo`), `previousName?` |
@@ -189,6 +247,16 @@ void publishImessageEvents({ read: (input) => call("imessage.events.read", input
 The four about conversations also have `conversation` as it is after the event, `member` (is the account in it), `source`, `by` (whose message or change it was) and `details` with Apple's group id. `source` is `message`, `change` (someone changed the group) or `request` (this account did, over AppPort). A group that the account began is `discovered` with the source `request`. For any other, nobody can tell a new group from an old one that is new here.
 
 A message does not wait for them, and comes before them. They come once for each change, like all events, also when the bridge was away while it happened.
+
+### What is done to messages
+
+`message` is the id of the message it is about, the same that the message came with, and `id` is of the reaction, edit or taking back itself. The payload's `at` says when it was done and `sentAt` when the message was sent. `conversation` and `sentAt` are left out if the message is not known here, `part` if it has only one; `part` is `text` or the id of an attachment.
+
+- **None of them is a new message**, and none is made up: what this account does itself is answered by the call, not told as an event. What its owner does on another device is told, with the account as the `sender`.
+- **They can arrive before their message**, as anything can that Apple delivers. Keep them by `message`, and use the edit with the latest `at`.
+- **What was taken back is not handed over any more**: neither text nor attachments, whether it was still with the bridge or the provider, or had not come yet. If it has not been confirmed as stored, the message is told again under its own id, without it. **What your application has already stored, it has to remove itself**, when `imessage.message.unsent` comes, and the files that came with it.
+- An edit or taking back counts only from the sender of the message, and a reaction only from someone in its conversation. This is this implementation's rule; how strict Apple's devices are is not documented.
+- After an interruption everything comes that Apple has kept, once each, under the same ids. What Apple did not keep cannot be asked for: there is no history to compare with.
 
 Every payload is `{ id, provider: "imessage", account, tenant?, type, at, data }`. Delivery is at least once with a stable `id`, which is also AppPort's `eventId`: record an event under it. Message ids are Apple's own.
 
@@ -214,7 +282,14 @@ A person can write from an address when you wrote to their number. That is anoth
 
 ## Not in this version
 
-Sending effects, replies, reactions, edits, unsends, typing or read receipts; message history. imsg implements several of them; none is offered until it has been carried through this path and tested. Looked at for conversations and groups, and left out:
+Sending effects, typing or read receipts; message history. imsg implements several of them; none is offered until it has been carried through this path and tested. Looked at for what is done to messages, and left out:
+
+- **Deleting a message** from the account's own devices, for a while or for good. imsg's documentation names Apple's command for it, and its code has nothing for it. So nothing here can delete, and no failure to take a message back turns into a deletion.
+- **Reacting to a certain part of a message, and stickers.** imsg can send both; the first would need an application to know Apple's numbering of the parts. Received stickers are told as such, without the picture.
+- **Taking back one part of several.** imsg takes back the first only.
+- **Editing a text beside an attachment.** What Apple's devices then do with the attachment could not be tested.
+
+For conversations and groups:
 
 - **All conversations of the account, or their history.** Apple gives a device neither. Messages in iCloud has them, encrypted with keys that this device does not have.
 - **Which handles are one person**, and events when that or someone's name or picture changes. imsg does not read what Apple's devices say of it, and nothing in it could be tested.
@@ -239,6 +314,6 @@ runs the provider against a stand-in for the bridge. With the real bridge, a loc
 npm run build && cd examples/host && npm ci && npm test
 ```
 
-which needs [the bridge's test programs](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage#tests) and, for the host with attachments, `npm ci && npm run build` at the root of the repository. With a real account and a person who answers: [`live.mjs`](examples/host/live.mjs), then [`live-files.mjs`](examples/host/live-files.mjs) for attachments and, with three people, [`live-conversations.mjs`](examples/host/live-conversations.mjs) for groups. What it costs: [`measure.mjs`](examples/host/measure.mjs).
+which needs [the bridge's test programs](https://github.com/rkendel1/appport-services/tree/main/bridges/imessage#tests) and, for the host with attachments, `npm ci && npm run build` at the root of the repository. With a real account and a person who answers: [`live.mjs`](examples/host/live.mjs), then [`live-files.mjs`](examples/host/live-files.mjs) for attachments and, with three people, [`live-conversations.mjs`](examples/host/live-conversations.mjs) for groups. [`live-interactions.mjs`](examples/host/live-interactions.mjs) does it for reactions, replies, edits and taking back. What it costs: [`measure.mjs`](examples/host/measure.mjs).
 
 Apache-2.0. The bridge is not.
