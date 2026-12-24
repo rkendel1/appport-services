@@ -88,7 +88,7 @@ export async function rig(t, ...names) {
   });
 
   /** Starts a bridge and connects to it, taking its events unless told to leave them. */
-  const bridge = async (name, { take = true, attachments = false, conversations = false, args = [] } = {}) => {
+  const bridge = async (name, { take = true, attachments = false, conversations = false, interactions = false, args = [] } = {}) => {
     const child = run("bridge", ["--state", accounts[name].dir, "--courier", address, ...args]);
     const b = { child, events: [], status: null, all: [], take };
     const calls = new Map();
@@ -132,6 +132,7 @@ export async function rig(t, ...names) {
     b.news = (what) => b.events.filter((e) => e.event.kind === "conversation" && (!what || e.event.what === what)).map((e) => e.event);
     if (attachments) b.client.send({ type: "attachments" });
     if (conversations) b.client.send({ type: "conversations" });
+    if (interactions) b.client.send({ type: "interactions" });
     await until("the connection", () => b.status?.connected);
     return b;
   };
@@ -140,7 +141,7 @@ export async function rig(t, ...names) {
   upstream.file = (from, to, path, mimeType, caption) => String(execFileSync(join(BIN, "upstream"), ["file", address, accounts[from].dir, accounts[to].handle, path, mimeType, caption])).trim();
   const handles = (names) => names?.map((n) => accounts[n]?.handle ?? n);
   /** That device writes to a group or changes it: `{ what, group, people, to, now, … }`, people by their names here. */
-  upstream.group = (from, { people, to, now, ...more }) => promisify(execFile)(join(BIN, "upstream"), ["group", address, accounts[from].dir, JSON.stringify({ ...more, people: handles(people), ...(to ? { to: handles(to) } : {}), ...(now ? { now: handles(now) } : {}) })]);
+  upstream.group = async (from, { people, to, now, ...more }) => (await promisify(execFile)(join(BIN, "upstream"), ["group", address, accounts[from].dir, JSON.stringify({ ...more, people: handles(people), ...(to ? { to: handles(to) } : {}), ...(now ? { now: handles(now) } : {}) })])).stdout.trim();
   /** What that device makes of what it gets. */
   upstream.hear = async (name, seconds) => {
     const heard = [];

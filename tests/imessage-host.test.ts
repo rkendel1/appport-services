@@ -135,3 +135,69 @@ test('groups through Services: each capability its own grant, for one conversati
   assert.doesNotMatch(JSON.stringify(s.log), /5550|GID/);
   await s.app.integrations!.close();
 });
+
+test('what is done to messages through Services: each its own grant, every refusal under the provider\'s own code with its details, and what others do as events', async (t) => {
+  const support = await new FakeBridge().up();
+  t.after(() => support.leave());
+  const [ann, board, target] = ['mailto:ann@example.test', 'group:GID-Board', '11111111-1111-4111-8111-111111111111'];
+  support.knows(ann, [ann]);
+  support.knows(board, [ann, 'tel:+15550101']);
+  const s = await scene({ support: support.socket });
+  const HOW = { react: { reaction: 'like' }, reply: { text: 'the private text' }, edit: { text: 'the private text' }, unsend: {} } as const;
+  type What = keyof typeof HOW;
+  const kinds = Object.keys(HOW) as What[];
+  let n = 0;
+  const act = (claims: PrincipalClaims, what: What, conversation = ann, key = `k${(n += 1)}`) => s.call(claims, `imessage.messages.${what}`, { account: 'support', conversation, message: target, ...HOW[what] }, key);
+
+  // Whoever may write and change groups may do none of it, and whoever may do one of them may not do another.
+  await s.authority.grant({ subject: 'writer', capability: 'imessage.messages.send' });
+  await s.authority.grant({ subject: 'writer', capability: 'imessage.groups.participants.add' });
+  for (const what of kinds) await assert.rejects(act(who('writer'), what), failed('DENIED'), what);
+  for (const what of kinds) await s.authority.grant({ subject: `only-${what}`, capability: `imessage.messages.${what}`, attributes: { 'input.conversation': ann } });
+  for (const who1 of kinds) for (const what of kinds) {
+    if (who1 !== what) await assert.rejects(act(who(`only-${who1}`), what), failed('DENIED'), `${who1} is not ${what}`);
+  }
+  await assert.rejects(act(who('only-edit'), 'edit', board), failed('DENIED'), 'another conversation');
+  assert.deepEqual([support.acted.length, support.sends.length], [0, 0]);
+  for (const what of kinds) {
+    const done = await act(who(`only-${what}`), what, ann, 'one');
+    assert.deepEqual([done.status, done.message], ['accepted', target]);
+    assert.deepEqual(await act(who(`only-${what}`), what, ann, 'one'), done);
+  }
+  assert.deepEqual([support.acted.map((a) => a.do), support.sends.map((m) => m.replyTo)], [['react', 'edit', 'unsend'], [target]]);
+
+  for (const [said, reason, what, more] of [
+    ['unknown_message', 'UNKNOWN_MESSAGE', 'reply'], ['message_unsent', 'MESSAGE_UNSENT', 'react'], ['not_own_message', 'NOT_OWN_MESSAGE', 'edit'], ['unsupported_message', 'UNSUPPORTED_MESSAGE', 'unsend'],
+    ['too_late', 'TOO_LATE', 'unsend'], ['edited_too_often', 'EDITED_TOO_OFTEN', 'edit'], ['busy', 'BUSY', 'edit'], ['not_a_member', 'NOT_A_MEMBER', 'react'], ['rejected', 'REJECTED', 'unsend', { status: 5000 }],
+    ['unsupported_reaction', 'REACTION_NOT_SUPPORTED', 'react', { handles: [ann] }], ['not_reachable', 'NOT_REACHABLE', 'reply', { handles: [ann] }],
+  ] as Array<[string, string, What, object?]>) {
+    support.onAct = support.onSend = () => ({ ok: false, error: { code: said, message: 'why it is so', ...more } });
+    const refused = await act(who(`only-${what}`), what).then(() => assert.fail(said), (e: IntegrationError) => e);
+    assert.ok(refused instanceof IntegrationError);
+    assert.equal(refused.details.reason, `imessage.${reason}`);
+    const { recipients, status, why } = refused.failureDetails ?? {};
+    assert.deepEqual([recipients, status, why], [more && 'handles' in more ? [ann] : undefined, more && 'status' in more ? 5000 : undefined, more ? undefined : 'why it is so'], reason);
+  }
+  support.onAct = () => 'vanish';
+  await assert.rejects(act(who('only-unsend'), 'unsend', ann, 'lost'), (e) => e instanceof IntegrationError && e.details.reason === 'effect_outcome_unknown');
+  const before = support.acted.length;
+  support.acts = undefined;
+  await support.up();
+  await until('the account', async () => (await s.call(clerk, 'imessage.accounts.list')).items.find((a: any) => a.account === 'support').state === 'connected');
+  await assert.rejects(act(who('only-unsend'), 'unsend', ann, 'lost'), IntegrationError);
+  assert.equal(support.acted.length, before, 'nothing is done again to find out');
+  // What runs the account now does none of it. That is said by its own code, and messages go on.
+  for (const what of kinds) await assert.rejects(act(who(`only-${what}`), what), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.NOT_OFFERED', what);
+  support.onSend = () => ({ ok: true, value: {} });
+  assert.equal((await s.call(who('writer'), 'imessage.messages.send', { account: 'support', conversation: ann, text: 'x' }, 'w')).status, 'accepted');
+
+  support.arrives({ kind: 'reaction', guid: 'R1', reaction: 'love', emoji: null, added: true, part: null, sender: ann, message: target, conversation: support.conversations.get(ann) });
+  support.acts = ['react', 'reply', 'edit', 'unsend'];
+  await support.down();
+  await support.up();
+  const page = await until('it', async () => { const p = await s.call(reader, 'imessage.events.read', { waitMs: 500 }); return p.events.length > 0 && p; });
+  assert.deepEqual([page.events[0].type, page.events[0].data.message, page.events[0].data.reaction, page.events[0].data.conversation.id], ['message.reaction', target, 'love', ann]);
+  const calls = await s.app.invoke('integrations.calls.read' as never, {} as never, { principal: s.app.identify(clerk)! });
+  assert.doesNotMatch(JSON.stringify([s.log, calls]), /private|ann@/);
+  await s.app.integrations!.close();
+});

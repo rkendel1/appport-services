@@ -14,10 +14,12 @@ export interface BridgeStatus {
   readonly registrationNeeded: boolean;
   /** The directory beside the socket in which files change hands. */
   readonly files?: string;
+  /** What it can do to a message that there is already. An earlier bridge does not say, and cannot. */
+  readonly acts?: readonly string[];
 }
 /** An event as the bridge kept it. `key` names it for good, `seq` in the bridge's own inbox. */
 export interface BridgeEvent {
-  readonly kind: "message" | "delivered" | "read" | "other" | "unreadable" | "attachment" | "conversation";
+  readonly kind: "message" | "delivered" | "read" | "other" | "unreadable" | "attachment" | "conversation" | "reaction" | "edit" | "unsend";
   readonly key: string;
   readonly at: number | null;
   readonly guid: string;
@@ -42,7 +44,7 @@ export class Bridge {
   #timer: NodeJS.Timeout | undefined;
   #closed = false;
 
-  /** With `attachments` it is also told of those. A client has to ask for them, as for the events of conversations. */
+  /** With `attachments` it is also told of those. A client has to ask for them, as for the others that came later. */
   constructor(path: string, sink: BridgeSink, private readonly attachments = false) {
     this.#path = path;
     this.#sink = sink;
@@ -101,7 +103,7 @@ export class Bridge {
       if (before?.connected !== said.connected) this.#sink.log(said.connected ? "info" : "warn", said.connected ? "connected to Apple" : "not connected to Apple");
       if (said.registrationNeeded && !before?.registrationNeeded) this.#sink.log("warn", "Apple wants the device registered again");
       this.#complaint = "";
-      if (said.type === "hello") for (const type of [...(this.attachments ? ["attachments"] : []), "conversations"]) this.#socket!.write(`${JSON.stringify({ type })}\n`);
+      if (said.type === "hello") for (const type of [...(this.attachments ? ["attachments"] : []), "conversations", ...(said.acts ? ["interactions"] : [])]) this.#socket!.write(`${JSON.stringify({ type })}\n`);
     } else if (!this.#status) {
       return;
     } else if (said.type === "result") this.#calls.get(said.call)?.(said);

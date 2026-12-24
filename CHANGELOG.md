@@ -6,9 +6,9 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
-New provider package `providers/imessage`: send iMessages with text and files, read conversations and who is in them,
-begin groups and add or remove people, and receive messages, attachments, receipts and changes of groups as durable
-AppPort events. Files are kept in the application's own storage; events carry references.
+New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,
+read conversations and who is in them, begin groups and add or remove people, and receive messages, what is done to them,
+attachments, receipts and changes of groups as durable AppPort events. Files are kept in the application's own storage; events carry references.
 Each account is connected by a companion process, `bridges/imessage`, which is written in Rust, builds on
 [imsg](https://github.com/ehmo/imsg) and has [imsg's license](bridges/imessage/LICENSING.md), not this repository's. No npm
 package contains or needs it. Tested against a local stand-in for Apple's servers, **not against Apple**.
@@ -17,6 +17,15 @@ package contains or needs it. Tested against a local stand-in for Apple's server
 For whoever has tried it from this repository: `imessage.recipients.resolve` now takes a permission of its own name, not
 `imessage.read`; a group's `conversation.id` is always `group:<Apple's id>`, never made of who is in it; and what the
 bridge says of a failure is in `details.why`, so AppPort Services reports the failure's code as the reason.
+
+Since then: a reaction, an edit or taking back that others make is `imessage.message.reaction`, `.edited` or `.unsent`, and
+no longer `imessage.message.unsupported`.
+
+### Details of a provider's failures
+
+- `IntegrationError.failureDetails`: what a provider says beside the code of a failure that its capability declares, such as
+  which recipients cannot be reached. It was dropped before, and only the code came through. The details of any other
+  failure still are.
 
 ### Files for hosted providers
 

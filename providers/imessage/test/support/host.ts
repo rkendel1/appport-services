@@ -4,7 +4,7 @@ import { permissionAuthorizer } from "@appport/authorization";
 import { createRequest, newRequestId } from "@appport/protocol";
 import { imessage as text, imessageAttachmentEvents, imessageEvents, imessageProvider, type AttachmentConfiguration, type ImessageOptions } from "../../src/index.js";
 
-export const ALL = ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.consume", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify"];
+export const ALL = ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.consume", "imessage.receive", "imessage.conversations.read", "imessage.participants.read", "imessage.groups.create", "imessage.groups.modify", "imessage.messages.react", "imessage.messages.reply", "imessage.messages.edit", "imessage.messages.unsend"];
 
 export class Refused extends Error {
   constructor(readonly code: string, message: string, readonly details: Record<string, any>) { super(`${code}: ${message}`); }

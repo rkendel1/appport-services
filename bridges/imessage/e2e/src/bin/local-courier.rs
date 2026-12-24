@@ -390,6 +390,12 @@ fn control(world: &Mutex<World>, command: &Json) -> Json {
         "drop" => d.drop = true,
         "mute_confirm" => d.mute_confirm = command["on"].as_bool().unwrap(),
         "confirm_with" => d.confirm_status.push(command["status"].as_i64().unwrap()),
+        // Another iOS or macOS, which shows Apple's six reactions only.
+        "older" => {
+            if let Some(client) = d.identity.as_dictionary_mut().and_then(|i| i.get_mut("client-data")).and_then(Value::as_dictionary_mut) {
+                client.remove("supports-emoji-tapbacks");
+            }
+        }
         "unpublish" => d.unpublished = command["on"].as_bool().unwrap(),
         // What Apple would do if an acknowledgment were lost: the same notification again.
         "replay" => {

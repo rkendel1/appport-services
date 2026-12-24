@@ -6,17 +6,22 @@
 
 mod conversations;
 mod inbox;
+mod messages;
 mod seal;
 mod transfer;
 
 use conversations::{others, strings, uri, Conversations, Said};
 use imsg::apns::{topic_hash, Courier, PushIdentity, RsaPrivateKey, CMD_KEEPALIVE, CMD_KEEPALIVE_ACK};
 use imsg::error::{IMessageError, Result};
-use imsg::message_ops::{parse_balloon, parse_group_op, parse_url_preview, render_attachment_xml, AttachmentXml, GroupOp, ParticipantChange};
+use imsg::message_ops::{
+    parse_balloon, parse_edit_or_unsend, parse_group_op, parse_reaction, parse_url_preview, render_attachment_xml, AttachmentXml, EditOrUnsend, GroupOp,
+    ParticipantChange, Reaction, ReactionPayload,
+};
 use imsg::messages::*;
 use imsg::ngm::NgmIdentity;
 use imsg::store::LocalStore;
 use inbox::{private_dir, write_private, Inbox};
+use messages::{id_in, part_of, redact, refusal, taken_back, Messages};
 use plist::{Dictionary, Value as P};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -56,6 +61,12 @@ const KEEP_FILES: Duration = Duration::from_secs(2 * 86_400);
 const MAX_ATTACHMENTS: usize = 50;
 /// The kinds of event that a client is told of only if it asks: later than the first version of the protocol.
 const ASKED_FOR: [&str; 2] = ["attachment", "conversation"];
+/// These were `other` before. A client that does not ask for them still gets that.
+const INTERACTIONS: [&str; 3] = ["reaction", "edit", "unsend"];
+/// What this bridge can do to a message that there is already, for `hello`.
+const ACTS: [&str; 4] = ["react", "reply", "edit", "unsend"];
+/// Apple's reactions, in its own order. A sticker comes, and is not sent from here.
+const REACTIONS: [&str; 8] = ["love", "like", "dislike", "laugh", "emphasize", "question", "emoji", "sticker"];
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -103,6 +114,8 @@ struct Sending {
     group: Option<String>,
     /// Not a message, but a change of who is in `group`.
     change: Option<ParticipantChange>,
+    /// Not a message, but something done to one.
+    act: Option<Act>,
     /// What Apple does not have yet.
     files: Vec<Outgoing>,
     until: Instant,
@@ -110,6 +123,15 @@ struct Sending {
     again: bool,
     /// The caller has its answer; kept a little longer in case Apple reports changed keys for one of the devices.
     answered: bool,
+}
+
+/// Something done to a message that there is already.
+#[derive(Clone)]
+struct Act {
+    what: String,
+    message: String,
+    reaction: Option<(Reaction, bool)>,
+    text: String,
 }
 
 #[derive(Default)]
@@ -142,6 +164,7 @@ struct Bridge {
     /// The kinds of event that the client is told of because it asked for them.
     takes: Vec<&'static str>,
     conversations: Conversations,
+    messages: Messages,
     /// What was read of a conversation, until the event that tells of it is safe.
     heard: Option<Value>,
     /// Told after the message they came with.
@@ -232,6 +255,7 @@ impl Bridge {
             out: None,
             takes: vec![],
             conversations: Conversations::open(own.clone(), now_ms()).map_err(disk)?,
+            messages: Messages::open(own.join("messages")).map_err(disk)?,
             heard: None,
             fresh: vec![],
             transfers: Arc::new(Store::new(info, local, &STOP)),
@@ -259,10 +283,22 @@ impl Bridge {
         }
     }
 
+    /// Offers an event. To a client that does not know the kind it is one that this version does not carry, as before.
+    fn offer_event(&mut self, seq: u64, event: Value) {
+        let kind = event["kind"].as_str().unwrap_or_default();
+        let known = !INTERACTIONS.contains(&kind) || self.takes.contains(&kind);
+        let event = if known {
+            event
+        } else {
+            json!({ "kind": "other", "what": kind, "guid": event["guid"], "sender": event["sender"], "key": event["key"], "at": event["at"] })
+        };
+        self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+    }
+
     fn status(&self, kind: &str) -> Value {
         let expires = imsg::csr::cert_validity_unix(&self.ids_cert).map(|v| v.1 * 1000).ok();
         json!({ "type": kind, "protocol": PROTOCOL, "bridge": env!("CARGO_PKG_VERSION"), "account": self.me, "connected": self.connected,
-            "registrationExpiresAt": expires, "registrationNeeded": self.registration_note().exists(), "files": self.files.file_name().and_then(|n| n.to_str()) })
+            "registrationExpiresAt": expires, "registrationNeeded": self.registration_note().exists(), "files": self.files.file_name().and_then(|n| n.to_str()), "acts": ACTS })
     }
 
     fn answer(&mut self, call: &Value, result: std::result::Result<Value, Value>) {
@@ -295,10 +331,13 @@ impl Bridge {
                     self.answer(&call, Err(error));
                 } else if found.as_ref().is_some_and(|c| c.as_ref().is_ok_and(|c| c["member"] == false)) {
                     self.answer(&call, Err(not_a_member()));
+                } else if let Some(error) = v["replyTo"].as_str().and_then(|m| self.refused("reply", m, group.as_ref().or(to.first()).unwrap_or(&guid))) {
+                    self.answer(&call, Err(error));
                 } else {
                     let people = self.everyone(&to);
                     let mut msg = IMMessage::new_text(text, people.clone(), self.me.clone());
                     msg.id = guid.clone();
+                    msg.reply_to_guid = v["replyTo"].as_str().map(str::to_uppercase);
                     match found {
                         Some(Ok(c)) => {
                             msg.group_id = c["group"].as_str().unwrap_or_default().into();
@@ -319,6 +358,7 @@ impl Bridge {
                         msg,
                         group,
                         change: None,
+                        act: None,
                         files: files.unwrap_or_default(),
                         until,
                         again: false,
@@ -336,6 +376,10 @@ impl Bridge {
                     None => Err(fail("unknown_message", "the bridge has not sent a message with this guid")),
                 };
                 self.answer(&call, answer);
+            }
+            "interactions" => {
+                self.takes.extend(INTERACTIONS);
+                self.tell_waiting(|k| INTERACTIONS.contains(&k));
             }
             asked @ ("attachments" | "conversations") => {
                 let kind = if asked == "attachments" { "attachment" } else { "conversation" };
@@ -355,6 +399,7 @@ impl Bridge {
                 self.answer(&call, found);
             }
             "change" => self.change(call, &v)?,
+            "act" => self.act(call, &v)?,
             "attachment" => {
                 let found = self.attachment(&v["id"]).map(public).ok_or_else(unknown);
                 self.answer(&call, found);
@@ -472,6 +517,7 @@ impl Bridge {
             msg: IMMessage::default(),
             group: Some(id),
             change: Some(change),
+            act: None,
             files: vec![],
             until,
             again: false,
@@ -479,6 +525,91 @@ impl Bridge {
         };
         self.sending.insert(guid.clone(), sending);
         self.look_up(people, Then::Send(guid))
+    }
+
+    // ── What is done to a message ────────────────────────────────────────────────────────────────
+
+    /// Why this cannot be done to a message now, if so.
+    fn refused(&self, what: &str, message: &str, conversation: &str) -> Option<Value> {
+        refusal(self.messages.get(message).as_ref(), conversation, what, now_ms())
+    }
+
+    /// A reaction, an edit, or taking a message back: it goes to everyone in the conversation, and imsg gives it an id.
+    fn act(&mut self, call: Value, v: &Value) -> Result<()> {
+        let text = |field: &str| v[field].as_str().unwrap_or_default().to_string();
+        let (guid, id, message) = (text("guid").to_uppercase(), text("conversation"), text("message").to_uppercase());
+        let act = Act { what: text("do"), message, text: text("text"), reaction: reaction(v) };
+        let whole = match act.what.as_str() {
+            "react" => act.reaction.is_some(),
+            "edit" => !act.text.is_empty(),
+            what => what == "unsend",
+        };
+        if parse_uuid_bytes(&guid).is_err() || !whole {
+            self.answer(&call, Err(fail("invalid", "act needs guid, conversation, message, and do with what that takes")));
+            return Ok(());
+        }
+        if let Some(answer) = self.asked_before(&guid) {
+            self.answer(&call, answer);
+            return Ok(());
+        }
+        let known = self.conversations.get(&id).cloned();
+        let refused = match &known {
+            None => Some(unknown_conversation()),
+            Some(c) if c["member"] == false => Some(not_a_member()),
+            // Nothing says which of two would come last.
+            Some(_) if self.sending.values().any(|s| !s.answered && s.act.as_ref().is_some_and(|a| a.message == act.message)) => {
+                Some(fail("busy", "something else is being done to this message"))
+            }
+            Some(_) => self.refused(&act.what, &act.message, &id),
+        };
+        let (Some(c), None) = (known, &refused) else {
+            self.answer(&call, Err(refused.unwrap()));
+            return Ok(());
+        };
+        let to = strings(&c["participants"]);
+        let people = self.everyone(&to);
+        let group = (c["direct"] == false).then_some(id);
+        let msg = IMMessage {
+            participants: people.clone(),
+            group_id: c["group"].as_str().unwrap_or_default().into(),
+            group_name: c["name"].as_str().map(str::to_owned),
+            ..Default::default()
+        };
+        let until = Instant::now() + LOOKUP_WAIT + CONFIRM_WAIT;
+        let sending =
+            Sending { call, to, people: people.clone(), msg, group, change: None, act: Some(act), files: vec![], until, again: false, answered: false };
+        self.sending.insert(guid.clone(), sending);
+        self.look_up(people, Then::Send(guid))
+    }
+
+    /// Whoever takes a message back takes it out of what waits here too, with its attachments and their keys.
+    fn withdraw(&mut self, m: &Value) -> Result<()> {
+        let taken = taken_back(m);
+        for (seq, mut event) in self.inbox.ready.clone() {
+            let its = match event["kind"].as_str() {
+                Some("message") => event["guid"] == m["guid"],
+                Some("edit") => event["message"] == m["guid"],
+                _ => false,
+            };
+            if its && redact(&mut event, m) {
+                self.inbox.decoded(seq, event.clone()).map_err(disk)?;
+                // Whoever has it already, and has not said so, gets it again without.
+                if self.takes.contains(&"unsend") {
+                    self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+                }
+            }
+        }
+        for id in strings(&m["parts"]).iter().filter(|id| taken.as_ref().is_none_or(|t| t.contains(&id.as_str()))) {
+            if self.attachment(&json!(id)).is_some() {
+                let offers: Vec<u64> = self.inbox.ready.iter().filter(|(_, e)| e["kind"] == "attachment" && e["id"] == *id).map(|(seq, _)| *seq).collect();
+                for seq in offers {
+                    self.inbox.taken(seq).map_err(disk)?;
+                }
+                fs::remove_file(self.own.join("attachments").join(format!("{id}.json"))).map_err(disk)?;
+                let _ = fs::remove_file(self.files.join(id));
+            }
+        }
+        Ok(())
     }
 
     /// Follows what was said of a conversation. The first event is returned if it is the notification's own; the others
@@ -549,7 +680,7 @@ impl Bridge {
     fn tell_waiting(&mut self, wanted: impl Fn(&str) -> bool) {
         for (seq, event) in self.inbox.ready.clone() {
             if wanted(event["kind"].as_str().unwrap_or_default()) {
-                self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+                self.offer_event(seq, event);
             }
         }
     }
@@ -657,13 +788,18 @@ impl Bridge {
 
     fn downloaded(&mut self, id: String, result: std::result::Result<(u64, String), Fault>) -> Result<()> {
         let answer = match result {
-            Ok((size, sha256)) => {
-                if let Some(mut a) = self.attachment(&json!(id)) {
+            Ok((size, sha256)) => match self.attachment(&json!(id)) {
+                Some(mut a) => {
                     a["sha256"] = sha256.clone().into();
                     self.keep_attachment(&a)?;
+                    Ok(json!({ "file": id, "size": size, "sha256": sha256 }))
                 }
-                Ok(json!({ "file": id, "size": size, "sha256": sha256 }))
-            }
+                None => {
+                    // Taken back while it was on its way.
+                    let _ = fs::remove_file(self.files.join(&id));
+                    Err(unknown())
+                }
+            },
             Err(Fault(code, why)) => {
                 eprintln!("a download failed ({code}): {why}");
                 Err(fail(code, &why))
@@ -709,6 +845,15 @@ impl Bridge {
 
     /// Apple took it: from now on the conversation is as it says.
     fn agreed(&mut self, guid: &str, sent: &Value) -> Result<()> {
+        if let Some(message) = sent["act"]["message"].as_str() {
+            let Some(mut m) = self.messages.get(message) else { return Ok(()) };
+            match sent["act"]["do"].as_str() {
+                Some("edit") => note_edit(&mut m, guid),
+                Some("unsend") => (m["unsent"], m["unsentAt"]) = (json!([0]), sent["at"].clone()),
+                _ => {}
+            }
+            return self.messages.put(&m).map_err(disk);
+        }
         let to = others(&strings(&sent["to"]), &uri(&self.me));
         let direct = sent["direct"].as_bool().unwrap_or(to.len() < 2);
         let group = sent["group"].as_str().map(str::to_owned);
@@ -728,6 +873,11 @@ impl Bridge {
             direct,
             group,
         };
+        if said.message && self.messages.get(guid).is_none_or(|m| m["own"] != true) {
+            // Only what this bridge has sent itself is ever its own to change.
+            let m = json!({ "guid": guid, "own": true, "sender": self.me, "conversation": said.id, "at": sent["at"], "parts": sent["parts"] });
+            self.messages.put(&m).map_err(disk)?;
+        }
         self.follow(&format!("request:{guid}"), "request", said, false)?;
         self.remember()
     }
@@ -756,12 +906,31 @@ impl Bridge {
                 return self.look_up(people, Then::Send(guid.into()));
             }
         }
+        if let Some(error) = self.sending.get(guid).filter(|s| !s.again).and_then(|s| {
+            // Asked again: a lookup takes a moment, and an upload many.
+            let (what, message) = s.act.as_ref().map(|a| (a.what.as_str(), &a.message)).or(s.msg.reply_to_guid.as_ref().map(|m| ("reply", m)))?;
+            self.refused(what, message, s.group.as_ref().or(s.to.first())?)
+        }) {
+            self.give_up(guid, error);
+            return Ok(());
+        }
         let Some(s) = self.sending.get_mut(guid) else { return Ok(()) };
         let without: Vec<&String> = s.to.iter().filter(|to| !targets.iter().any(|t| t.participant == **to && t.push_token != own)).collect();
         if !without.is_empty() && !s.again {
             let error = json!({ "code": "not_reachable", "message": "not every recipient can receive iMessage", "handles": without });
             self.give_up(guid, error);
             return Ok(());
+        }
+        if let (Some((Reaction::Emoji(_), _)), false) = (s.act.as_ref().and_then(|a| a.reaction.as_ref()), s.again) {
+            // Other devices would get a sentence about it, or nothing.
+            let shows = |who: &String| targets.iter().any(|t| t.participant == *who && t.push_token != own && t.capabilities.supports_emoji_tapbacks);
+            let without: Vec<&String> = s.to.iter().filter(|to| !shows(to)).collect();
+            if !without.is_empty() {
+                let error =
+                    json!({ "code": "unsupported_reaction", "message": "not everyone has a device that shows any emoji as a reaction", "handles": without });
+                self.give_up(guid, error);
+                return Ok(());
+            }
         }
         if !s.files.is_empty() {
             // Everyone can be reached: now the content, and then the message.
@@ -780,10 +949,15 @@ impl Bridge {
             return self.looked_up(Then::Send(guid.into()), Err(fail("not_connected", "the connection to Apple was lost before the message was sent")));
         };
         s.until = Instant::now() + CONFIRM_WAIT;
-        let (msg, change, again) = (s.msg.clone(), s.change.clone(), s.again);
+        let (msg, change, act, again) = (s.msg.clone(), s.change.clone(), s.act.clone(), s.again);
         let note = match &change {
             None => {
-                json!({ "guid": guid, "to": s.to, "group": msg.group_id, "direct": s.to.len() < 2 && s.group.is_none(), "name": msg.group_name, "at": now_ms(), "state": "unconfirmed" })
+                let mut note = json!({ "guid": guid, "to": s.to, "group": msg.group_id, "direct": s.to.len() < 2 && s.group.is_none(), "name": msg.group_name, "at": now_ms(), "state": "unconfirmed" });
+                match &act {
+                    None => note["parts"] = json!(messages::parts(msg.xml.as_deref(), &[])),
+                    Some(a) => note["act"] = json!({ "do": a.what, "message": a.message }),
+                }
+                note
             }
             Some(c) => {
                 json!({ "guid": guid, "to": s.to, "group": c.sender_guid, "direct": false, "name": c.group_name, "version": c.group_version, "at": now_ms(), "state": "unconfirmed" })
@@ -799,9 +973,10 @@ impl Bridge {
         if !again {
             write_private(&file, note.to_string().as_bytes()).map_err(disk)?;
         }
-        let written = match &change {
-            None => m.send_message_to_devices(&msg, &targets).map(|_| None),
-            Some(c) => m.change_group(c, &targets).map(Some),
+        let written = match (&change, &act) {
+            (Some(c), _) => m.change_group(c, &targets).map(Some),
+            (_, Some(a)) => a.send(m, &msg, &targets).map(Some),
+            _ => m.send_message_to_devices(&msg, &targets).map(|_| None),
         };
         self.save_sessions()?;
         match written {
@@ -811,7 +986,7 @@ impl Bridge {
                 self.give_up(guid, fail("not_sent", &e.to_string()));
                 Ok(())
             }
-            // imsg gives a change an id of its own, and Apple's answer names that one.
+            // imsg gives these an id of its own, and Apple's answer names that one.
             Ok(Some(its)) => write_private(&self.own.join("sent").join(format!("{its}.json")), json!({ "of": guid }).to_string().as_bytes()).map_err(disk),
             other => other.map(drop),
         }
@@ -951,6 +1126,8 @@ impl Bridge {
         if self.m.is_none() {
             return Ok(());
         }
+        // Whose earlier notifications could not be read yet, and from which of their devices the later ones wait for it.
+        let (mut waiting, mut behind) = (Vec::<String>::new(), Vec::<Vec<u8>>::new());
         for (seq, raw) in self.inbox.raw.clone() {
             let Some(d) = outer(&raw) else {
                 self.control(&raw)?;
@@ -959,15 +1136,22 @@ impl Bridge {
             };
             let sender = get(&d, "sP").unwrap_or_default().to_string();
             let device = data(&d, "t").unwrap_or_default().to_vec();
+            if waiting.contains(&sender) && (behind.contains(&device) || d.get("c").and_then(P::as_signed_integer) == Some(118)) {
+                // Perhaps it changes one of those, sent from another device.
+                behind.push(device);
+                continue;
+            }
             if data(&d, "P").is_some() && !self.peers.contains_key(&device) {
                 let asked = self.asked.entry(sender.clone()).or_default();
                 let due = asked.times == 0 || asked.next.is_some_and(|n| n <= Instant::now());
                 if !asked.running && due && self.connected {
                     asked.running = true;
+                    waiting.push(sender.clone());
                     self.look_up(vec![sender.clone()], Then::Sender(sender))?;
                     continue;
                 }
                 if asked.running || asked.times == 0 || asked.next.is_some() {
+                    waiting.push(sender);
                     continue;
                 }
             }
@@ -978,6 +1162,7 @@ impl Bridge {
             if event.as_ref().is_some_and(|e| e["kind"] == "unreadable") && !looked {
                 // Perhaps the sender's keys have changed since we looked. Look again before giving up on it.
                 self.peers.remove(&device);
+                waiting.push(sender);
                 continue;
             }
             let Some(mut event) = event else {
@@ -1004,7 +1189,7 @@ impl Bridge {
             if event["kind"] == "conversation" {
                 self.fresh.insert(0, seq);
             } else {
-                self.tell(json!({ "type": "event", "seq": seq, "event": event }));
+                self.offer_event(seq, event);
             }
             self.tell_fresh();
         }
@@ -1030,6 +1215,7 @@ impl Bridge {
                 Ok(None)
             }
             101 | 102 => {
+                let guid = self.asked_as(guid);
                 // A receipt for our message proves that it went out, even if its confirmation was lost.
                 if sender != self.me {
                     self.settle(&guid, "accepted", None)?;
@@ -1065,15 +1251,20 @@ impl Bridge {
     fn contents(&mut self, outer: &Dictionary, command: i64, plain: &[u8], guid: &str, sender: &str) -> Result<Option<Value>> {
         let plain = if plain.starts_with(&[0x1f, 0x8b]) { gzip_decompress(plain)? } else { plain.to_vec() };
         let d = plist::from_bytes::<P>(&plain).ok().and_then(P::into_dictionary).ok_or_else(|| IMessageError::Plist("not a property list".into()))?;
-        let other = |what: &str| Ok(Some(json!({ "kind": "other", "what": what, "guid": guid, "sender": sender })));
+        let other = |what: &str| -> Result<Option<Value>> { Ok(Some(json!({ "kind": "other", "what": what, "guid": guid, "sender": sender }))) };
         match command {
-            118 => return other(if d.get("et").and_then(P::as_unsigned_integer) == Some(2) { "unsend" } else { "edit" }),
+            118 => {
+                let what = if d.get("et").and_then(P::as_unsigned_integer) == Some(2) { "unsend" } else { "edit" };
+                return Ok(self.revised(outer, &plain, guid, sender)?.or(other(what)?));
+            }
             190 => return Ok(self.regrouped(outer, &plain, sender)?.or(other("group")?)),
             _ if d.contains_key("typing") => return Ok(None),
-            _ if d.contains_key("amt") => return other("reaction"),
+            _ if d.contains_key("amt") => return Ok(self.reacted(&plain, guid, sender).or(other("reaction")?)),
             _ => {}
         }
         let mut m = IMMessage::from_inner_dict(&d, guid, sender)?;
+        // The notification's own id is what everyone refers to the message by.
+        m.id = guid.to_string();
         let (me, by, from) = (uri(&self.me), uri(sender), sender.to_string());
         let others = others(m.participants.iter().chain([&from]), &me);
         if others.len() > 1 && m.group_id.is_empty() {
@@ -1099,18 +1290,88 @@ impl Bridge {
             others,
             by,
         };
+        let conversation = said.id.clone();
         self.follow(&key(outer), "message", said, false)?;
         if !m.group_id.is_empty() {
             // An answer to the same people belongs in the same thread.
             self.store.set_group_id(&m.participants, &m.group_id);
         }
         let attachments = self.arrived(outer, &m, direct)?;
+        let ids: Vec<String> = attachments.iter().filter_map(|a| a["id"].as_str().map(str::to_owned)).collect();
+        let mut record =
+            json!({ "guid": guid, "sender": sender, "conversation": conversation, "at": sent_at(outer), "parts": messages::parts(m.xml.as_deref(), &ids) });
+        // An id belongs to whoever used it first. Its sender may have taken the message back before it came.
+        let before = self.messages.get(guid);
+        if before.as_ref().is_none_or(|b| b["sender"] == sender && b["parts"].is_null()) {
+            for field in ["unsent", "unsentAt"].into_iter().filter(|_| before.is_some()) {
+                record[field] = before.as_ref().unwrap()[field].clone();
+            }
+            self.messages.put(&record).map_err(disk)?;
+        } else if before.as_ref().is_some_and(|b| b["sender"] == sender) {
+            record = before.unwrap();
+        }
         let link = d.contains_key("bid").then(|| parse_balloon(&plain).and_then(|b| parse_url_preview(&b)).ok()).flatten();
-        Ok(Some(json!({
+        let mut event = json!({
             "kind": "message", "guid": guid, "sender": sender, "participants": m.participants, "group": (!m.group_id.is_empty()).then_some(m.group_id), "groupName": m.group_name, "direct": direct,
-            "text": m.text, "subject": m.subject, "replyTo": m.reply_to_guid, "app": get(&d, "bid"), "link": link.map(|l| json!({ "url": l.url, "title": l.title, "summary": l.summary, "siteName": l.site_name })),
+            "text": m.text, "subject": m.subject, "replyTo": m.reply_to_guid.as_deref().map(id_in), "app": get(&d, "bid"), "link": link.map(|l| json!({ "url": l.url, "title": l.title, "summary": l.summary, "siteName": l.site_name })),
             "effect": m.effect, "attachments": attachments,
-        })))
+        });
+        if redact(&mut event, &record) {
+            self.withdraw(&record)?;
+        }
+        Ok(Some(event))
+    }
+
+    /// Someone edited a message or took it back. Nothing, if it was not theirs, or there is nothing left of it.
+    fn revised(&mut self, outer: &Dictionary, plain: &[u8], guid: &str, sender: &str) -> Result<Option<Value>> {
+        let (edit, target, part, text) = match parse_edit_or_unsend(plain) {
+            // The text may have come in another form only. Then it is known that there is one, not what it is.
+            Ok(EditOrUnsend::Edit(e)) => (true, e.target_guid, e.part_index, Some(e.new_text).filter(|t| !t.is_empty())),
+            Ok(EditOrUnsend::Unsend(u)) => (false, u.target_guid, u.part_index, None),
+            _ => return Ok(None),
+        };
+        let known = self.messages.get(&id_in(&target));
+        if known.as_ref().is_some_and(|m| uri(m["sender"].as_str().unwrap_or_default()) != uri(sender) || edit && taken_back(m).is_none()) {
+            return Ok(None);
+        }
+        let mut m = known.clone().unwrap_or(json!({ "guid": id_in(&target), "sender": sender }));
+        let mut event = json!({ "kind": "edit", "guid": guid, "sender": sender, "message": m["guid"], "text": text, "part": part_of(&m, part),
+            "conversation": self.conversations.get(m["conversation"].as_str().unwrap_or_default()), "sentAt": m["at"] });
+        if edit {
+            if known.is_some() {
+                note_edit(&mut m, guid);
+                self.messages.put(&m).map_err(disk)?;
+            }
+            return Ok(Some(event));
+        }
+        let before = m["unsent"].as_array().cloned().unwrap_or_default();
+        m["unsent"] = before.into_iter().filter(|p| *p != part).chain([part.into()]).collect();
+        m["unsentAt"] = sent_at(outer).unwrap_or_else(now_ms).into();
+        self.messages.put(&m).map_err(disk)?;
+        self.withdraw(&m)?;
+        event["kind"] = "unsend".into();
+        // Only for a message that is known here can be said whether anything is left of it.
+        event["whole"] = known.map(|_| taken_back(&m).is_none()).into();
+        Ok(Some(event))
+    }
+
+    /// Someone reacted to a message. Nothing, if they are not in its conversation, or it is a kind that imsg does not know.
+    fn reacted(&mut self, plain: &[u8], guid: &str, sender: &str) -> Option<Value> {
+        let r = parse_reaction(plain).ok()?;
+        let (me, by, from) = (uri(&self.me), uri(sender), sender.to_string());
+        let known = self.messages.get(&id_in(&r.target_guid));
+        let conversation = known.as_ref().and_then(|m| self.conversations.get(m["conversation"].as_str()?)).or_else(|| {
+            let group = self.conversations.get(&format!("group:{}", r.sender_guid.as_deref().unwrap_or_default()));
+            let others = others(r.participants.iter().chain([&from]), &me);
+            group.or(others.first().filter(|_| others.len() == 1).and_then(|other| self.conversations.get(other)))
+        });
+        let conversation = conversation.filter(|c| by == me || strings(&c["participants"]).contains(&by));
+        if known.is_some() && conversation.is_none() {
+            return None;
+        }
+        Some(json!({ "kind": "reaction", "guid": guid, "sender": sender, "message": id_in(&r.target_guid), "reaction": REACTIONS[r.reaction.index() as usize],
+            "emoji": r.reaction.emoji(), "added": r.enable, "part": known.as_ref().map(|m| part_of(m, r.target_part.unwrap_or(0))), "conversation": conversation,
+            "sentAt": known.map(|m| m["at"].clone()) }))
     }
 
     /// A change of a group: its name, its picture, or who is in it. Nothing, if it does not say which group, or comes
@@ -1146,9 +1407,13 @@ impl Bridge {
         self.follow(&key(outer), "change", said, true)
     }
 
+    /// The id the client gave to what imsg sent under one of its own.
+    fn asked_as(&self, guid: String) -> String {
+        self.sent(&guid).and_then(|s| s["of"].as_str().map(str::to_owned)).unwrap_or(guid)
+    }
+
     fn confirmed(&mut self, guid: &str, status: i64) -> Result<()> {
-        let of = self.sent(guid).and_then(|s| s["of"].as_str().map(str::to_owned));
-        let guid = of.as_deref().unwrap_or(guid);
+        let guid = &self.asked_as(guid.into());
         let Some(s) = self.sending.get_mut(guid) else {
             // Answered as unconfirmed, or sent before a restart: now it is known.
             return self.settle(guid, if status == 0 { "accepted" } else { "rejected" }, Some(status));
@@ -1234,6 +1499,7 @@ impl Bridge {
     /// Forgets what is old, and with it the attachments that nobody took.
     fn tidy(&mut self) -> Result<()> {
         prune(&self.own.join("sent"), KEEP);
+        prune(&self.own.join("messages"), KEEP);
         prune(&self.own.join("attachments"), KEEP);
         prune(&self.files, KEEP_FILES);
         prune(&self.own.join("conversations"), KEEP_CONVERSATIONS);
@@ -1268,6 +1534,46 @@ impl Bridge {
         }
         Ok(())
     }
+}
+
+impl Act {
+    /// Through imsg's own functions. Each returns the id that imsg has given to it.
+    fn send(&self, m: &mut Messenger, to: &IMMessage, targets: &[DeviceTarget]) -> Result<String> {
+        match &self.reaction {
+            Some((reaction, enable)) => {
+                let payload = ReactionPayload {
+                    target_guid: self.message.clone(),
+                    // As imsg's own command does it. The text is not known here, so nobody's notification quotes it.
+                    target_part: Some(0),
+                    target_text: String::new(),
+                    reaction: reaction.clone(),
+                    enable: *enable,
+                    participants: to.participants.clone(),
+                    after_guid: None,
+                    sender_guid: Some(to.group_id.clone()).filter(|g| !g.is_empty()),
+                    group_name: to.group_name.clone(),
+                    sticker_attachment: None,
+                };
+                m.send_reaction(&payload, targets)
+            }
+            None if self.what == "edit" => m.send_edit_plain(&self.message, 0, &self.text, targets),
+            None => m.retract(&self.message, targets),
+        }
+    }
+}
+
+/// The reaction that a request names, and whether it is added.
+fn reaction(v: &Value) -> Option<(Reaction, bool)> {
+    let index = REACTIONS[..7].iter().position(|r| v["reaction"] == *r)?;
+    Some((Reaction::from_index(index as u64, v["emoji"].as_str().map(str::to_owned)).ok()?, v["remove"] != true))
+}
+
+/// Counted by the edit's id, so once.
+fn note_edit(m: &mut Value, guid: &str) {
+    let mut edits = strings(&m["edits"]);
+    edits.retain(|e| e != guid);
+    edits.push(guid.into());
+    m["edits"] = json!(edits);
 }
 
 /// What a client may know of an attachment: everything but where it is and how to open it.

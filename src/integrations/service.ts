@@ -108,6 +108,8 @@ export class IntegrationError extends ServiceAuthorityError {
     readonly providerError?: Readonly<Record<string, unknown>>,
     /** The call record id (the request id): what an operator settles an unknown outcome by. */
     readonly callId?: string,
+    /** What the provider said about a failure that the capability declares (`integration.failures`), beside its code in `details.reason`. */
+    readonly failureDetails?: Readonly<Record<string, unknown>>,
   ) {
     super(code, message, details);
     this.name = 'IntegrationError';
@@ -629,7 +631,7 @@ export class IntegrationService {
         if (response.error.code === 'UNAUTHORIZED' && reason === 'credential_rejected') {
           await this.tryMove(state.connection, 'credential_rejected', { lastError: { code: 'provider_credential_rejected', at: this.now().toISOString() } });
         }
-        throw toIntegrationError(capability, response.error, requestId);
+        throw toIntegrationError(capability, response.error, requestId, declared);
       });
   }
 
@@ -671,7 +673,7 @@ export class IntegrationService {
         },
       }));
       if (response.ok) return response.output;
-      throw toIntegrationError(capability, response.error, requestId);
+      throw toIntegrationError(capability, response.error, requestId, declared);
     });
   }
 
@@ -1262,7 +1264,7 @@ function providerErrorFields(error: unknown): Record<string, unknown> | undefine
 }
 
 /** Maps a core error response to the Services error a caller sees. Never provider response bodies. */
-function toIntegrationError(capability: string, error: { code: string; message: string; details?: unknown; retryable?: boolean }, callId: string): IntegrationError {
+function toIntegrationError(capability: string, error: { code: string; message: string; details?: unknown; retryable?: boolean }, callId: string, declared: ProviderCapability<any>): IntegrationError {
   const details = (error.details && typeof error.details === 'object' ? error.details : {}) as Record<string, unknown>;
   // Core carries ProviderError fields in details.providerError and the normalized code on the error itself.
   const providerFields = details.providerError && typeof details.providerError === 'object' ? { code: error.code, ...(details.providerError as Record<string, unknown>) } : undefined;
@@ -1280,6 +1282,8 @@ function toIntegrationError(capability: string, error: { code: string; message: 
     case 'NOT_FOUND':
       if (!providerFields) return new IntegrationError('NOT_FOUND', `${capability}: ${error.message}`, { capability }, undefined, callId);
   }
-  return new IntegrationError('PROVIDER_ERROR', `${capability} failed (${providerFields?.code ?? error.code})`, { capability, reason: reason ?? String(providerFields?.code ?? error.code) }, providerFields, callId);
+  // A failure of the capability's own contract has details that are written for the caller. Any other's are not passed on.
+  const own = !providerFields && declared.options.integration?.failures?.some((failure) => failure.code === error.code);
+  return new IntegrationError('PROVIDER_ERROR', `${capability} failed (${providerFields?.code ?? error.code})`, { capability, reason: reason ?? String(providerFields?.code ?? error.code) }, providerFields, callId, own ? details : undefined);
 }
 
