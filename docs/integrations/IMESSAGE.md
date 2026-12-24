@@ -2,7 +2,7 @@
 
 Provider: `providers/imessage` (`@appport/imessage`, 0.1.0, unreleased). Companion process: `bridges/imessage`.
 
-**State: complete against a local stand-in for Apple's servers. Never run against Apple.** See [Evidence](#evidence).
+**State: text and attachments are complete against a local stand-in for Apple's servers. Never run against Apple.** See [Evidence](#evidence).
 
 ## Architecture
 
@@ -14,14 +14,62 @@ application or agent ── AppPort ──► AppPort host ── @appport/imess
 
 | | Owns | Knows nothing of |
 |---|---|---|
-| `@appport/imessage` (TypeScript, Apache-2.0) | Capabilities, schemas, permissions, tenants, event names and ids, what each failure means | Apple's protocol, keys, the bridge's files |
-| Bridge (Rust, [imsg's license](../../bridges/imessage/LICENSING.md)) | The connection, acknowledgments, encryption, what has not been taken yet | AppPort, permissions, tenants, event names |
+| `@appport/imessage` (TypeScript, Apache-2.0) | Capabilities, schemas, permissions, tenants, event names and ids, what each failure means, which files are taken and sent | Apple's protocol, keys, the bridge's files |
+| Bridge (Rust, [imsg's license](../../bridges/imessage/LICENSING.md)) | The connection, acknowledgments, encryption, moving content to and from Apple, what has not been taken yet | AppPort, permissions, tenants, event names |
 
-- **A hosted provider.** The operator configures the accounts and the host starts it once, like `@appport/physical`. Nothing was added to AppPort, AppPort Services, AuthBoundry or AppBoundry.
+- **A hosted provider.** The operator configures the accounts and the host starts it once, like `@appport/physical`. Nothing was added to AppPort, AuthBoundry or AppBoundry. For attachments AppPort Services has `providerFiles`, which lets any provider use the files it already keeps.
 - **A separate process**, because Apple allows an account's push identity one connection, which must outlive any request; because the only open implementation is in Rust; and because its license differs.
-- **The provider stores nothing.** An event is the bridge's until the application says that it has it.
+- **The provider stores nothing.** An event is the bridge's until the application says that it has it. A file is the bridge's until the application's storage has it.
 
 Considered and left: starting `imsg` for each call (second connection, lost messages; shown in [the bridge's README](../../bridges/imessage/README.md#why-not-imsg-listen-and-imsg-send)); a fork of imsg (its public API is enough); rewriting the protocol in TypeScript (more code to maintain for the same protocol); Messages.app by AppleScript (a signed-in Mac for every account).
+
+## Attachments
+
+```
+Apple's store ──► bridge: fetch, check the sender's signature ──► bridge.files/ ──► provider: check again, type, limits ──► FileService ──► event with the reference
+application ──► FileService ──► provider: read as the sender, check ──► bridge.files/ ──► bridge: seal, upload ──► Apple's store, and then the message
+```
+
+| | |
+|---|---|
+| Where files live | In AppPort Services' `FileService`, with the store, quota and placement that the application has. No second storage was made. Events and messages carry a `BlobRef` (AppPort's own type), never bytes |
+| Between bridge and provider | Files in one directory, 0700, beside the socket. Only names are in the protocol |
+| Integrity | The sender's signature, checked by the bridge; SHA-256, checked by the provider on what it reads; the store's own checksum; the `digest` in the event. A file to be sent must have the size and digest that its reference says |
+| Who may read one | A file that arrived has the owner `imessage:<account>` and the account's tenant. A file to be sent is read with the rights of whoever sends it, so nobody can send what they could not read. AuthBoundry decides both |
+| Types and sizes | `maxBytes` and `types`, before and after fetching. The beginning of the file is compared with its type for PNG, JPEG, GIF, WebP, HEIC, MP4, QuickTime, M4A, CAF and PDF. That is not a virus scan |
+| Interrupted | Every step is written down where it can be found again: the attachment and how far it is by the bridge, the parts by `FileService`. After a kill of either process it goes on and ends in one file and one event |
+| A message sent twice | Not by a repeated call: the key names the message, and it goes out once, after all its files are with Apple |
+
+### How long things stay
+
+| | Until |
+|---|---|
+| The message and its events | As in any host: the event log's own rule |
+| A stored file | `keepDays` of `providerFiles`, by `files.sweep(tenant)`, which the host calls from a schedule. Without `keepDays`: until someone deletes it |
+| An upload that was never finished | 24 hours, by the same `sweep` |
+| Files between bridge and provider | Until the provider has stored them or the bridge has sent them; 2 days if nobody comes |
+| What the bridge knows of an attachment, with its key | 30 days. Then `imessage.attachments.get` knows it no longer; the file is not affected |
+
+### What it costs
+
+`measure.mjs`, on 4 cores, with both ends, the courier and the content store on the same machine. So these show what the software takes, not how fast Apple is.
+
+| Bridge | |
+|---|---|
+| Memory | 7 MiB idle, 19 MiB while moving 100 MiB, 22 MiB with three at once |
+| 100 MiB out, in | 55 and 107 MiB/s, 1.2 and 0.5 seconds of processor time |
+| Disk while fetching | Twice the file, for a moment |
+| A text that arrives during six downloads of 40 MiB | 199 ms (median) and 234 ms (worst) from one client to the other. Without them 184 and 297 |
+
+| Host, all of AppPort Services in it | Default store (FeltDB) | S3, played on this machine |
+|---|---|---|
+| Memory, idle | 100 MiB | 101 MiB |
+| 100 MiB in: highest memory, speed | **1,139 MiB**, 13 MiB/s | 171 MiB, 52 MiB/s |
+| 50 MiB out: highest memory, speed | **1,639 MiB**, 19 MiB/s | 298 MiB, 43 MiB/s |
+| Disk for each byte stored | 4 to 5 | none on the host |
+| After storing 200 MiB, and after a restart | **970 MiB, all the time** | not measured |
+
+**Use an [object store](../files.md) (`S3ObjectStore`: S3, R2, MinIO) for anything but a trial.** The default store has everything it keeps in memory, so a host with it needs memory for every attachment it ever stored and has not swept. A file to be sent is read into memory whole with either. Two files in and two messages out move at a time for each account: with large files, set `maxBytes` to what the host can hold.
 
 ## What an operator needs
 
@@ -46,9 +94,10 @@ From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setu
 
    It asks for the Apple ID's password (hidden) and the 2FA code itself. Do not put the password in `APPLE_ID_PASSWORD` or on a command line. Run imsg at the commit in `bridges/imessage/Cargo.toml`.
 
-2. Start the bridge ([how](../../bridges/imessage/README.md#build-and-run)). Only its own user can open its socket, so the AppPort host runs as that user. To keep the account's keys out of the host's reach, run the two in containers with the same user id and share only a directory for the socket (`--socket`).
+2. Start the bridge ([how](../../bridges/imessage/README.md#build-and-run)). Only its own user can open its socket, so the AppPort host runs as that user. To keep the account's keys out of the host's reach, run the two in containers with the same user id and share only a directory for the socket (`--socket`), where the files that change hands are too.
 3. Name the account in the provider's configuration ([how](../../providers/imessage/README.md#configure)).
-4. Run [`live.mjs`](../../providers/imessage/examples/host/live.mjs) with someone who has agreed to answer.
+4. Run [`live.mjs`](../../providers/imessage/examples/host/live.mjs) with someone who has agreed to answer, and then [`live-files.mjs`](../../providers/imessage/examples/host/live-files.mjs).
+5. For attachments, call `services.files.sweep(tenant)` from a schedule ([`files-host.mjs`](../../providers/imessage/examples/host/files-host.mjs) does it every hour).
 
 ## Operations
 
@@ -71,17 +120,20 @@ From imsg's guide ([docs/13](https://github.com/ehmo/imsg/blob/main/docs/13-setu
 | No sharing between accounts or tenants | One process, directory and lock per account. An account of one tenant does not exist for another, and only that tenant can read or release its events (tested) |
 | Authorization before sending | `imessage.send`, separate from reading and receiving; under Services, AuthBoundry decides each call and can grant one account and not another |
 | Consent | Sign-in and registration happen only in `imsg setup`, by a person. No capability starts them |
+| Received files | Fetched only from Apple's hosts over TLS. The sender's name for one is never a path, and it is not in any log. The key that opens it stays with the bridge. Serve them as downloads, not as pages of your site |
 | Received content | Data from strangers. An agent that reads messages and may also send them can be told by a message to send one. Give both to the same agent only behind an approval |
 
-Received messages lie readable in `inbox/*.json` until they are taken, and in the host's event log for as long as it keeps them. The state directory lets whoever has it act as the account. Use an encrypted disk.
+Received messages lie readable in `inbox/*.json` until they are taken, and in the host's event log for as long as it keeps them. Files lie readable in `bridge.files` while they change hands. `attachments/*.json` has the keys of the last 30 days' attachments. The state directory lets whoever has it act as the account. Use an encrypted disk.
 
 ## Limits
 
 - **Apple.** No API, no approval, no support. It can change the protocol or block the account at any time. Bulk or unsolicited messages will get it blocked, and are illegal in many places.
 - **One connection per account**, so one bridge, on one machine. No failover.
-- **Text only**; [what is left out](../../providers/imessage/README.md#not-in-this-version).
+- **Text and files**; [what is left out](../../providers/imessage/README.md#not-in-this-version).
+- **A send has 2 minutes** in AppPort Services, because core ends every call then. A larger file on a slower line ends as an unknown outcome, goes on by itself, and is found with `imessage.messages.status`. A host of your own can allow more (`maxTimeoutMs`).
+- **An upload starts again after a restart**; a download goes on. Nothing was sent yet, so nothing is sent twice.
 - **Phone numbers as the account's own address** need a SIM that answers Apple's silent SMS. imsg has not verified that. Email addresses do not need it. Writing *to* numbers does not either.
-- **Unknown until someone runs it against Apple:** how long Apple keeps messages for a stopped bridge, how soon it repeats an unacknowledged one, how it limits sending, how long a connection lasts.
+- **Unknown until someone runs it against Apple:** how long Apple keeps messages for a stopped bridge, how soon it repeats an unacknowledged one, how it limits sending, how long a connection lasts, how large a file it takes, how long it keeps one, and how a device shows what the bridge sends.
 
 ## Evidence
 
@@ -93,6 +145,13 @@ Received messages lie readable in `inbox/*.json` until they are taken, and in th
 | No loss and no second event id through kills at any moment | 60 messages a run: 25 to 32 kills of the bridge; 13 to 20 of bridge and host | **not run** |
 | No message sent twice | `bridge.test.mjs`, `slice.test.mjs` | **not run** |
 | AppPort events, to an application that knows only AppPort | `slice.test.mjs` (`consumer.mjs`) | **not run** |
-| Through AppPort Services and its policy | `tests/imessage-host.test.ts`, with a stand-in for the bridge | **not run** |
+| Through AppPort Services and its policy | `files.test.mjs`; `tests/imessage-*.test.ts` with a stand-in for the bridge | **not run** |
+| Attachments sent and received: image, video, audio, document, several in one message | `attachments.test.mjs`, `files.test.mjs`. imsg opens what the bridge sends, and the bridge what imsg sends | **not run** |
+| An attachment found, sent, received, fetched and described by an application that knows only AppPort | `files.test.mjs` (`files-consumer.mjs`) | **not run** |
+| Attachments through kills of the bridge and the host during transfers | `files.test.mjs`: 16 files, 32 MB, 6 to 8 kills a run, each stored once and whole | **not run** |
+| Uploads and downloads that break off, are refused, come back altered | `attachments.test.mjs`, by a store that does so on demand | **not run** |
+| Messages arrive during transfers | `attachments.test.mjs`, `measure.mjs` | **not run** |
 
-`live.mjs` fills in the last column. It prints one line per step, without content or handles.
+`live.mjs` and `live-files.mjs` fill in the last column. They print one line per step, without content, names of files or handles. Their own tests rehearse them against the local courier, and then the output says so: that is no evidence about Apple.
+
+The local content store was written from imsg's documentation and code, like the bridge. If imsg is wrong about Apple's, both are.

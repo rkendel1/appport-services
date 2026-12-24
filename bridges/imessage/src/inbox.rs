@@ -27,10 +27,17 @@ pub fn private_dir(dir: &Path) -> Result<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
 }
 
+/// Files that only this user can read.
+pub fn private() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.mode(0o600);
+    options
+}
+
 /// Written completely, or not at all.
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let part = path.with_extension("part");
-    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&part)?;
+    let mut f = private().write(true).create(true).truncate(true).open(&part)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     fs::rename(&part, path)?;
@@ -90,6 +97,17 @@ impl Inbox {
         Ok(())
     }
 
+    /// Something the bridge itself has to say, once for each `key`.
+    pub fn add(&mut self, event: Value) -> Result<Option<u64>> {
+        if event["key"].as_str().is_none_or(|key| self.has(key)) {
+            return Ok(None);
+        }
+        let seq = self.next;
+        self.next += 1;
+        self.decoded(seq, event)?;
+        Ok(Some(seq))
+    }
+
     /// The raw form is no longer needed: it was decoded (and the session it advanced is saved), or it says nothing.
     pub fn drop_raw(&mut self, seq: u64) -> Result<()> {
         self.raw.remove(&seq);
@@ -101,7 +119,7 @@ impl Inbox {
         let Some(event) = self.ready.get(&seq) else { return Ok(()) };
         // What could not be read is not remembered: its sender may send it again, sealed so that it can be.
         if let (Some(key), true) = (event["key"].as_str().map(str::to_owned), event["kind"] != "unreadable") {
-            let mut f = OpenOptions::new().append(true).create(true).mode(0o600).open(self.dir.join("seen"))?;
+            let mut f = private().append(true).create(true).open(self.dir.join("seen"))?;
             writeln!(f, "{key}")?;
             f.sync_all()?;
             self.remember(&key);

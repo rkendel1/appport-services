@@ -2,16 +2,18 @@
 import { randomUUID } from "node:crypto";
 import { AppPortError, type Principal } from "@appport/protocol";
 import { effectFailed, outcomeUnknown, type EffectControl, type EffectVerification, type ExternalCallRecord, type ProviderHealth, type ProviderStartContext } from "@appport/core";
-import { Bridge, type BridgeEvent } from "./bridge.js";
-import { conversationOf, digest, messageId, toHandle, type EventType, type ImessageEvent } from "./contract.js";
+import { Attachments, safeName, TRANSFER_WAIT_MS, type AttachmentInput, type AttachmentLimits, type AttachmentStorage } from "./attachments.js";
+import { Bridge, type BridgeEvent, type BridgeResult } from "./bridge.js";
+import { conversationOf, digest, iso, messageId, some, toHandle, type EventType, type ImessageEvent } from "./contract.js";
 
 export interface AccountConfiguration { readonly socket: string; readonly tenant?: string | undefined }
-export interface Caller { readonly principal?: Principal | undefined; readonly signal: AbortSignal }
+export interface Caller { readonly principal?: Principal | undefined; readonly signal: AbortSignal; /** When the host answers for the call itself, in ms. */ readonly deadline?: number | undefined }
 type Log = ProviderStartContext<unknown>["log"];
-interface Account { readonly name: string; readonly tenant: string | undefined; readonly bridge: Bridge }
+interface Account { readonly name: string; readonly tenant: string | undefined; readonly bridge: Bridge; readonly attachments?: Attachments | undefined }
+/** Where attachments go. Without it an account carries text only. */
+export interface AttachmentOptions { readonly storage: AttachmentStorage; readonly limits: AttachmentLimits; readonly retryMs?: readonly number[] | undefined }
 interface Held { readonly position: number; readonly account: Account; readonly seq: number; readonly event: ImessageEvent }
 
-const iso = (ms: number | null | undefined) => new Date(ms ?? Date.now()).toISOString();
 const unavailable = (account: string, why: string) => new AppPortError("imessage.UNAVAILABLE", `${account} cannot be used now: ${why}`, { retryable: true });
 
 /** Which tenant the host resolved for the caller: `tenantId`, or FeltKit's attribute. Written by the host, never by the caller. */
@@ -21,22 +23,38 @@ function tenantOf(principal: Principal | undefined): string | undefined {
   return typeof tenant === "string" ? tenant : undefined;
 }
 
+/**
+ * A host gives a call so long, and an upload may take longer. Then this answers in time that the outcome is not known
+ * yet, which `verify` settles, while the bridge goes on. Before anything began the host may answer for itself.
+ */
+async function answeredBy(deadline: number | undefined, effect: EffectControl, sent: Promise<BridgeResult>): Promise<BridgeResult> {
+  if (deadline === undefined) return sent;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<BridgeResult>((resolve) => {
+    timer = setTimeout(() => { if (effect.begun) resolve({ ok: false, error: { code: "gone", message: "it is still being sent" } }); }, Math.max(0, deadline - Date.now() - 1_000));
+  });
+  try { return await Promise.race([sent, late]); } finally { clearTimeout(timer); sent.catch(() => undefined); }
+}
+
 export class Accounts {
   readonly #accounts = new Map<string, Account>();
   readonly #epoch = randomUUID().slice(0, 8);
   readonly #arrivals = new Set<() => void>();
   /** Taken by the application while the bridge was away: said to it when it brings the event again. */
   readonly #taken = new Set<string>();
+  /** Messages being sent that the bridge may not have heard of yet. */
+  readonly #sending = new Set<string>();
   readonly #log: Log;
   #position = 0;
   #closed = false;
   #held: Held[] = [];
 
-  constructor(config: Readonly<Record<string, AccountConfiguration>>, log: Log) {
+  constructor(config: Readonly<Record<string, AccountConfiguration>>, log: Log, attachments?: AttachmentOptions) {
     this.#log = log;
     for (const [name, { socket, tenant }] of Object.entries(config)) {
-      const bridge = new Bridge(socket, { event: (seq, event) => this.#arrived(account, seq, event), log: (level, message) => log[level](`account=${name} ${message}`) });
-      const account: Account = { name, tenant, bridge };
+      const say = (level: "info" | "warn", message: string) => log[level](`account=${name} ${message}`);
+      const bridge = new Bridge(socket, { event: (seq, event) => this.#arrived(account, seq, event), log: say }, attachments !== undefined);
+      const account: Account = { name, tenant, bridge, attachments: attachments && new Attachments({ name, tenant, bridge }, socket, attachments.storage, attachments.limits, say, attachments.retryMs) };
       this.#accounts.set(name, account);
     }
   }
@@ -44,7 +62,7 @@ export class Accounts {
   start(): void { for (const { bridge } of this.#accounts.values()) bridge.start(); }
   close(): void {
     this.#closed = true;
-    for (const { bridge } of this.#accounts.values()) bridge.close();
+    for (const { bridge, attachments } of this.#accounts.values()) { attachments?.close(); bridge.close(); }
     for (const wake of [...this.#arrivals]) wake();
   }
 
@@ -86,17 +104,27 @@ export class Accounts {
 
   // ── Sending ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  async send(caller: Caller, input: { account: string; to: readonly string[]; text: string }, idempotencyKey: string, effect: EffectControl) {
+  async send(caller: Caller, input: { account: string; to: readonly string[]; text?: string | undefined; attachments?: readonly AttachmentInput[] | undefined }, idempotencyKey: string, effect: EffectControl) {
     const account = this.#account(caller, input.account);
+    const text = input.text ?? "";
+    if (!text && !input.attachments?.length) throw new AppPortError("INVALID_INPUT", "A message has a text, attachments, or both");
     const to = [...new Set(input.to.map(toHandle))];
     const status = account.bridge.status;
     if (!status?.connected) throw unavailable(account.name, status ? "it is not connected to Apple" : "its bridge is not running");
     const id = messageId({ principalId: caller.principal?.id ?? "", idempotencyKey, account: account.name });
     const facts = { account: account.name, message: id };
-    await effect.begin(facts);
-    const sent = await account.bridge.call({ type: "send", guid: id, to, text: input.text });
-    // Who and what is never logged, only that.
-    this.#log.info(`account=${account.name} message=${id} ${sent.ok ? "accepted" : sent.error.code}`);
+    const send = async (files?: unknown[]) => {
+      // The files were read and checked before this. Nothing has left yet.
+      await effect.begin(facts);
+      if (caller.signal.aborted) throw effectFailed("imessage.NOT_SENT", "The message was not sent: the call had ended", facts);
+      const sent = await account.bridge.call({ type: "send", guid: id, to, text, ...(files ? { attachments: files } : {}) }, files && TRANSFER_WAIT_MS);
+      // Who and what is never logged, only that.
+      this.#log.info(`account=${account.name} message=${id} ${sent.ok ? "accepted" : sent.error.code}`);
+      return sent;
+    };
+    this.#sending.add(id);
+    const sending = (input.attachments?.length ? account.attachments!.sending(input.attachments, caller, send) : send()).finally(() => this.#sending.delete(id));
+    const sent = await answeredBy(caller.deadline, effect, sending);
     if (sent.ok) return { id, account: account.name, conversation: conversationOf(status.account, sent.value.to, sent.value.group), at: iso(sent.value.at), status: "accepted" as const };
     const { code, message } = sent.error;
     // The text of an error is kept in the host's record of the call, so it names nobody. The details are the caller's.
@@ -104,6 +132,7 @@ export class Accounts {
       case "not_reachable": throw effectFailed("imessage.NOT_REACHABLE", "Not every recipient can receive iMessage", { ...facts, recipients: sent.error.handles as string[] });
       case "rejected": throw effectFailed("imessage.REJECTED", "Apple refused the message", { ...facts, status: (sent.error.status as number | null) ?? null });
       case "no_bridge": case "not_connected": case "lookup_failed": throw effectFailed("imessage.UNAVAILABLE", "The message was not sent: the account is not connected", { ...facts, reason: message });
+      case "upload_failed": throw effectFailed("imessage.UPLOAD_FAILED", "The attachments could not be handed to Apple. The message was not sent", { ...facts, reason: message });
       case "invalid": case "not_sent": throw effectFailed("imessage.NOT_SENT", "The message was not sent", { ...facts, reason: message });
       default: throw outcomeUnknown("The message may have been sent: Apple did not confirm it", { ...facts, reason: message });
     }
@@ -123,14 +152,44 @@ export class Accounts {
     return { outcome: "unknown", reason: found.ok ? "Apple has not confirmed it" : found.error.message };
   }
 
+  /** The same for whoever sent it, who knows it by the key they chose. */
+  async sending(caller: Caller, input: { account: string; idempotencyKey: string }) {
+    const account = this.#account(caller, input.account);
+    const id = messageId({ principalId: caller.principal?.id ?? "", idempotencyKey: input.idempotencyKey, account: account.name });
+    if (this.#sending.has(id)) return { id, status: "sending" as const };
+    const found = await account.bridge.call({ type: "outcome", guid: id });
+    if (found.ok) return { id, status: found.value.state as "accepted" | "rejected" | "unconfirmed" };
+    if (found.error.code === "in_progress") return { id, status: "sending" as const };
+    if (found.error.code === "unknown_message") return { id, status: "not_sent" as const };
+    throw unavailable(account.name, found.error.message);
+  }
+
+  // ── Attachments ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+  attachment(caller: Caller, input: { account: string; id: string }) {
+    return this.#account(caller, input.account).attachments!.get(input.id);
+  }
+  download(caller: Caller, input: { account: string; id: string; waitMs?: number | undefined }) {
+    return this.#account(caller, input.account).attachments!.download(input.id, input.waitMs ?? 0, caller.signal);
+  }
+
   // ── Events ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   #arrived(account: Account, seq: number, event: BridgeEvent): void {
     const id = digest(`${account.name}\0${event.key}`);
     if (this.#taken.delete(id)) { account.bridge.acknowledge(seq); return; }
-    if (this.#held.some((h) => h.event.id === id && h.seq === seq && h.account === account)) return;
-    const told = this.#told(account, event);
-    this.#held.push({ position: (this.#position += 1), account, seq, event: { id, provider: "imessage", account: account.name, ...(account.tenant !== undefined ? { tenant: account.tenant } : {}), at: iso(event.at), ...told } });
+    const held = () => this.#held.some((h) => h.event.id === id && h.seq === seq && h.account === account);
+    if (held()) return;
+    if (event.kind === "attachment") {
+      // An event only when it is stored, or given up. Until then the bridge keeps the offer.
+      void account.attachments?.arrive(event["id"]).then((data) => {
+        if (data && !held() && !this.#closed) this.#hold(account, seq, id, iso(event.at), { type: data.status === "stored" ? "attachment.received" : "attachment.failed", data });
+      });
+    } else this.#hold(account, seq, id, iso(event.at), this.#told(account, event));
+  }
+
+  #hold(account: Account, seq: number, id: string, at: string, told: { type: EventType; data: Record<string, unknown> }): void {
+    this.#held.push({ position: (this.#position += 1), account, seq, event: { id, provider: "imessage", account: account.name, ...(account.tenant !== undefined ? { tenant: account.tenant } : {}), at, ...told } });
     for (const wake of [...this.#arrivals]) wake();
   }
 
@@ -141,15 +200,18 @@ export class Accounts {
       case "delivered": case "read": return { type: `message.${e.kind}`, data: { message: e.guid, by: e.by } };
       case "unreadable": return { type: "message.unreadable", data: { message: e.guid, sender: e.sender } };
       case "other": return { type: "message.unsupported", data: { message: e.guid, sender: e.sender, what: e.what } };
+      case "attachment": throw new TypeError("told when it is stored");
       case "message": {
         const people: string[] = [...new Set<string>([...e.participants, e.sender])];
-        const some = <T>(key: string, value: T | null | undefined) => (value === null || value === undefined ? {} : { [key]: value });
+        const attachments = e.attachments as Array<{ id?: string; name: string; mimeType: string | null; size: number | null }>;
+        // Apple's devices put a mark into the text where an attachment stands.
+        const text = attachments.length ? (e.text as string).replaceAll("\uFFFC", "").trim() : e.text;
         return {
           type: e.sender === self ? "message.sent" : "message.received",
           data: {
-            id: e.guid, conversation: conversationOf(self, people, e.group, e.groupName), sender: e.sender, recipients: people.filter((p) => p !== e.sender), at: iso(e.at), text: e.text,
-            ...some("subject", e.subject), ...some("replyTo", e.replyTo), ...(e.link ? { link: { url: e.link.url, ...some("title", e.link.title) } } : {}),
-            attachments: (e.attachments as Array<{ name: string; mimeType: string | null; size: number | null }>).map((a) => ({ name: a.name, ...some("mimeType", a.mimeType), ...some("size", a.size) }))
+            id: e.guid, conversation: conversationOf(self, people, e.group, e.groupName), sender: e.sender, recipients: people.filter((p) => p !== e.sender), at: iso(e.at), text,
+            ...some("subject", e.subject), ...some("replyTo", e.replyTo), ...some("effect", e.effect), ...(e.link ? { link: { url: e.link.url, ...some("title", e.link.title), ...some("summary", e.link.summary), ...some("siteName", e.link.siteName) } } : {}),
+            attachments: attachments.map((a) => ({ ...(account.attachments ? some("id", a.id) : {}), name: safeName(a.name), ...some("mimeType", a.mimeType), ...some("size", a.size) }))
           }
         };
       }

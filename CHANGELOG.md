@@ -6,11 +6,18 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
-New provider package `providers/imessage`: send iMessages, and receive messages and receipts as durable AppPort events.
+New provider package `providers/imessage`: send iMessages with text and files, and receive messages, attachments and
+receipts as durable AppPort events. Files are kept in the application's own storage; events carry references.
 Each account is connected by a companion process, `bridges/imessage`, which is written in Rust, builds on
 [imsg](https://github.com/ehmo/imsg) and has [imsg's license](bridges/imessage/LICENSING.md), not this repository's. No npm
 package contains or needs it. Tested against a local stand-in for Apple's servers, **not against Apple**.
 [What it does and needs](docs/integrations/IMESSAGE.md).
+
+### Files for hosted providers
+
+- `providerFiles(() => services, { keepDays?, url? })`: a provider reads a file as the caller of the running call, and keeps
+  one as the application's service principal, with resumable uploads ([docs/files.md](docs/files.md#for-providers)).
+- A provider's `INVALID_INPUT` is now reported as `INVALID_REQUEST` with its reason, not as a failure of the provider.
 
 ### `@appport/piece-appport` 0.1.0
 

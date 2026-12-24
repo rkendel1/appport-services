@@ -25,7 +25,8 @@ test("providerConformance, and a manifest that says what an application needs an
   assert.deepEqual(lintIntegration(manifest).filter((l: any) => !/declares no state verification/.test(l.message)), []);
   assert.deepEqual(manifest.capabilities.filter((c: any) => c.name.startsWith("imessage.")).map((c: any) => [c.name, c.effect, c.authorization]).sort(), [
     ["imessage.accounts.list", "observation", ["imessage.read"]], ["imessage.events.read", "observation", ["imessage.consume"]],
-    ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.recipients.resolve", "observation", ["imessage.read"]]
+    ["imessage.messages.send", "consequential", ["imessage.send"]], ["imessage.messages.status", "observation", ["imessage.send"]],
+    ["imessage.recipients.resolve", "observation", ["imessage.read"]]
   ]);
   assert.deepEqual(manifest.events.map((e: any) => e.name).sort(), ["imessage.message.delivered", "imessage.message.read", "imessage.message.received", "imessage.message.sent", "imessage.message.unreadable", "imessage.message.unsupported"]);
   assert.doesNotMatch(JSON.stringify(manifest), /imsg|rust|socket|apns|courier|madrid|bridge/i);
@@ -66,6 +67,9 @@ test("tells what did not happen from what may have, and looks it up without send
   assert.equal((await h.verify()).outcome, "unknown");
   bridge.outcomes.set(id, "accepted");
   assert.deepEqual(await h.verify(), { outcome: "succeeded", evidence: { account: "support", message: id, status: "accepted" } });
+  const status = (o: object = {}) => h.call("imessage.messages.status", { account: "support", idempotencyKey: "u" }, o);
+  assert.deepEqual(await status(), { id, status: "accepted" });
+  assert.equal((await status({ id: "bob" })).status, "not_sent", "each knows of their own");
   bridge.outcomes.set(id, "rejected");
   assert.equal((await h.verify()).outcome, "failed");
 
@@ -110,7 +114,7 @@ test("an account of one tenant does not exist for another, nor do its messages",
   await until("the complaint", () => errors.length > 1);
   stop.abort();
   await Promise.all(both);
-  assert.match(errors[0]!, /belongs to one tenant/);
+  assert.match(errors[0]!, /belongs to another tenant/);
   assert.equal(bridge.inbox.size, 1, "another's reading releases nothing");
 });
 

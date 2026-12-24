@@ -2,30 +2,31 @@
 import { createApplication, instantiateProvider, MemoryExternalCallRecorder, MemoryIdempotencyStore, verifyExternalCall } from "@appport/core";
 import { permissionAuthorizer } from "@appport/authorization";
 import { createRequest, newRequestId } from "@appport/protocol";
-import { imessage, imessageEvents, type ImessageConfiguration } from "../../src/index.js";
+import { imessage as text, imessageAttachmentEvents, imessageEvents, imessageProvider, type AttachmentConfiguration, type ImessageOptions } from "../../src/index.js";
 
-export const ALL = ["imessage.read", "imessage.send", "imessage.consume"];
+export const ALL = ["imessage.read", "imessage.send", "imessage.consume", "imessage.receive"];
 
 export class Refused extends Error {
   constructor(readonly code: string, message: string, readonly details: Record<string, any>) { super(`${code}: ${message}`); }
 }
-export interface CallOptions { key?: string; permissions?: readonly string[]; id?: string; tenant?: string; signal?: AbortSignal }
+export interface CallOptions { key?: string; permissions?: readonly string[]; id?: string; tenant?: string; signal?: AbortSignal; timeoutMs?: number }
 
-export async function host(accounts: ImessageConfiguration["accounts"]) {
+export async function host(accounts: AttachmentConfiguration["accounts"], options?: ImessageOptions & { limits?: AttachmentConfiguration["attachments"] }) {
+  const imessage = options ? imessageProvider(options) : text;
   const log: string[] = [];
   const write = (level: string) => (message: string) => void log.push(`${level} ${message}`);
-  const checked = imessage.configuration!.validate({ accounts });
+  const checked = imessage.configuration!.validate({ accounts, ...(options?.limits ? { attachments: options.limits } : {}) });
   if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
   const instance = await imessage.start({ name: "imessage", config: checked.value, credential: async () => null, log: { info: write("info"), warn: write("warn"), error: write("error") }, signal: new AbortController().signal });
   const recorder = new MemoryExternalCallRecorder();
   const application = createApplication({
     application: { id: "test.imessage", name: "Test", version: "1.0.0" },
-    capabilities: instantiateProvider(imessage, instance, { name: "imessage", recorder }), events: [...imessageEvents],
+    capabilities: instantiateProvider(imessage, instance, { name: "imessage", recorder }), events: [...imessageEvents, ...(options ? imessageAttachmentEvents : [])],
     authorizer: permissionAuthorizer(), idempotency: new MemoryIdempotencyStore()
   });
   async function call<T = any>(name: string, input: unknown = {}, o: CallOptions = {}): Promise<T> {
     const response: any = await application.handleRequest(
-      { ...createRequest({ requestId: newRequestId(), capability: { name, version: 1 }, input: input as never }), ...(o.key ? { idempotencyKey: o.key } : {}) },
+      { ...createRequest({ requestId: newRequestId(), capability: { name, version: 1 }, input: input as never }), ...(o.key ? { idempotencyKey: o.key } : {}), ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) },
       { ...(o.signal ? { signal: o.signal } : {}), session: { id: "s", applicationId: "test.imessage", createdAt: new Date().toISOString(), principal: { id: o.id ?? "ada", type: "user", attributes: o.tenant ? { tenantId: o.tenant } : {} }, permissions: o.permissions ?? ALL } } as never
     );
     if (!response.ok) throw new Refused(response.error.code, response.error.message, response.error.details ?? {});

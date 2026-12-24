@@ -29,6 +29,7 @@ import {
 import { ConditionalConflictError, type StateFirstDB } from '@feltdb/core';
 
 import { boundedFind } from '../storage/bounded.js';
+import type { VerifiedPrincipal } from '../authority/principal.js';
 import type { ConnectionState } from './lifecycle.js';
 import type { IntegrationConnection, PendingAuthorization } from './models.js';
 
@@ -127,6 +128,8 @@ export interface IntegrationCallScope {
   readonly requestId: string;
   readonly decisionId: string;
   readonly principalId: string;
+  /** Whoever made the call, with every limit that their identity has. Never stored. */
+  readonly caller: VerifiedPrincipal;
 }
 
 export const callScope = new AsyncLocalStorage<IntegrationCallScope>();

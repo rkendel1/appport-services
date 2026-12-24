@@ -273,7 +273,7 @@ export {
   CONNECTION_STATES, INTEGRATION_COLLECTIONS, INTEGRATION_MANAGEMENT_CAPABILITIES, IntegrationError, IntegrationService,
   capabilityScopes, connectionView, describeProvider, isUsable, nextState, transitionTable,
   CALENDAR_EVENT_SCHEMA_ID, INTEGRATION_EVENTS_COLLECTION, INTEGRATION_SUBSCRIPTIONS_COLLECTION, INTEGRATION_SYNC_CAPABILITIES, MAINTAIN_JOB, SYNC_JOB,
-  INTEGRATION_EVENT_CAPABILITIES, INTEGRATION_INBOUND_EVENTS_COLLECTION,
+  INTEGRATION_EVENT_CAPABILITIES, INTEGRATION_INBOUND_EVENTS_COLLECTION, providerFiles,
 } from './integrations/index.js';
 export type {
   CallbackInput, ConnectInput, ConnectResult, ConnectionEvent, ConnectionState, IntegrationCallRecord, IntegrationConnection,
@@ -284,5 +284,5 @@ export type {
   SubscriptionHandle, SubscriptionState, SubscriptionView, SyncOptions, SyncRunResult,
   ConnectionAccount, OAuthHttpRequest, OAuthHttpResponse, OAuthProtocolProfile, OAuthTokens, TokenEndpointResult,
   InboundEventListener, InboundEventState, InboundIntakeResult, InboundResponse, InteractionHandler, ProviderEventAdapter,
-  ProviderEventClassification, ProviderEventEnvelope, RecordedInboundEvent,
+  ProviderEventClassification, ProviderEventEnvelope, RecordedInboundEvent, ProviderFile, ProviderFileInput, ProviderFiles, ProviderFilesOptions,
 } from './integrations/index.js';
