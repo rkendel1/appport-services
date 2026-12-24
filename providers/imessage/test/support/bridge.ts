@@ -19,6 +19,7 @@ export class FakeBridge {
   readonly content = new Map<string, Buffer>();
   readonly fetches: string[] = [];
   readonly outcomes = new Map<string, "accepted" | "rejected" | "unconfirmed">();
+  readonly sending = new Set<string>();
   readonly inbox = new Map<number, Record<string, unknown>>();
   readonly acknowledged: number[] = [];
   protocol = "appport.imessage-bridge/1";
@@ -87,7 +88,7 @@ export class FakeBridge {
     const answer = (a: Answer) => { if (a === "vanish") void this.down(); else if (a !== "silence") this.#say({ type: "result", call: said.call, ...a }); };
     if (said.type === "ack") { this.inbox.delete(said.seq); this.acknowledged.push(said.seq); }
     if (said.type === "resolve") answer({ ok: true, value: said.handles.map((handle: string) => ({ handle, devices: this.reachable(handle) ? 2 : 0 })) });
-    if (said.type === "outcome") { const state = this.outcomes.get(said.guid); answer(state ? { ok: true, value: { guid: said.guid, state } } : { ok: false, error: { code: "unknown_message", message: "not sent" } }); }
+    if (said.type === "outcome") { const state = this.outcomes.get(said.guid); answer(this.sending.has(said.guid) ? { ok: false, error: { code: "in_progress", message: "being sent" } } : state ? { ok: true, value: { guid: said.guid, state } } : { ok: false, error: { code: "unknown_message", message: "not sent" } }); }
     if (said.type === "attachments") {
       this.#takes = true;
       for (const [seq, event] of this.inbox) if (event["kind"] === "attachment") this.#say({ type: "event", seq, event });

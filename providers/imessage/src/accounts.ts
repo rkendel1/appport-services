@@ -42,6 +42,8 @@ export class Accounts {
   readonly #arrivals = new Set<() => void>();
   /** Taken by the application while the bridge was away: said to it when it brings the event again. */
   readonly #taken = new Set<string>();
+  /** Messages being sent that the bridge may not have heard of yet. */
+  readonly #sending = new Set<string>();
   readonly #log: Log;
   #position = 0;
   #closed = false;
@@ -120,7 +122,9 @@ export class Accounts {
       this.#log.info(`account=${account.name} message=${id} ${sent.ok ? "accepted" : sent.error.code}`);
       return sent;
     };
-    const sent = await answeredBy(caller.deadline, effect, input.attachments?.length ? account.attachments!.sending(input.attachments, caller, send) : send());
+    this.#sending.add(id);
+    const sending = (input.attachments?.length ? account.attachments!.sending(input.attachments, caller, send) : send()).finally(() => this.#sending.delete(id));
+    const sent = await answeredBy(caller.deadline, effect, sending);
     if (sent.ok) return { id, account: account.name, conversation: conversationOf(status.account, sent.value.to, sent.value.group), at: iso(sent.value.at), status: "accepted" as const };
     const { code, message } = sent.error;
     // The text of an error is kept in the host's record of the call, so it names nobody. The details are the caller's.
@@ -146,6 +150,18 @@ export class Accounts {
     // The bridge writes a message down before it sends it.
     if (!found.ok && found.error.code === "unknown_message") return { outcome: "failed", evidence: { ...evidence, status: "never sent" } };
     return { outcome: "unknown", reason: found.ok ? "Apple has not confirmed it" : found.error.message };
+  }
+
+  /** The same for whoever sent it, who knows it by the key they chose. */
+  async sending(caller: Caller, input: { account: string; idempotencyKey: string }) {
+    const account = this.#account(caller, input.account);
+    const id = messageId({ principalId: caller.principal?.id ?? "", idempotencyKey: input.idempotencyKey, account: account.name });
+    if (this.#sending.has(id)) return { id, status: "sending" as const };
+    const found = await account.bridge.call({ type: "outcome", guid: id });
+    if (found.ok) return { id, status: found.value.state as "accepted" | "rejected" | "unconfirmed" };
+    if (found.error.code === "in_progress") return { id, status: "sending" as const };
+    if (found.error.code === "unknown_message") return { id, status: "not_sent" as const };
+    throw unavailable(account.name, found.error.message);
   }
 
   // ── Attachments ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -5,14 +5,16 @@
   "type": "module",
   "scripts": {
     "start": "node host.mjs",
-    "test": "node --test slice.test.mjs"
+    "test": "node --test slice.test.mjs files.test.mjs"
   },
   "dependencies": {
     "@appport/authorization": "1.4.2",
     "@appport/client": "^1.3.1",
     "@appport/core": "^1.16.0",
     "@appport/imessage": "file:../..",
+    "@appport/protocol": "1.9.1",
     "@appport/server": "^1.5.5",
+    "@appport/services": "file:../../../..",
     "@appport/transport-http": "^1.2.1"
   }
 }

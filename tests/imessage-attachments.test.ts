@@ -38,7 +38,7 @@ async function desk(t: TestContext, socket: string, given: { db?: AppPortService
     ...(given.quota ? { files: { quota: { maxBytes: given.quota } } } : {}),
     integrations: {
       log: { info: () => undefined, warn: () => undefined, error: () => undefined },
-      providers: [{ definition: imessageProvider({ storage: providerFiles(() => app, given.keepDays === undefined ? {} : { keepDays: given.keepDays }), retryMs: given.retryMs ?? [10] }), tenantId: 'acme', config: { accounts: { support: { socket, tenant: 'acme' } } } }],
+      providers: [{ definition: imessageProvider({ storage: providerFiles(() => app, { url: (id) => `https://desk.example.test/files/${id}`, ...(given.keepDays === undefined ? {} : { keepDays: given.keepDays }) }), retryMs: given.retryMs ?? [10] }), tenantId: 'acme', config: { accounts: { support: { socket, tenant: 'acme' } } } }],
     },
   });
   await app.integrations!.startProviders();
@@ -61,12 +61,13 @@ test('sends a file only as someone who may read it', async (t) => {
   const [mine, theirs] = [await upload(clerk), await upload(colleague)];
   assert.equal((await s.send(clerk, reference(mine))).status, 'accepted');
   assert.ok(bridge.sends[0]!.attachments![0]!.content.equals(bytes));
-  const refused = (e: any) => e.details?.reason !== undefined || /no file that the caller may read/.test(e.message);
+  const refused = (e: any) => e.code === 'NOT_FOUND' && /no file that the caller may read/.test(e.message);
   await assert.rejects(s.send(clerk, reference(theirs)), refused, "a colleague's file");
   await assert.rejects(s.send(colleague, reference(theirs)), denied, 'who may not send, whatever they may read');
   // An agent of the clerk whose delegation covers sending, and not files.
   await s.authority.grant({ subject: 'agent-7', capability: 'imessage.messages.send', delegationId: 'd-1' });
   await assert.rejects(s.send(who('agent-7', 'acme', { principalType: 'agent', delegationId: 'd-1' } as Partial<PrincipalClaims>), reference(mine)), refused);
+  await assert.rejects(s.send(clerk, { ...reference(mine), size: 1 }), (e: any) => e.code === 'INVALID_REQUEST' && e.details.reason === 'changed' && /Attachment 1 is not the file/.test(e.message));
   assert.equal(bridge.sends.length, 1);
   assert.ok(s.authority.requests.some((r) => r.capability === 'files.read' && r.subject.id === 'agent-7' && r.context.delegation_id === 'd-1'), 'asked as the agent, with its delegation');
 });
@@ -79,7 +80,7 @@ test('keeps what arrives as the application, for whom policy says, and deletes i
   bridge.messageWith('M1', 'plans', [{ name: 'plan.png', mimeType: 'image/png', content: contents[0]! }, { name: 'empty.txt', mimeType: 'text/plain', content: contents[1]! }]);
   const events = (await s.events(3)).slice(1);
   for (const { type, data, tenant } of events) {
-    assert.deepEqual([type, tenant], ['attachment.received', 'acme']);
+    assert.deepEqual([type, tenant, data.file.url], ['attachment.received', 'acme', `https://desk.example.test/files/${data.file.id}`]);
     const { file, bytes } = await s.app.files.download('acme', data.file.id, s.as(reader));
     assert.ok(contents[data.name === 'plan.png' ? 0 : 1]!.equals(bytes));
     assert.deepEqual([file.owner, file.name, file.contentType, `sha256:${(file.metadata as any).sha256}`], ['imessage:support', data.name, data.file.contentType, data.file.digest]);

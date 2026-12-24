@@ -284,5 +284,5 @@ export type {
   SubscriptionHandle, SubscriptionState, SubscriptionView, SyncOptions, SyncRunResult,
   ConnectionAccount, OAuthHttpRequest, OAuthHttpResponse, OAuthProtocolProfile, OAuthTokens, TokenEndpointResult,
   InboundEventListener, InboundEventState, InboundIntakeResult, InboundResponse, InteractionHandler, ProviderEventAdapter,
-  ProviderEventClassification, ProviderEventEnvelope, RecordedInboundEvent, ProviderFile, ProviderFileInput, ProviderFiles,
+  ProviderEventClassification, ProviderEventEnvelope, RecordedInboundEvent, ProviderFile, ProviderFileInput, ProviderFiles, ProviderFilesOptions,
 } from './integrations/index.js';

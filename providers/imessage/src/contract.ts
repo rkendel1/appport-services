@@ -112,6 +112,12 @@ export const sentSchema = s.object({
   status: s.literal("accepted")
 });
 
+export const sendingSchema = s.object({
+  id: s.string({ description: "The message's id: `imessage.message.delivered` and `imessage.message.read` name it" }),
+  /** `not_sent`: nothing went out, so it may be sent with a new key. `unconfirmed`: it was handed to Apple, which did not answer. */
+  status: s.enum(["sending", "not_sent", "accepted", "rejected", "unconfirmed"] as const)
+});
+
 export const recipient = () => handle("A phone number with its country code (+15551234567) or an email address; `tel:` and `mailto:` are accepted too");
 
 /** `tel:+15551234567` or `mailto:name@example.com`. */

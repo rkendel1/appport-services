@@ -14,7 +14,7 @@ export {
 } from './models.js';
 export { capabilityScopes, describeProvider, INTEGRATION_MANAGEMENT_CAPABILITIES, type ProviderDescriptor } from './registry.js';
 export { INTEGRATION_COLLECTIONS, type IntegrationCallRecord } from './store.js';
-export { providerFiles, type ProviderFile, type ProviderFileInput, type ProviderFiles } from './provider-files.js';
+export { providerFiles, type ProviderFile, type ProviderFileInput, type ProviderFiles, type ProviderFilesOptions } from './provider-files.js';
 export { IntegrationError, IntegrationService, type CallbackInput, type ConnectInput, type ProviderInvokeInput } from './service.js';
 export { INTEGRATION_SYNC_CAPABILITIES } from './registry.js';
 export {

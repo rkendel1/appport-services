@@ -1272,6 +1272,7 @@ function toIntegrationError(capability: string, error: { code: string; message: 
   }
   switch (error.code) {
     case 'INVALID_REQUEST':
+    case 'INVALID_INPUT':
     case 'VALIDATION_FAILED':
       return new IntegrationError('INVALID_REQUEST', `${capability}: ${error.message}`, { capability, ...(reason ? { reason } : {}) }, providerFields, callId);
     case 'CONFLICT':

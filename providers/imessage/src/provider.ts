@@ -10,7 +10,7 @@ import { defineProvider, PROVIDER_CONTRACT_V2, providerCapability, type Provider
 import { s, type Infer, type Schema } from "@appport/schema";
 import { Accounts, type AttachmentOptions, type Caller } from "./accounts.js";
 import type { AttachmentInput, AttachmentStorage } from "./attachments.js";
-import { accountSchema, attachmentSchema, ATTACHMENT_EVENT_TYPES, EVENT_TYPES, eventSchemaFor, recipient, sentSchema } from "./contract.js";
+import { accountSchema, attachmentSchema, ATTACHMENT_EVENT_TYPES, EVENT_TYPES, eventSchemaFor, recipient, sendingSchema, sentSchema } from "./contract.js";
 
 export const IMESSAGE_PROVIDER_VERSION = "0.1.0";
 
@@ -83,6 +83,12 @@ const capabilities = (attachments: boolean) => [
     integration: { effects: [{ type: "imessage.message", description: "People receive a message from the account" }], failures: [...FAILURES, ...(attachments ? [UPLOAD_FAILED] : [])].map((f) => ({ ...f })) },
     handler: (input: { account: string; to: string[]; text?: string; attachments?: AttachmentInput[] }, context: Context) => accounts(context).send(callerOf(context), input, context.idempotencyKey!, context.effect),
     verify: (call, { runtime }) => runtime.accounts.verify(call)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.messages.status", version: 1, effect: "observation", authorization: ["imessage.send"], attributes: BY_ACCOUNT,
+    description: "What became of a message that the caller asked to send, by the idempotency key it was sent with, for up to 30 days: for when `imessage.messages.send` could not tell. After `not_sent` it is safe to send it with a new key. Sends nothing.",
+    input: s.object({ account: account(), idempotencyKey: s.string({ minLength: 1, maxLength: 255 }) }), output: sendingSchema,
+    handler: (input: { account: string; idempotencyKey: string }, context: Context) => accounts(context).sending(callerOf(context), input)
   }),
   ...(attachments ? [
     providerCapability<ImessageRuntime, any, any>({
