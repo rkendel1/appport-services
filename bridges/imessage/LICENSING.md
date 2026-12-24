@@ -8,7 +8,7 @@ Reviewed 2026-12-24 against [ehmo/imsg](https://github.com/ehmo/imsg) at `0237ff
 - **imsg is a dependency at one pinned commit.** It is not vendored, forked or patched.
 - **We publish the bridge's source only.** Whoever runs it builds it. No npm package contains it.
 
-`src/seal.rs` and `look_up` in `src/lib.rs` were written here, but follow the shape of imsg's `open_incoming_payload` and id-query code closely enough that we treat them as portions of imsg. That is why the whole directory, not only the binary, is under its license.
+`src/seal.rs`, `look_up` in `src/lib.rs` and the upload in `src/transfer.rs` were written here, but follow the shape of imsg's `open_incoming_payload`, id-query and `upload_attachment` code closely enough that we treat them as portions of imsg. That is why the whole directory, not only the binary, is under its license.
 
 ## What imsg's license says
 
@@ -29,11 +29,11 @@ Consequences:
 
 ## Dependencies
 
-157 packages from crates.io are linked on Linux x86-64 (`Cargo.lock` lists more for other systems). None is copyleft.
+161 packages from crates.io are used to build it on Linux x86-64, 137 of them linked into it (`Cargo.lock` lists more for other systems). None is copyleft. Attachments added one of them, `md-5` (MIT or Apache-2.0).
 
 | License | Packages |
 |---|---|
-| MIT and/or Apache-2.0, or a choice that includes one of them | 129 |
+| MIT and/or Apache-2.0, or a choice that includes one of them | 133 |
 | Unicode-3.0 | 18 |
 | Apache-2.0 only (`prost` and its parts) or with ISC (`ring`) | 5 |
 | ISC, BSD-3-Clause, CDLA-Permissive-2.0 (`webpki-roots`) | 5 |

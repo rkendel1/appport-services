@@ -18,6 +18,10 @@ and every object-store call is part of that effect's evidence (`provider` = the 
 AWS Signature Version 4 implemented here (`signAwsRequest`, `presignAwsUrl`, `verifyAwsSignature`),
 verified against AWS's published examples.
 
+The default store is for trials and small files. FeltDB has its records in memory: a host that had stored 200 MiB used 970 MiB,
+also after a restart, and 4 to 5 bytes of disk for each byte ([measured](integrations/IMESSAGE.md#what-it-costs)). Use an object
+store for anything larger.
+
 ## Operations
 
 | Method | Capability / `operation` | |
@@ -112,6 +116,20 @@ without `upload.headers` is refused. FeltKit and AppBoundry did not use `createU
 per tenant and application, compare-and-set) counts every file record and every upload in progress
 (the declared size is reserved when the upload starts). A write that would exceed the quota is
 refused with `QUOTA_EXCEEDED` (HTTP 413) before any byte is written.
+
+## For providers
+
+`providerFiles(() => services, { keepDays?, url? })` gives a hosted provider two operations on these files and nothing else:
+
+| | As whom | |
+| --- | --- | --- |
+| `read(id)` | The caller of the provider call that is running (`files.read` / `download`) | `null` for a file that is not there and for one the caller may not read. Outside a call it refuses |
+| `write(file, { tenant })` | The application's service principal (`files.write` / `upload`, `upload-part`, `complete-upload`) | A resumable upload. The provider keeps the upload's id with `note`; given it back as `resume`, the upload goes on with the missing parts, or answers with the file it had already become |
+
+`owner` is the provider's to name (`imessage:<account>`), so a policy can say who reads those files. `metadata.sha256`
+carries the checksum, which a multipart upload does not record by itself. `keepDays` sets `expiresAt`, so the files go when
+`sweep` runs. `url` is where your application serves them: it is put into the reference that the provider gives out.
+[`@appport/imessage`](../providers/imessage/README.md#with-attachments) is its first user.
 
 ## Retention and lifecycle
 

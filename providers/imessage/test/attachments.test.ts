@@ -2,6 +2,8 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { getIntegration, lintIntegration } from "@appport/protocol";
 import { providerConformance } from "@appport/testing/providers";
 import { eventSchemaOf, imessageProvider, type AttachmentConfiguration } from "../src/index.js";
@@ -117,12 +119,24 @@ test("a transfer that is interrupted goes on; one that cannot be done is told, c
   assert.equal(s.files.kept.size, 2);
   await assert.rejects(s.get("0".repeat(32)), code("NOT_FOUND"));
 
-  // The bridge goes away during a transfer: that is no failure of the attachment.
-  s.bridge.onFetch = () => "vanish";
+  // A copy that was damaged between the bridge and here is seen, and fetched anew.
   await s.take(3);
-  const [third] = s.bridge.messageWith("M3", "three", [{ name: "c.png", mimeType: "image/png", content: file(2500, PNG) }]);
-  await until("the fetch", () => s.bridge.fetches.at(-1) === third);
-  await assert.rejects(s.get(third!), code("imessage.UNAVAILABLE"));
+  const content = file(2500, PNG);
+  const damaged = createHash("sha256").update("M3:0").digest("hex").slice(0, 32);
+  writeFileSync(join(s.bridge.files, damaged), Buffer.concat([content.subarray(0, 2499), Buffer.from([content[2499]! ^ 1])]));
+  assert.deepEqual(s.bridge.messageWith("M3", "three", [{ name: "c.png", mimeType: "image/png", content }]), [damaged]);
+  const whole = (await s.events(2)).events[1];
+  assert.deepEqual([whole.type, whole.data.file.digest, s.bridge.fetches.filter((f) => f === damaged).length], ["attachment.received", `sha256:${sha256(content)}`, 2]);
+  assert.equal(sha256(s.files.kept.get(whole.data.file.id)!.bytes), sha256(content));
+});
+
+test("a bridge that goes away during a transfer is no failure of the attachment", async (t) => {
+  // Without a second attempt, a single failure would be the end of it.
+  const s = await scene(t, { retryMs: [] });
+  s.bridge.onFetch = () => "vanish";
+  const [id] = s.bridge.messageWith("M1", "one", [{ name: "c.png", mimeType: "image/png", content: file(2500, PNG) }]);
+  await until("the fetch", () => s.bridge.fetches.at(-1) === id);
+  await assert.rejects(s.get(id!), code("imessage.UNAVAILABLE"));
   s.bridge.onFetch = () => undefined;
   await s.bridge.up();
   assert.deepEqual((await s.events(2)).events.map((e: any) => e.type), ["message.received", "attachment.received"]);

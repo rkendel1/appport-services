@@ -167,7 +167,9 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: providers/imessage/**/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            providers/imessage/**/package-lock.json
       - uses: actions/cache@v4
         with:
           path: |
@@ -179,10 +181,12 @@ jobs:
       - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy && rustup default 1.89.0
       - run: cargo fmt --check && cargo clippy --locked -- -D warnings
         working-directory: bridges/imessage
-      - run: cargo build --locked && node --test bridge.test.mjs
+      - run: cargo build --locked && node --test bridge.test.mjs attachments.test.mjs
         working-directory: bridges/imessage/e2e
       - run: npm ci && npm run build
         working-directory: providers/imessage
+      # For files-host.mjs, which is a host on AppPort Services.
+      - run: npm ci && npm run build
       - run: npm ci && npm test
         working-directory: providers/imessage/examples/host
 

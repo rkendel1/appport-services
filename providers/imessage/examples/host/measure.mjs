@@ -73,13 +73,14 @@ try {
   let { cursor } = await client.call("appport.events.read", {});
   const received = async (n) => { const found = []; while (found.length < n) { const page = await client.call("appport.events.read", { cursor }); cursor = page.cursor; found.push(...page.events.filter((e) => e.event.name === "imessage.attachment.received").map((e) => e.payload.data)); await sleep(20); } return found; };
   print("host, idle", { rssMiB: status(host.child.pid, "VmRSS") });
-  for (const mib of [1, 10, 50]) {
+  for (const mib of [1, 10, 50, 100]) {
     const kept = size(join(dir, "services"));
     await bob.sendFiles("alice", [media.video(mib * MiB)]);
     const stored = await timed(host.child.pid, () => received(1));
     print(`through AppPort, ${mib} MiB in, fetched and stored`, { MiBperSecond: round(mib / stored.seconds), hostCpuSeconds: stored.cpuSeconds, hostPeakRssMiB: status(host.child.pid, "VmHWM"), storedBytesPerByte: round((size(join(dir, "services")) - kept) / (mib * MiB)) });
   }
-  const file = await (await fetch(`${host.filesUrl}?name=clip.mov`, { method: "POST", headers: { authorization: `Bearer ${host.token("assistant")}`, "content-type": "video/quicktime" }, body: media.video(50 * MiB).bytes })).json();
-  const out = await timed(host.child.pid, () => client.call("imessage.messages.send", { account: "support", to: ["bob@local.test"], attachments: [{ file }] }, { idempotencyKey: "m", timeoutMs: 110_000 }));
+  const put = await timed(host.child.pid, async () => (await fetch(`${host.filesUrl}?name=clip.mov`, { method: "POST", headers: { authorization: `Bearer ${host.token("assistant")}`, "content-type": "video/quicktime" }, body: media.video(50 * MiB).bytes })).json());
+  print("the application's own upload of 50 MiB, before it is sent", { MiBperSecond: round(50 / put.seconds), hostPeakRssMiB: status(host.child.pid, "VmHWM") });
+  const out = await timed(host.child.pid, () => client.call("imessage.messages.send", { account: "support", to: ["bob@local.test"], attachments: [{ file: put.value }] }, { idempotencyKey: "m", timeoutMs: 110_000 }));
   print("through AppPort, 50 MiB out", { MiBperSecond: round(50 / out.seconds), hostCpuSeconds: out.cpuSeconds, hostPeakRssMiB: status(host.child.pid, "VmHWM") });
 } finally { for (const end of ends) await end(); }
