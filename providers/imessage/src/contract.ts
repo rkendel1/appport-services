@@ -17,6 +17,38 @@ export const conversationSchema = s.object({
   name: s.optional(s.string())
 });
 
+/** The largest group, the account included. */
+export const MAX_PEOPLE = 32;
+export const digits = /^\+?\d+$/;
+
+/** Apple's own: its id of the conversation, and how often who is in it has changed, as far as is known here. */
+const appleDetails = () => s.object({ groupId: s.optional(s.string()), version: s.optional(s.integer()) });
+
+/** A conversation by itself, as `imessage.conversations.*` answer. Who is in it is asked for separately. */
+export const conversationDetailSchema = s.object({
+  id: s.string({ description: "Stable for the account: the other person's handle, or the group's own id. `imessage.messages.send` takes it" }),
+  kind: s.enum(["direct", "group"] as const),
+  name: s.optional(s.string({ description: "As someone in the group named it" })),
+  participantCount: s.integer({ description: "Without the account itself" }),
+  member: s.boolean("Whether the account is still in it. If not, it cannot write to it"),
+  photo: s.boolean("Whether someone gave the group a picture"),
+  firstSeenAt: at(),
+  lastMessageAt: s.optional(at()),
+  details: appleDetails()
+});
+export type Conversation = Infer<typeof conversationDetailSchema>;
+
+export const participantSchema = s.object({
+  handle: s.string({ description: "`tel:` or `mailto:` and the address; anything else as Apple gave it" }),
+  address: s.string(),
+  /** `other`: neither a phone number nor an email address, so it cannot be written to by one. */
+  kind: s.enum(["phone", "email", "other"] as const)
+});
+export type Participant = Infer<typeof participantSchema>;
+
+/** There is no list of an account's conversations to be had from Apple: only what its device has seen since then. */
+export const observed = { coverage: s.literal("observed"), since: s.string({ description: "ISO 8601. What there was before, and was silent since, is not known here" }) };
+
 export const messageSchema = s.object({
   id: s.string({ description: "Apple's id of the message, the same for everyone in the conversation" }),
   conversation: conversationSchema,
@@ -53,14 +85,27 @@ export type Attachment = Infer<typeof attachmentSchema>;
 const receiptSchema = s.object({ message: s.string({ description: "The id of the message, as `imessage.messages.send` returned it" }), by: s.string() });
 const noticeSchema = s.object({ message: s.string(), sender: s.string() });
 
+const about = {
+  conversation: conversationSchema,
+  member: s.boolean("Whether the account is in it now"),
+  /** `message`: a message said so. `change`: someone changed the group. `request`: this account did, over AppPort. */
+  source: s.enum(["message", "change", "request"] as const),
+  by: s.string({ description: "Whose message or change it was" }),
+  details: appleDetails()
+};
+
 /** The events, by name, with what each carries in `data`. */
 export const EVENT_DATA = {
   "message.received": { data: messageSchema, description: "Someone sent the account a message" },
   "message.sent": { data: messageSchema, description: "The account's owner sent a message from another of their devices" },
   "message.delivered": { data: receiptSchema, description: "A message the account sent reached a recipient's device" },
   "message.read": { data: receiptSchema, description: "A recipient read a message the account sent. Only from people who send read receipts" },
-  "message.unsupported": { data: s.object({ message: s.string(), sender: s.string(), what: s.enum(["reaction", "edit", "unsend", "group"] as const) }), description: "Something arrived that this version recognises and does not carry" },
-  "message.unreadable": { data: noticeSchema, description: "A message arrived that this device could not decrypt. Its content is lost here; other devices of the account may have it" }
+  "message.unsupported": { data: s.object({ message: s.string(), sender: s.string(), what: s.enum(["reaction", "edit", "unsend", "group"] as const) }), description: "Something arrived that this version recognises and does not carry. `group`: a change of a group that does not count, because it is older than what is known or its sender is not in the group" },
+  "message.unreadable": { data: noticeSchema, description: "A message arrived that this device could not decrypt. Its content is lost here; other devices of the account may have it" },
+  "conversation.discovered": { data: s.object(about), description: "A conversation was seen for the first time here. It may be older. With the source `request` the account began it, and a group did not exist before" },
+  "conversation.updated": { data: s.object({ ...about, changed: s.array(s.enum(["name", "photo"] as const)), previousName: s.optional(s.string()) }), description: "A group has another name or picture" },
+  "conversation.members.changed": { data: s.object({ ...about, added: s.array(s.string()), removed: s.array(s.string()) }), description: "People were added to a group or removed from it, or left. The account itself is named too, if it was" },
+  "participant.discovered": { data: s.object({ ...about, participant: participantSchema }), description: "Someone was seen for the first time in any of the account's conversations" }
 } as const;
 /** The ones of an application that takes the content of attachments. The message itself does not wait for them. */
 export const ATTACHMENT_EVENT_DATA = {
@@ -112,6 +157,17 @@ export const sentSchema = s.object({
   status: s.literal("accepted")
 });
 
+export const changedSchema = s.object({
+  id: s.string({ description: "Of this change. `imessage.messages.status` tells what became of it" }),
+  account: s.string(),
+  conversation: conversationSchema,
+  added: s.array(s.string()),
+  removed: s.array(s.string()),
+  at: at(),
+  /** Apple took the change to deliver it to everyone's devices. Nothing says that each of them has followed it. */
+  status: s.literal("accepted")
+});
+
 export const sendingSchema = s.object({
   id: s.string({ description: "The message's id: `imessage.message.delivered` and `imessage.message.read` name it" }),
   /** `not_sent`: nothing went out, so it may be sent with a new key. `unconfirmed`: it was handed to Apple, which did not answer. */
@@ -129,16 +185,23 @@ export function toHandle(value: string): string {
   throw new AppPortError("INVALID_INPUT", `"${value.slice(0, 80)}" is neither a phone number with its country code nor an email address`);
 }
 
-export function conversationOf(self: string, people: readonly string[], group?: string | null, name?: string | null): Message["conversation"] {
+/** `direct`: a group stays one also when only one other person is left in it. */
+export function conversationOf(self: string, people: readonly string[], group?: string | null, name?: string | null, direct?: boolean): Message["conversation"] {
   const participants = [...new Set(people)].filter((p) => p !== self).sort();
-  if (participants.length < 2) return { id: participants[0] ?? self, kind: "direct", participants };
-  return { id: group ? `group:${group}` : `people:${digest(participants.join(","))}`, kind: "group", participants, ...(name ? { name } : {}) };
+  if (direct ?? participants.length < 2) return { id: participants[0] ?? self, kind: "direct", participants };
+  // The bridge has an id for every group. Only what an earlier version of it kept may lack one.
+  return { id: `group:${group ?? "unknown"}`, kind: "group", participants, ...(name ? { name } : {}) };
 }
 
 export const digest = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 32);
 
-/** The message id one act will have, whatever becomes of it: work it out before asking, to look for it afterwards. */
-export function messageId(call: { readonly principalId: string; readonly idempotencyKey: string; readonly account: string }): string {
-  const h = createHash("sha256").update(JSON.stringify(["imessage", call.principalId, call.account, call.idempotencyKey])).digest("hex").toUpperCase();
+/** The capabilities that send something, each with keys of its own. */
+export const ACTS = ["imessage.messages.send", "imessage.groups.create", "imessage.groups.participants.add", "imessage.groups.participants.remove"] as const;
+export type Act = (typeof ACTS)[number];
+
+/** The id one act will have, whatever becomes of it: work it out before asking, to look for it afterwards. */
+export function messageId(call: { readonly principalId: string; readonly idempotencyKey: string; readonly account: string; /** Default `imessage.messages.send` */ readonly capability?: Act | undefined }): string {
+  const { capability = ACTS[0] } = call;
+  const h = createHash("sha256").update(JSON.stringify(["imessage", call.principalId, call.account, call.idempotencyKey, ...(capability === ACTS[0] ? [] : [capability])])).digest("hex").toUpperCase();
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }

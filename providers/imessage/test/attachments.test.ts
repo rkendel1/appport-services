@@ -45,7 +45,7 @@ test("without a storage nothing of attachments is offered; with one it is, for w
   assert.deepEqual(lintIntegration(manifest).filter((l: any) => !/declares no state verification/.test(l.message)), []);
   const found = Object.fromEntries(manifest.capabilities.map((c: any) => [c.name, c]));
   assert.deepEqual(["get", "download"].map((n) => found[`imessage.attachments.${n}`].authorization), [["imessage.receive"], ["imessage.receive"]]);
-  assert.deepEqual(found["imessage.messages.send"].inputSchema.required, ["account", "to"]);
+  assert.deepEqual(found["imessage.messages.send"].inputSchema.required, ["account"]);
   assert.equal(found["imessage.messages.send"].inputSchema.properties.attachments.items.properties.file.title, "BlobRef", "AppPort's own way to refer to bytes");
   assert.ok(manifest.events.some((e: any) => e.name === "imessage.attachment.received"));
   assert.doesNotMatch(JSON.stringify(manifest), /imsg|rust|socket|apns|courier|madrid|bridge|mmcs/i);

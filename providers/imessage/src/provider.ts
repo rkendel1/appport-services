@@ -10,7 +10,7 @@ import { defineProvider, PROVIDER_CONTRACT_V2, providerCapability, type Provider
 import { s, type Infer, type Schema } from "@appport/schema";
 import { Accounts, type AttachmentOptions, type Caller } from "./accounts.js";
 import type { AttachmentInput, AttachmentStorage } from "./attachments.js";
-import { accountSchema, attachmentSchema, ATTACHMENT_EVENT_TYPES, EVENT_TYPES, eventSchemaFor, recipient, sendingSchema, sentSchema } from "./contract.js";
+import { accountSchema, ACTS, attachmentSchema, ATTACHMENT_EVENT_TYPES, changedSchema, conversationDetailSchema, EVENT_TYPES, eventSchemaFor, MAX_PEOPLE, observed, participantSchema, recipient, sendingSchema, sentSchema, type Act } from "./contract.js";
 
 export const IMESSAGE_PROVIDER_VERSION = "0.1.0";
 
@@ -39,16 +39,30 @@ const accounts = (context: Context) => context.provider.runtime.accounts;
 const callerOf = (context: Context): Caller => ({ principal: context.principal ?? context.session?.principal, signal: context.signal, deadline: context.deadline });
 const account = () => s.string({ minLength: 1, maxLength: 100, description: "The account to use, as `imessage.accounts.list` names it" });
 const attachmentId = () => s.string({ minLength: 1, maxLength: 64, description: "As a message or an event names it" });
-/** AppPort Services tells its policy which account is asked for, so it can grant one and not another. */
+const conversation = () => s.string({ minLength: 1, maxLength: 254, description: "A conversation's `id`, as the conversation capabilities, messages and events name it" });
+const people = (minItems: number) => s.array(recipient(), { minItems, maxItems: MAX_PEOPLE - 1 });
+const page = { cursor: s.optional(s.string({ maxLength: 400, description: "From the page before" })), limit: s.optional(s.integer({ minimum: 1, maximum: 200 })) };
+/** AppPort Services tells its policy which account is asked for, so it can grant one and not another; and one conversation of it. */
 const BY_ACCOUNT = { authorizationInputs: ["account"] };
+const BY_CONVERSATION = { authorizationInputs: ["account", "conversation"] };
 
 /** What each refusal means, in the contract's own terms, so a client need not know this provider to know whether to try again. */
 const FAILURES = [
   { code: "imessage.UNAVAILABLE", retry: "safe", effect: "none", description: "The account is not connected now; nothing was sent" },
   { code: "imessage.NOT_REACHABLE", retry: "safe", effect: "none", description: "A recipient cannot receive iMessage; nothing was sent to anyone" },
-  { code: "imessage.NOT_SENT", retry: "safe", effect: "none", description: "The message could not be prepared for a recipient's device; nothing was sent" },
-  { code: "imessage.REJECTED", retry: "safe", effect: "none", description: "Apple refused the message" }
+  { code: "imessage.NOT_SENT", retry: "safe", effect: "none", description: "It could not be prepared for a recipient's device; nothing was sent" },
+  { code: "imessage.REJECTED", retry: "safe", effect: "none", description: "Apple refused it" }
 ] as const;
+const UNKNOWN_CONVERSATION = { code: "imessage.UNKNOWN_CONVERSATION", retry: "safe", effect: "none", description: "Nothing has been seen of this conversation, or this participant, by the account's device; nothing was sent" } as const;
+const refused = (code: string, description: string) => ({ code: `imessage.${code}`, retry: "safe", effect: "none", description: `${description}; nothing was sent` }) as const;
+const NOT_A_MEMBER = refused("NOT_A_MEMBER", "The account is no longer in this group");
+/** What a change of a group may meet, by Apple's own rules. */
+const CHANGE_REFUSED = [
+  UNKNOWN_CONVERSATION, NOT_A_MEMBER, refused("NOT_A_GROUP", "This is a conversation with one person"),
+  refused("BUSY", "The group is being changed, or was in the meantime, so look who is in it and ask again")
+];
+const ADD_REFUSED = [refused("ALREADY_IN_GROUP", "Someone to be added is in the group, as `participants` says"), refused("GROUP_TOO_SMALL", "Apple adds people only to a group of three or more"), refused("GROUP_TOO_LARGE", `A group has at most ${MAX_PEOPLE} people`)];
+const REMOVE_REFUSED = [refused("NOT_IN_GROUP", "Someone to be removed is not in the group, as `participants` says"), refused("GROUP_TOO_SMALL", "Apple removes people only from a group of four or more")];
 const UPLOAD_FAILED = { code: "imessage.UPLOAD_FAILED", retry: "safe", effect: "none", description: "An attachment could not be handed to Apple; nothing was sent" } as const;
 
 const TEXT = () => s.string({ minLength: 1, maxLength: 20_000 });
@@ -58,6 +72,17 @@ const ATTACHMENTS = () => s.array(s.object({
   name: s.optional(s.string({ minLength: 1, maxLength: 200, description: "Instead of the file's own" }))
 }), { minItems: 1, maxItems: 10 });
 
+/** Adding people to a group and removing them: the same but for the word. */
+const membership = (how: "add" | "remove") => providerCapability<ImessageRuntime, any, any>({
+  name: `imessage.groups.participants.${how}`, version: 1, effect: "consequential", authorization: ["imessage.groups.modify"], authority: "imessage.groups.modify", attributes: BY_CONVERSATION,
+  description: `${how === "add" ? "Adds people to a group. Apple allows it in a group of three or more, the account included. Nothing of what was said before is sent to them" : "Removes people from a group. Apple allows it in a group of four or more, the account included. The account itself cannot leave a group here"}. Everyone in the group is told. \`accepted\` means that Apple took the change to deliver it, not that every device has followed it. The idempotency key names this one change: asked again with it, it is not made twice.`,
+  idempotency: { required: true }, timeoutMs: 90_000,
+  input: s.object({ account: account(), conversation: conversation(), participants: people(1) }), output: changedSchema,
+  integration: { effects: [{ type: "imessage.group.membership", description: how === "add" ? "People are added to a group" : "People are removed from a group" }], failures: [...FAILURES, ...CHANGE_REFUSED, ...(how === "add" ? ADD_REFUSED : REMOVE_REFUSED)].map((f) => ({ ...f })) },
+  handler: (input: { account: string; conversation: string; participants: string[] }, context: Context) => accounts(context).change(callerOf(context), how, input, context.idempotencyKey!, context.effect),
+  verify: (call, { runtime }) => runtime.accounts.verify(call)
+});
+
 const capabilities = (attachments: boolean) => [
   providerCapability<ImessageRuntime, any, any>({
     name: "imessage.accounts.list", version: 1, effect: "observation", authorization: ["imessage.read"],
@@ -66,30 +91,70 @@ const capabilities = (attachments: boolean) => [
     handler: (_input: unknown, context: Context) => accounts(context).list(callerOf(context))
   }),
   providerCapability<ImessageRuntime, any, any>({
-    name: "imessage.recipients.resolve", version: 1, effect: "observation", authorization: ["imessage.read"], attributes: BY_ACCOUNT,
+    name: "imessage.recipients.resolve", version: 1, effect: "observation", authorization: ["imessage.recipients.resolve"], attributes: BY_ACCOUNT,
     description: "Whether people can receive iMessage, by phone number or email address. Asks Apple; sends nothing to them.",
     input: s.object({ account: account(), recipients: s.array(recipient(), { minItems: 1, maxItems: 20 }) }),
     output: s.object({ items: s.array(s.object({ recipient: s.string(), handle: s.string(), reachable: s.boolean() })) }),
     handler: (input: { account: string; recipients: string[] }, context: Context) => accounts(context).resolve(callerOf(context), input)
   }),
   providerCapability<ImessageRuntime, any, any>({
-    name: "imessage.messages.send", version: 1, effect: "consequential", authorization: ["imessage.send"], authority: "imessage.send", attributes: BY_ACCOUNT,
-    description: `Sends a ${attachments ? "message with a text, attachments, or both" : "text message"} from the account to one person, or to several as a group. \`accepted\` means that Apple took it; \`imessage.message.delivered\` says when it arrived. The idempotency key names this one message: asked again with it, nothing is sent twice.${attachments ? " Attachments are files of this application that the caller may read, by the reference that an upload or an event gave for them." : ""} An answer that never came is reported as an unknown outcome and is not sent again.`,
+    name: "imessage.messages.send", version: 1, effect: "consequential", authorization: ["imessage.send"], authority: "imessage.send", attributes: BY_CONVERSATION,
+    description: `Sends a ${attachments ? "message with a text, attachments, or both" : "text message"} from the account: \`to\` one person, or several as a group, or into a \`conversation\` that is known, whoever is in it now. \`accepted\` means that Apple took it; \`imessage.message.delivered\` says when it arrived. The idempotency key names this one message: asked again with it, nothing is sent twice.${attachments ? " Attachments are files of this application that the caller may read, by the reference that an upload or an event gave for them." : ""} An answer that never came is reported as an unknown outcome and is not sent again.`,
     idempotency: { required: true },
     // Longer than the bridge takes for a text. For attachments as long as the host allows (core's `maxTimeoutMs`, by default 2 minutes).
     timeoutMs: attachments ? 30 * 60_000 : 90_000,
-    input: s.object({ account: account(), to: s.array(recipient(), { minItems: 1, maxItems: 31 }), ...(attachments ? { text: s.optional(TEXT()), attachments: s.optional(ATTACHMENTS()) } : { text: TEXT() }) }),
+    input: s.object({ account: account(), to: s.optional(people(1)), conversation: s.optional(conversation()), ...(attachments ? { text: s.optional(TEXT()), attachments: s.optional(ATTACHMENTS()) } : { text: TEXT() }) }),
     output: sentSchema,
-    integration: { effects: [{ type: "imessage.message", description: "People receive a message from the account" }], failures: [...FAILURES, ...(attachments ? [UPLOAD_FAILED] : [])].map((f) => ({ ...f })) },
-    handler: (input: { account: string; to: string[]; text?: string; attachments?: AttachmentInput[] }, context: Context) => accounts(context).send(callerOf(context), input, context.idempotencyKey!, context.effect),
+    integration: { effects: [{ type: "imessage.message", description: "People receive a message from the account" }], failures: [...FAILURES, UNKNOWN_CONVERSATION, NOT_A_MEMBER, ...(attachments ? [UPLOAD_FAILED] : [])].map((f) => ({ ...f })) },
+    handler: (input: { account: string; to?: string[]; conversation?: string; text?: string; attachments?: AttachmentInput[] }, context: Context) => accounts(context).send(callerOf(context), input, context.idempotencyKey!, context.effect),
     verify: (call, { runtime }) => runtime.accounts.verify(call)
   }),
   providerCapability<ImessageRuntime, any, any>({
     name: "imessage.messages.status", version: 1, effect: "observation", authorization: ["imessage.send"], attributes: BY_ACCOUNT,
-    description: "What became of a message that the caller asked to send, by the idempotency key it was sent with, for up to 30 days: for when `imessage.messages.send` could not tell. After `not_sent` it is safe to send it with a new key. Sends nothing.",
-    input: s.object({ account: account(), idempotencyKey: s.string({ minLength: 1, maxLength: 255 }) }), output: sendingSchema,
-    handler: (input: { account: string; idempotencyKey: string }, context: Context) => accounts(context).sending(callerOf(context), input)
+    description: "What became of a message, or a change of a group, that the caller asked for, by the idempotency key it was asked with, for up to 30 days: for when that call could not tell. After `not_sent` it is safe to ask with a new key. Sends nothing.",
+    input: s.object({ account: account(), idempotencyKey: s.string({ minLength: 1, maxLength: 255 }), capability: s.optional(s.enum(ACTS)) }), output: sendingSchema,
+    handler: (input: { account: string; idempotencyKey: string; capability?: Act }, context: Context) => accounts(context).sending(callerOf(context), input)
   }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.conversations.list", version: 1, effect: "observation", authorization: ["imessage.conversations.read"], attributes: BY_ACCOUNT,
+    description: "The conversations that the account's device has seen, the last heard of first. Apple has no list of them to give, so one that was silent since `since` is not here. Kept until nothing is heard of one for a year.",
+    input: s.object({ account: account(), kind: s.optional(s.enum(["direct", "group"] as const)), ...page }),
+    output: s.object({ items: s.array(conversationDetailSchema), cursor: s.optional(s.string({ description: "There are more: pass it back" })), ...observed }),
+    handler: (input: { account: string; kind?: "direct" | "group"; cursor?: string; limit?: number }, context: Context) => accounts(context).conversations(callerOf(context), input.account).list(input)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.conversations.get", version: 1, effect: "observation", authorization: ["imessage.conversations.read"], attributes: BY_CONVERSATION,
+    description: "What is known of a conversation: its kind, its name, how many are in it, and whether the account still is.",
+    input: s.object({ account: account(), conversation: conversation() }), output: conversationDetailSchema,
+    integration: { failures: [{ ...UNKNOWN_CONVERSATION }] },
+    handler: (input: { account: string; conversation: string }, context: Context) => accounts(context).conversations(callerOf(context), input.account).get(input.conversation)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.conversations.participants", version: 1, effect: "observation", authorization: ["imessage.participants.read"], attributes: BY_CONVERSATION,
+    description: "Who is in a conversation besides the account, each by the address they are in it with, as far as the account's device has been told.",
+    input: s.object({ account: account(), conversation: conversation() }), output: s.object({ conversation: s.string(), items: s.array(participantSchema), member: s.boolean("Whether the account is still in it. If not, this is who was there when it went") }),
+    integration: { failures: [{ ...UNKNOWN_CONVERSATION }] },
+    handler: (input: { account: string; conversation: string }, context: Context) => accounts(context).conversations(callerOf(context), input.account).participants(input.conversation)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.participants.get", version: 1, effect: "observation", authorization: ["imessage.conversations.read", "imessage.participants.read"], attributes: BY_ACCOUNT,
+    description: "The conversations that someone is in with the account, by their phone number or email address. Someone who uses both is two participants: Apple does not say that they are one person.",
+    input: s.object({ account: account(), participant: s.string({ minLength: 1, maxLength: 254, description: "A phone number with its country code, an email address, or a participant's `handle`" }), ...page }),
+    output: s.object({ participant: participantSchema, conversations: s.array(conversationDetailSchema), cursor: s.optional(s.string()), ...observed }),
+    integration: { failures: [{ ...UNKNOWN_CONVERSATION }] },
+    handler: (input: { account: string; participant: string; cursor?: string; limit?: number }, context: Context) => accounts(context).conversations(callerOf(context), input.account).participant(input)
+  }),
+  providerCapability<ImessageRuntime, any, any>({
+    name: "imessage.groups.create", version: 1, effect: "consequential", authorization: ["imessage.groups.create", "imessage.send"], authority: "imessage.groups.create", attributes: BY_ACCOUNT,
+    description: "Begins a new group of the account and at least two others, by sending it its first message: with Apple there is no group before that. It is a new one also if the same people have one already. `accepted` means that Apple took the message. The idempotency key names this one group: asked again with it, there is no second one.",
+    idempotency: { required: true }, timeoutMs: 90_000,
+    input: s.object({ account: account(), participants: people(2), name: s.optional(s.string({ minLength: 1, maxLength: 200 })), text: TEXT() }), output: sentSchema,
+    integration: { effects: [{ type: "imessage.group", description: "People are in a new group, and receive its first message from the account" }], failures: FAILURES.map((f) => ({ ...f })) },
+    handler: (input: { account: string; participants: string[]; name?: string; text: string }, context: Context) => accounts(context).create(callerOf(context), input, context.idempotencyKey!, context.effect),
+    verify: (call, { runtime }) => runtime.accounts.verify(call)
+  }),
+  membership("add"),
+  membership("remove"),
   ...(attachments ? [
     providerCapability<ImessageRuntime, any, any>({
       name: "imessage.attachments.get", version: 1, effect: "observation", authorization: ["imessage.receive"], attributes: BY_ACCOUNT,
@@ -118,7 +183,7 @@ const define = <C extends AttachmentConfiguration>(configuration: Schema<C>, att
   id: "imessage",
   version: IMESSAGE_PROVIDER_VERSION,
   contract: PROVIDER_CONTRACT_V2,
-  description: `iMessage: send messages${attachments ? " with attachments" : ""}, and receive them and their receipts as durable events.`,
+  description: `iMessage: send messages${attachments ? " with attachments" : ""}, read conversations and manage groups, and receive messages, receipts and changes of groups as durable events.`,
   display: { name: "iMessage", category: "messaging", docs: "https://github.com/rkendel1/appport-services/tree/main/providers/imessage" },
   configuration,
   capabilities: attachments ? capabilities(true) : IMESSAGE_CAPABILITIES,

@@ -204,7 +204,7 @@ export class Attachments {
   #view(a: any): Attachment {
     const { file, failed } = noteOf(a);
     return {
-      id: a.id, message: a.guid, conversation: conversationOf(this.account.bridge.status?.account ?? "", [...a.participants, a.sender], a.group, a.groupName), sender: a.sender, at: iso(a.at),
+      id: a.id, message: a.guid, conversation: conversationOf(this.account.bridge.status?.account ?? "", [...a.participants, a.sender], a.group, a.groupName, a.direct), sender: a.sender, at: iso(a.at),
       name: safeName(a.name), ...some("mimeType", a.mimeType as string | null), ...some("size", file?.size ?? (a.size as number | null)), ...some("sha256", a.sha256 as string | null),
       status: file ? "stored" : failed ? "failed" : this.#moving.has(a.id) ? "transferring" : "waiting", ...some("file", file), ...some("failure", failed),
       details: { ...some("uti", a.uti as string | null), ...some("width", a.width as number | null), ...some("height", a.height as number | null), voice: a.voice === true, sticker: a.sticker === true }

@@ -1,11 +1,12 @@
 // Runs the local courier and bridges against it. Local means local: nothing here reaches Apple.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, readdirSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 
 export const BIN = process.env.IMESSAGE_E2E_BIN ?? join(import.meta.dirname, "target/debug");
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -63,7 +64,9 @@ export async function rig(t, ...names) {
   };
   const accounts = {};
   for (const name of names) {
-    accounts[name] = { dir: join(dir, name), handle: `mailto:${name}@local.test` };
+    // "alice", "+15550100"; "alice#2" is another device of alice's.
+    const [who] = name.split("#");
+    accounts[name] = { dir: join(dir, name), handle: who.startsWith("+") ? `tel:${who}` : `mailto:${who}@local.test` };
     execFileSync(join(BIN, "local-courier"), ["init", accounts[name].dir, accounts[name].handle]);
   }
   const commands = join(dir, "courier.sock");
@@ -85,7 +88,7 @@ export async function rig(t, ...names) {
   });
 
   /** Starts a bridge and connects to it, taking its events unless told to leave them. */
-  const bridge = async (name, { take = true, attachments = false, args = [] } = {}) => {
+  const bridge = async (name, { take = true, attachments = false, conversations = false, args = [] } = {}) => {
     const child = run("bridge", ["--state", accounts[name].dir, "--courier", address, ...args]);
     const b = { child, events: [], status: null, all: [], take };
     const calls = new Map();
@@ -126,13 +129,26 @@ export async function rig(t, ...names) {
     b.sendFiles = (to, files, text = "", guid = crypto.randomUUID().toUpperCase()) => b.call({ type: "send", guid, to: [accounts[to].handle], text, attachments: files.map(b.put) });
     b.fetch = (id, max = 1e9) => b.call({ type: "fetch", id, max });
     b.attachments = () => b.events.filter((e) => e.event.kind === "attachment").map((e) => e.event);
+    b.news = (what) => b.events.filter((e) => e.event.kind === "conversation" && (!what || e.event.what === what)).map((e) => e.event);
     if (attachments) b.client.send({ type: "attachments" });
+    if (conversations) b.client.send({ type: "conversations" });
     await until("the connection", () => b.status?.connected);
     return b;
   };
   /** Another person's device, running imsg itself. */
   const upstream = (from, to, what) => execFileSync(join(BIN, "upstream"), ["send", address, accounts[from].dir, accounts[to].handle, what], { stdio: "pipe" });
   upstream.file = (from, to, path, mimeType, caption) => String(execFileSync(join(BIN, "upstream"), ["file", address, accounts[from].dir, accounts[to].handle, path, mimeType, caption])).trim();
+  const handles = (names) => names?.map((n) => accounts[n]?.handle ?? n);
+  /** That device writes to a group or changes it: `{ what, group, people, to, now, … }`, people by their names here. */
+  upstream.group = (from, { people, to, now, ...more }) => promisify(execFile)(join(BIN, "upstream"), ["group", address, accounts[from].dir, JSON.stringify({ ...more, people: handles(people), ...(to ? { to: handles(to) } : {}), ...(now ? { now: handles(now) } : {}) })]);
+  /** What that device makes of what it gets. */
+  upstream.hear = async (name, seconds) => {
+    const heard = [];
+    const child = run("upstream", ["hear", address, accounts[name].dir, String(seconds)]);
+    createInterface({ input: child.stdout }).on("line", (line) => heard.push(JSON.parse(line)));
+    await until(`${name} to listen`, () => heard.shift());
+    return heard;
+  };
   const probe = (a, b) => JSON.parse(execFileSync(join(BIN, "upstream"), ["probe", address, commands, accounts[a].dir, accounts[b].dir]));
   const inbox = (name) => readdirSync(join(accounts[name].dir, "appport/inbox")).filter((f) => f !== "seen");
   return { dir, accounts, address, courier, store, bridge, run, upstream, probe, inbox };

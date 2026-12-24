@@ -89,3 +89,49 @@ test('iMessage through Services: in the catalog, decided per account, recorded, 
   assert.doesNotMatch(JSON.stringify([s.log, again.log, calls, entry]), /private|5550100/, 'what is said, and to whom, is in no log and no record');
   await again.app.integrations!.close();
 });
+
+test('groups through Services: each capability its own grant, for one conversation at a time, and none of them comes with messaging', async (t) => {
+  const support = await new FakeBridge().up();
+  t.after(() => support.leave());
+  const [trip, board] = ['group:GID-Trip', 'group:GID-Board'];
+  for (const id of [trip, board]) support.knows(id, ['tel:+15550100', 'tel:+15550101', 'tel:+15550102']);
+  const s = await scene({ support: support.socket });
+  // Everything that writing messages needs, and all of its accounts and conversations.
+  await s.authority.grant({ subject: 'writer', capability: 'imessage.messages.send' });
+  await s.authority.grant({ subject: 'writer', capability: 'imessage.recipients.resolve' });
+  // The planner may read, and change one group.
+  for (const capability of ['imessage.conversations.list', 'imessage.conversations.get', 'imessage.conversations.participants']) await s.authority.grant({ subject: 'planner', capability });
+  await s.authority.grant({ subject: 'planner', capability: 'imessage.groups.participants.add', attributes: { 'input.account': 'support', 'input.conversation': trip } });
+  // The agent may write, but only there.
+  await s.authority.grant({ subject: 'agent', capability: 'imessage.messages.send', attributes: { 'input.conversation': trip } });
+  const [writer, planner, agent] = [who('writer'), who('planner'), who('agent')];
+  const add = (claims: PrincipalClaims, conversation: string, key: string) => s.call(claims, 'imessage.groups.participants.add', { account: 'support', conversation, participants: ['+15550103'] }, key);
+  const send = (claims: PrincipalClaims, input: object, key: string) => s.call(claims, 'imessage.messages.send', { account: 'support', text: 'x', ...input }, key);
+
+  assert.equal((await send(writer, { conversation: board }, 'w')).status, 'accepted');
+  for (const [capability, input, key] of [
+    ['imessage.conversations.list', {}], ['imessage.conversations.get', { conversation: trip }], ['imessage.conversations.participants', { conversation: trip }], ['imessage.participants.get', { participant: '+15550100' }],
+    ['imessage.groups.create', { participants: ['+15550100', '+15550101'], text: 'x' }, 'c'], ['imessage.groups.participants.add', { conversation: trip, participants: ['+15550103'] }, 'a'], ['imessage.groups.participants.remove', { conversation: trip, participants: ['+15550100'] }, 'r'],
+  ] as Array<[string, object, string?]>) await assert.rejects(s.call(writer, capability, { account: 'support', ...input }, key), failed('DENIED'), capability);
+
+  assert.equal((await s.call(planner, 'imessage.conversations.list', { account: 'support' })).items.length, 2);
+  await assert.rejects(add(planner, board, 'b'), failed('DENIED'), 'the other group');
+  const added = await add(planner, trip, 'a');
+  assert.deepEqual([added.status, added.added], ['accepted', ['tel:+15550103']]);
+  assert.deepEqual(await add(planner, trip, 'a'), added);
+  await assert.rejects(add(planner, trip, 'again'), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.ALREADY_IN_GROUP');
+  await assert.rejects(s.call(planner, 'imessage.groups.participants.remove', { account: 'support', conversation: trip, participants: ['+15550100'] }, 'r'), failed('DENIED'), 'adding is not removing');
+  await assert.rejects(s.call(who('planner', 'globex'), 'imessage.conversations.get', { account: 'support', conversation: trip }), (e) => (e as { code?: string }).code === 'NOT_FOUND' || failed('DENIED')(e), 'another tenant');
+
+  // What the bridge says of it is not passed off as the reason, which is the provider's code.
+  support.onSend = () => ({ ok: false, error: { code: 'not_connected', message: 'no connection' } });
+  await assert.rejects(send(writer, { conversation: board }, 'n'), (e) => e instanceof IntegrationError && e.details.reason === 'imessage.UNAVAILABLE');
+  support.onSend = () => ({ ok: true, value: {} });
+
+  assert.equal((await send(agent, { conversation: trip }, 's')).conversation.id, trip);
+  await assert.rejects(send(agent, { conversation: board }, 't'), failed('DENIED'));
+  await assert.rejects(send(agent, { to: ['+15550100'] }, 'u'), failed('DENIED'), 'a call that names no conversation is not one for this one');
+  assert.deepEqual([support.changes.map((c) => c.group), support.sends.map((m) => m.group)], [[trip], [board, trip]]);
+  assert.doesNotMatch(JSON.stringify(s.log), /5550|GID/);
+  await s.app.integrations!.close();
+});

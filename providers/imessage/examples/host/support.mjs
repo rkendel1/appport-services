@@ -32,10 +32,10 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const MINUTES = 60_000;
 
 /**
- * What live.mjs and live-files.mjs have in common: a real account's bridge, a host beside it, a person at the terminal
+ * What the live scripts have in common: a real account's bridge, a host beside it, a person at the terminal
  * who says yes before anything is sent, and one line of JSON for each step that happened. Ends the process.
  */
-export async function live(program, steps) {
+export async function live(program, steps, { as = "assistant", others = [] } = {}) {
   const need = (name) => process.env[name] ?? (console.error(`${name} is not set. See the top of the file.`), process.exit(64));
   const [bridgeProgram, state, recipient] = ["BRIDGE", "STATE", "RECIPIENT"].map(need);
   // Set only by the tests, which rehearse this. The result then says so.
@@ -65,14 +65,14 @@ export async function live(program, steps) {
   try {
     bridge.start();
     host = await hostAt(join(dir, "host"), { support: { socket: join(state, "appport/bridge.sock") } }, { program });
-    const client = () => host.client("assistant");
+    const client = () => host.client(as);
     const account = async () => (await client().call("imessage.accounts.list", {})).items[0];
     const connected = () => until("the connection to the courier", async () => (await account()).state === "connected", MINUTES);
     await connected();
     step("1. bridge startup, seen through AppPort", { infrastructure: rehearsal ? "a courier on this machine: NOT Apple" : "Apple", registrationExpiresAt: (await account()).registrationExpiresAt });
 
     const { handle } = await account();
-    if ((await ask(`This sends real iMessages from ${handle} to ${recipient}. Type ${handle} to go on.`)) !== handle) throw new Error("not confirmed; nothing was sent");
+    if ((await ask(`This sends real iMessages from ${handle} to ${[recipient, ...others].join(", ")}. Type ${handle} to go on.`)) !== handle) throw new Error("not confirmed; nothing was sent");
     const { items: [found] } = await client().call("imessage.recipients.resolve", { account: "support", recipients: [recipient] });
     if (!found.reachable) throw new Error("the recipient has no iMessage");
 

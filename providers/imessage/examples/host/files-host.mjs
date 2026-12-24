@@ -24,7 +24,7 @@ import { FileEventLog } from "../../../../integrations/activepieces/demo/floor/e
 const [ID, TENANT, SELF] = ["example.imessage-files", "example", "service:messages"];
 /** `files`: whose files they may read. What arrives for an account belongs to `imessage:<account>`. */
 const CLIENTS = {
-  assistant: { may: ["imessage.read", "imessage.send", "imessage.receive"], files: ["assistant", "imessage:support"] },
+  assistant: { may: ["imessage.read", "imessage.recipients.resolve", "imessage.send", "imessage.receive"], files: ["assistant", "imessage:support"] },
   archive: { may: ["imessage.receive"], files: ["archive", "imessage:support"] },
   colleague: { may: ["imessage.send"], files: ["colleague"] },
 };
