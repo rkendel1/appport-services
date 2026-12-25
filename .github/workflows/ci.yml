@@ -28,6 +28,23 @@ jobs:
       # The management pages in a real browser against the standalone host: axe, keyboard, ConfirmAction.
       - run: npm run test:browser
 
+  # Known advisories in what each published package installs for its users. Reads the lockfiles and installs nothing.
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Dependency security audit
+        run: |
+          status=0
+          for lock in package-lock.json packages/*/package-lock.json providers/*/package-lock.json; do
+            echo "== $lock"
+            npm audit --prefix "$(dirname "$lock")" --package-lock-only --omit=dev --audit-level=high || status=1
+          done
+          exit $status
+
   # @appport/stripe (providers/stripe): unit, surface, credential, conformance and simulator suites from a clean
   # checkout.
   # The real Stripe test-mode suite is opt-in (APPPORT_STRIPE_TEST_MODE=1) and is skipped here.
