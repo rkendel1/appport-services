@@ -29,6 +29,13 @@ their devices, and never for another device of the account itself.
   which recipients cannot be reached. It was dropped before, and only the code came through. The details of any other
   failure still are.
 
+### Idempotent enqueue
+
+- Fixed: two jobs whose payloads differ only in a `Date` counted as the same when enqueued with the same idempotency key, so the second
+  one was dropped without an error. A `Date` now counts as the text it is stored as, and the second enqueue is a `CONFLICT`. FeltDB's
+  job store refuses a `Date` in a payload, so this concerns other stores. A payload of plain JSON has the same digest as before; a job
+  with a `Date` that was enqueued before the upgrade conflicts when it is enqueued again with its key.
+
 ### Webhook and outbound destinations
 
 - Security: more spellings of internal addresses are refused, for example `http://[::169.254.169.254]/`: IPv4-compatible (`::/96`),

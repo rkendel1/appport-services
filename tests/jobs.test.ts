@@ -12,6 +12,7 @@ import {
   JobService,
   ScheduleService,
 } from '../src/_internal.js';
+import type { Job } from '../src/jobs/models.js';
 import { ServiceMigrationError } from '../src/authority/errors.js';
 import { principal as verified, testGateway } from './support/authority.js';
 
@@ -345,4 +346,22 @@ test('schedules service exposes recurring schedules as a first-class authorized 
   assert.equal((await schedules.list('tenant-a', principal())).length, 1);
   assert.equal((await schedules.disable('tenant-a', created.id, principal()))?.enabled, false);
   await runtime.db.close();
+});
+
+test('the same key with another Date in the payload is a conflict, and with the same Date the same job', async () => {
+  const path = await mkdtemp(join(tmpdir(), 'appport-jobs-test-'));
+  const runtime = createFeltDbRuntime({ mode: 'local', namespace: 'jobs-dates', path });
+  // FeltDB refuses a Date itself. This is a store that keeps a job as JSON, as most would.
+  const feltdb = new FeltDbJobStore(runtime.db);
+  const jobStore = Object.assign(Object.create(feltdb) as FeltDbJobStore, { create: (job: Job) => feltdb.create(JSON.parse(JSON.stringify(job)) as Job) });
+  const service = new JobService({ jobStore, scheduleStore: new FeltDbJobScheduleStore(runtime.db), auditSink: new FeltDbJobAuditSink(runtime.db), authority: testGateway(runtime.db) });
+  try {
+    const enqueue = (at: unknown) => service.enqueue({ tenantId: 'tenant-a', type: 'reminder', payload: { at }, idempotencyKey: 'reminder-1' }, principal());
+    const first = await enqueue(new Date(0));
+    assert.equal((await enqueue(new Date(0))).id, first.id);
+    assert.equal((await enqueue('1970-01-01T00:00:00.000Z')).id, first.id, 'a Date is stored as this text, so the text is the same payload');
+    await assert.rejects(enqueue(new Date(1e12)), { code: 'CONFLICT' });
+  } finally {
+    await runtime.db.close();
+  }
 });

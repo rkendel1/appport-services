@@ -711,7 +711,9 @@ export function idempotentJobId(tenantId: string, applicationId: string, type: s
 }
 
 function enqueueDigest(input: CreateJobInput): string {
-  const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
+  // A Date, or anything else that says how it becomes JSON, counts as that: it is what the job's payload is stored as.
+  const canonical = (value: unknown): unknown => typeof (value as { toJSON?: unknown } | null)?.toJSON === 'function' ? canonical((value as { toJSON(): unknown }).toJSON())
+    : Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, canonical((value as Record<string, unknown>)[k])])) : value;
   return createHash('sha256').update(JSON.stringify(canonical({
     type: input.type, payload: input.payload ?? null, runAt: input.runAt ?? null, maxAttempts: input.maxAttempts ?? null,
