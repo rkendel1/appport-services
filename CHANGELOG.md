@@ -29,6 +29,14 @@ their devices, and never for another device of the account itself.
   which recipients cannot be reached. It was dropped before, and only the code came through. The details of any other
   failure still are.
 
+### Webhook and outbound destinations
+
+- Security: more spellings of internal addresses are refused, for example `http://[::169.254.169.254]/`: IPv4-compatible (`::/96`),
+  IPv4-translated, 6to4, Teredo and local-use NAT64 IPv6 addresses, whatever IPv4 address they carry, `2001:2::/48`, and
+  Azure's host service `168.63.129.16`. NAT64's `64:ff9b::/96` is still judged by the IPv4 address it carries, now in
+  every spelling. An endpoint registered with such an address no longer receives deliveries
+  ([docs/WEBHOOK-SECURITY.md](docs/WEBHOOK-SECURITY.md#ssrf--private-destination-policy)).
+
 ### Files for hosted providers
 
 - `providerFiles(() => services, { keepDays?, url? })`: a provider reads a file as the caller of the running call, and keeps

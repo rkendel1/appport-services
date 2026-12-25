@@ -47,7 +47,13 @@ evidence
   - unspecified (`0.0.0.0/8`, `::`)
   - documentation and benchmarking ranges
   - multicast and reserved ranges
-  - IPv4-mapped and NAT64 IPv6 forms of any of the above
+  - the host service of Azure virtual machines (`168.63.129.16`)
+  - IPv4-mapped (`::ffff:0:0/96`) and NAT64 (`64:ff9b::/96`) IPv6 forms of
+    any of the above
+  - every other IPv6 form that carries or tunnels to an IPv4 address, whatever
+    the address: IPv4-compatible (`::/96`), IPv4-translated
+    (`::ffff:0:0:0/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`) and
+    local-use NAT64 (`64:ff9b:1::/48`)
 
 Every resolved address must pass, not just the first. The hostname is
 resolved again before **each** delivery attempt, and the connection is
