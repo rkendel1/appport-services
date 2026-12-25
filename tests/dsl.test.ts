@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { parseAppPortConfig } from '../src/runtime/dsl.js';
+import { AppPortConfigError, parseAppPortConfig, parseAppPortConfigText } from '../src/runtime/dsl.js';
 import { createServices } from '../src/index.js';
 import { TestAuthority } from './support/authority.js';
 
@@ -186,6 +186,39 @@ test('DSL: missing config file fails clearly', () => {
     () => parseAppPortConfig(configPath),
     /Cannot read appport.toml/,
   );
+});
+
+test('DSL: a syntax error is an AppPortConfigError that names the file, the reason and the line', () => {
+  const refused = (source: string, ...expected: RegExp[]) => assert.throws(() => parseAppPortConfigText(source, 'here/appport.toml'), (error: unknown) => {
+    assert.ok(error instanceof AppPortConfigError, String(error));
+    assert.equal(error.property, 'syntax');
+    assert.equal(error.file, 'here/appport.toml');
+    for (const pattern of [/^here\/appport\.toml: invalid syntax /, ...expected]) assert.match(error.message, pattern);
+    return true;
+  });
+  refused('[http]\nport = nope\n', /2: +port = nope/);
+  refused('[http]\nport = 1\nport = 2\n', /redefine/, /3: +port = 2/);
+  refused('[http]\nport = 1\n[http]\nhost = "x"\n', /redefine/, /3: +\[http\]/);
+  // Not TOML: a table that dotted keys defined cannot be opened again.
+  refused('webhooks.delivery.retries = 2\n[webhooks]\nenabled = true\n', /redefine/, /2: +\[webhooks\]/);
+  // Would lose digits as a number.
+  refused('[http]\nport = 9007199254740993\n', /integer/, /2: +port = 9007199254740993/);
+  refused(`x = ${'['.repeat(5_000)}${']'.repeat(5_000)}`, /nested/);
+});
+
+test('DSL: values keep their types, and dates, floats and __proto__ keys do no harm', () => {
+  const parse = (source: string) => parseAppPortConfigText(source);
+  assert.equal(parse('use api\r\n# note\r\n[http]\r\nport = 9_000 # x\r\n').http.port, 9000);
+  assert.equal(parse('[http]\nport = 80.0\n').http.port, 80);
+  assert.throws(() => parse('[http]\nport = 80.5\n'), /invalid http\.port \(80\.5\)/);
+  assert.throws(() => parse('[http]\nport = 1979-05-27\n'), /invalid http\.port \("1979-05-27"\)/);
+  assert.throws(() => parse('[cors]\norigins = ["a", 1]\n'), /invalid cors\.origins .*array of strings/);
+
+  const hostile = parse('[__proto__]\npolluted = true\n[http.__proto__]\nport = 99\n[webhooks.__proto__]\nenabled = false\n');
+  assert.equal(hostile.http.port, 8787, 'not read through the prototype');
+  assert.equal(hostile.webhooks.enabled, true);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.equal(({} as Record<string, unknown>).port, undefined);
 });
 
 test('DSL: createServices accepts config option', async () => {

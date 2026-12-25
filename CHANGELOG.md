@@ -37,6 +37,13 @@ their devices, and never for another device of the account itself.
   every spelling. An endpoint registered with such an address no longer receives deliveries
   ([docs/WEBHOOK-SECURITY.md](docs/WEBHOOK-SECURITY.md#ssrf--private-destination-policy)).
 
+### Reading `appport.toml`
+
+- `appport.toml` is read by `smol-toml` instead of `@iarna/toml`, whose last stable release is from 2020. Syntax errors have
+  other wording and still show the line. Two things that were accepted are now syntax errors: opening a table that
+  dotted keys defined (`webhooks.delivery.retries = 2`, then `[webhooks]`), which TOML forbids, and an integer beyond
+  2^53 - 1, which failed with an unrelated error before when it was the value of a known setting.
+
 ### Files for hosted providers
 
 - `providerFiles(() => services, { keepDays?, url? })`: a provider reads a file as the caller of the running call, and keeps
