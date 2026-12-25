@@ -31,7 +31,7 @@
   ],
   "license": "Apache-2.0",
   "dependencies": {
-    "@appport/core": "^1.15.1",
+    "@appport/core": "^1.16.0",
     "@appport/protocol": "1.9.1",
     "@appport/schema": "1.2.4"
   },
