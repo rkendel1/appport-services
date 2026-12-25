@@ -12,6 +12,7 @@
   "dependencies": {
     "@appport/core": "^1.15.1",
     "@appport/physical": "file:../..",
+    "@appport/protocol": "1.9.1",
     "@appport/server": "^1.5.4",
     "@appport/services": "file:../../../..",
     "@authboundry/local": "^0.3.0",

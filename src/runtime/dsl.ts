@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import TOML from '@iarna/toml';
+import { parse as parseToml } from 'smol-toml';
 
 export type AppPortCapabilityName = 'api' | 'webhooks' | 'jobs' | 'secrets' | 'notifications' | 'files';
 export type DeploymentMode = 'local' | 'managed' | 'self-hosted';
@@ -66,7 +66,7 @@ export function parseAppPortConfigText(source: string, file = 'appport.toml'): A
   }
   let raw: Record<string, unknown>;
   try {
-    raw = TOML.parse(tomlLines.join('\n')) as Record<string, unknown>;
+    raw = parseToml(tomlLines.join('\n'));
   } catch (error) {
     throw new AppPortConfigError(file, 'syntax', String(error), 'valid AppPort TOML');
   }

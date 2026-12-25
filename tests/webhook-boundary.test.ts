@@ -122,6 +122,72 @@ test('destination policy rejects private, loopback, link-local, metadata, and un
   assert.equal(isForbiddenAddress('2606:4700:4700::1111'), false);
 });
 
+// Every IPv6 form that can carry or tunnel to an IPv4 address, and the ranges beside them. NAT64's well-known prefix is
+// the only one judged by the address it carries: an IPv6-only host reaches public IPv4 destinations through it.
+const ADDRESSES: ReadonlyArray<readonly [address: string, forbidden: boolean, why: string]> = [
+  ['::7f00:1', true, 'IPv4-compatible 127.0.0.1'],
+  ['::127.0.0.1', true, 'the same, dotted'],
+  ['0:0:0:0:0:0:7f00:1', true, 'the same, uncompressed'],
+  ['::a9fe:a9fe', true, 'IPv4-compatible 169.254.169.254'],
+  ['::a00:1', true, 'IPv4-compatible 10.0.0.1'],
+  ['::808:808', true, 'IPv4-compatible, deprecated: refused whole'],
+  ['::ffff:7f00:1', true, 'IPv4-mapped 127.0.0.1'],
+  ['::ffff:0.0.0.1', true, 'IPv4-mapped 0.0.0.0/8'],
+  ['0:0:0:0:0:ffff:a00:1', true, 'IPv4-mapped 10.0.0.1, uncompressed'],
+  ['::ffff:808:808', false, 'IPv4-mapped 8.8.8.8'],
+  ['::ffff:8.8.8.8', false, 'the same, dotted'],
+  ['::ffff:0:7f00:1', true, 'IPv4-translated (SIIT) 127.0.0.1'],
+  ['64:ff9b::7f00:1', true, 'NAT64 127.0.0.1'],
+  ['64:ff9b::a9fe:a9fe', true, 'NAT64 169.254.169.254'],
+  ['64:ff9b::1', true, 'NAT64 0.0.0.1, the last group alone'],
+  ['64:ff9b::', true, 'NAT64 0.0.0.0'],
+  ['64:ff9b::a00:0', true, 'NAT64 10.0.0.0'],
+  ['64:ff9b:0:0:0:0:a00:1', true, 'NAT64 10.0.0.1, uncompressed'],
+  ['0064:FF9B::0A00:0001', true, 'NAT64 10.0.0.1, padded and in capitals'],
+  ['64:ff9b::a83f:8110', true, 'NAT64 168.63.129.16'],
+  ['64:ff9b::808:808', false, 'NAT64 8.8.8.8'],
+  ['64:ff9b::8.8.8.8', false, 'the same, dotted'],
+  ['64:ff9b:0:0:0:0:808:808', false, 'the same, uncompressed'],
+  ['64:ff9b:1::a00:1', true, 'local-use NAT64'],
+  ['64:ff9b:1:ffff:ffff:ffff:ffff:ffff', true, 'the last of local-use NAT64'],
+  ['64:ff9b:2::1', false, 'just past local-use NAT64'],
+  ['2002:a9fe:a9fe::1', true, '6to4 169.254.169.254'],
+  ['2002:7f00:1::', true, '6to4 127.0.0.1'],
+  ['2002:808:808::1', true, '6to4, deprecated: refused whole'],
+  ['2003::1', false, 'just past 6to4'],
+  ['2001::1', true, 'Teredo'],
+  ['2001:0:ffff:ffff:ffff:ffff:ffff:ffff', true, 'the last of Teredo'],
+  ['2001:1::1', false, 'just past Teredo'],
+  ['2001:2::1', true, 'benchmarking'],
+  ['2001:2:0:ffff::1', true, 'the last of benchmarking'],
+  ['2001:2:1::1', false, 'just past benchmarking'],
+  ['2001:4860:4860::8888', false, 'public (Google DNS)'],
+  ['2606:4700:4700::1111', false, 'public (Cloudflare DNS)'],
+  ['fe80::1%eth0', true, 'link-local with a zone'],
+  ['168.63.129.16', true, 'the host service of Azure virtual machines'],
+  ['::ffff:168.63.129.16', true, 'the same, IPv4-mapped'],
+  ['168.63.129.15', false, 'beside it'],
+  ['168.63.129.17', false, 'beside it'],
+];
+
+test('an IPv6 spelling, tunnel or translation never reaches an address that is refused by itself', async () => {
+  for (const [address, forbidden, why] of ADDRESSES) {
+    assert.equal(isForbiddenAddress(address), forbidden, `${address}: ${why}`);
+    const lookup = async () => [{ address, family: address.includes(':') ? 6 as const : 4 as const }];
+    // As the address of a name, and as the host of the URL, which the URL parser rewrites.
+    const urls: [string, { lookup?: typeof lookup }][] = [['https://customer.example.com/events', { lookup }]];
+    if (!address.includes('%')) urls.push([`http://${address.includes(':') ? `[${address}]` : address}/x`, {}]);
+    for (const [url, policy] of urls) {
+      if (forbidden) await assert.rejects(validateDestination(url, policy), code('INVALID_REQUEST'), `${url} (${address}: ${why})`);
+      else await assert.doesNotReject(validateDestination(url, policy), `${url} (${address}: ${why})`);
+    }
+  }
+  // The dotted spelling that the URL parser turns into ::a9fe:a9fe.
+  await assert.rejects(validateDestination('http://[::169.254.169.254]/latest/meta-data'), code('INVALID_REQUEST'));
+  // Trusted host code can still permit them for development.
+  assert.equal((await validateDestination('http://[::7f00:1]/x', { allowPrivateNetworks: true })).address.address, '::7f00:1');
+});
+
 test('webhook registration applies the destination policy and emit cannot choose a destination', async () => {
   const authority = new TestAuthority({ allowAll: true });
   const credentials = new TestCredentials();
