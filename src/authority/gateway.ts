@@ -128,12 +128,13 @@ export class ServiceGateway {
     }
     for (const capability of options.integrationCapabilities ?? []) {
       if (getServiceCapability(capability.name) || extensions.has(capability.name)) {
-        throw new Error(`Integration capability "${capability.name}" is already declared`);
+        throw new Error(`Integration capability "${capability.name}" is already declared${capability.service?.startsWith('provider:') && extensions.has(capability.name) ? `, by ${extensions.get(capability.name)!.service}: install one provider of it` : ''}`);
       }
       const service = capability.service ?? '';
       const namespace = service === 'integrations' ? 'integrations' : service.startsWith('provider:') ? service.slice('provider:'.length) : '';
-      if (!namespace || !capability.name.startsWith(`${namespace}.`) || capability.invocable !== false || capability.authorization?.required !== true) {
-        throw new Error(`Integration capability "${capability.name}" must come from the integration host (integrations or provider:<id>, <namespace>.<name>, not invocable, authorization required)`);
+      const contractNamed = service.startsWith('provider:') && capability.operation === capability.name;
+      if (!namespace || !(contractNamed || capability.name.startsWith(`${namespace}.`)) || capability.invocable !== false || capability.authorization?.required !== true) {
+        throw new Error(`Integration capability "${capability.name}" must come from the integration host (integrations or provider:<id>, <namespace>.<name> or a contract's own name, not invocable, authorization required)`);
       }
       extensions.set(capability.name, Object.freeze({ ...capability, authorization: Object.freeze({ ...capability.authorization }) }));
     }

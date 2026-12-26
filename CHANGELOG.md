@@ -10,6 +10,21 @@ Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/p
 **Upgrading.** An endpoint registered with one of the internal addresses named under *Webhook and outbound destinations* stops
 receiving deliveries, and `appport.toml` is read more strictly (*Reading `appport.toml`*).
 
+### FeltDB (`@appport/feltdb` 0.1.0, not released)
+
+New provider package `providers/feltdb`: AppPort's durable-state contract, `org.appport.durable-state`, over a FeltDB store embedded in
+the host or a FeltDB server. An application written to the contract does not know which, and moves from one to the other by
+configuration. Its tests run AppPort's conformance suite for the contract with processes killed and answers lost. It is not published:
+it needs `@appport/testing` 1.8 and `@feltdb/core` 0.29.
+
+AppPort Services runs it. A provider may now offer a contract's operation under the contract's own name (`state.read`), not only
+under its own prefix (`feltdb.…`), so an application calls the contract and never names the store. Two providers of the same
+operation are refused at start: the host's registration decides which one answers. `integrations.providers.read` says which
+contract operation each capability `fulfills`. Providers whose capabilities have their own prefix are not affected.
+
+`examples/durable-state` is an application and a host to start from. When a hosted provider does not start and the host gave no `log`, the
+error now says how to see the reason, which goes to the host's log only.
+
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
 New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,

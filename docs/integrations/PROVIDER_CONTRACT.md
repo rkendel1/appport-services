@@ -9,7 +9,7 @@ lists what the Services host additionally requires or interprets, with the code 
 |---|---|
 | `contract: "appport.provider/2"`, with `connections` or hosted (without) | v1 providers have no connection model |
 | provider id matches `^[a-z][a-z0-9]{0,63}$` | AppPort capability names allow no `-` or `_` (hence `googlecalendar`) |
-| every capability named `<id>.<…>` | the gateway routes by prefix; collisions are refused |
+| every capability named `<id>.<…>`, or under the name of the contract operation it `fulfills` (`state.read` of `org.appport.durable-state`) | an application that requires a contract calls the contract's names, whichever provider is installed; two providers of one name are refused, so the host's registration says which answers |
 | `allowedHosts`: exact host names, required with `connections`, refused without | egress is default-deny per provider |
 | OAuth client secret given as `credential-ref:` only, redirect URI https (loopback http allowed) | no raw secrets in configuration |
 | start-time credentials only for a hosted provider, each a `credential-ref:`, with the registration's `tenantId` | custody is per tenant; a connection provider's secrets belong to its connections |

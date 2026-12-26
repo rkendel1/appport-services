@@ -37,6 +37,15 @@ export function capabilityScopes(capability: ProviderCapability<any>): readonly 
   return Array.isArray(value) && value.every((scope) => typeof scope === 'string') ? value as string[] : undefined;
 }
 
+/**
+ * Whether a capability is a contract's operation under the contract's own name (`state.read` of a durable-state provider).
+ * An application that requires the contract calls that name, whichever provider the host installed.
+ */
+export function fulfillsAsNamed(capability: ProviderCapability<any>): boolean {
+  const { name, version, fulfills } = capability.options;
+  return (fulfills ?? []).some((claim) => claim.capability === name && claim.version === version);
+}
+
 export function registerProvider(registration: IntegrationProviderRegistration): RegisteredProvider {
   const definition = registration?.definition;
   if (!definition || definition.kind !== 'appport.provider') throw new TypeError('Integration provider: definition must be a defineProvider() result');
@@ -73,7 +82,7 @@ export function registerProvider(registration: IntegrationProviderRegistration):
   const capabilities = new Map<string, ProviderCapability<any>>();
   for (const capability of definition.capabilities) {
     const name = capability.options.name;
-    if (!name.startsWith(`${id}.`)) throw new TypeError(`Integration provider "${id}": capability ${name} must be named ${id}.<operation>`);
+    if (!name.startsWith(`${id}.`) && !fulfillsAsNamed(capability)) throw new TypeError(`Integration provider "${id}": capability ${name} must be named ${id}.<operation>, or fulfill the contract operation of that name`);
     if (capabilities.has(name)) throw new TypeError(`Integration provider "${id}": capability ${name} is declared twice`);
     capabilities.set(name, capability);
   }
@@ -129,7 +138,8 @@ export function providerServiceCapabilities(provider: RegisteredProvider): Servi
     name: capability.options.name,
     version: capability.options.version,
     service: `provider:${provider.id}`,
-    operation: capability.options.name.slice(provider.id.length + 1),
+    // A contract's operation keeps its whole name: the gateway accepts it without the provider's prefix.
+    operation: fulfillsAsNamed(capability) ? capability.options.name : capability.options.name.slice(provider.id.length + 1),
     effect: capability.options.effect === 'observation' ? 'observation' as const : 'consequential' as const,
     invocable: false,
     authorization: Object.freeze({ required: true as const, resource: provider.definition.connections ? 'integration_connection' : 'integration_provider' }),
@@ -211,6 +221,8 @@ export interface ProviderDescriptor {
     readonly version: number;
     readonly description?: string;
     readonly effect: string;
+    /** The contract operations it fulfills: how an application finds a provider without naming one. */
+    readonly fulfills?: readonly { readonly contract: string; readonly capability: string; readonly version: number }[];
     readonly authority?: string;
     readonly idempotency?: { readonly required: boolean; readonly header?: string };
     readonly oauthScopes?: readonly string[];
@@ -249,6 +261,7 @@ export function describeProvider(provider: RegisteredProvider): ProviderDescript
         version: capability.options.version,
         ...(capability.options.description ? { description: capability.options.description } : {}),
         effect: capability.options.effect ?? 'unspecified',
+        ...(capability.options.fulfills?.length ? { fulfills: capability.options.fulfills.map(({ contract, capability: operation, version }) => ({ contract, capability: operation, version })) } : {}),
         ...(capability.options.authority ? { authority: capability.options.authority } : {}),
         ...(idempotency ? { idempotency: { ...idempotency } } : {}),
         ...(scopes ? { oauthScopes: [...scopes] } : {}),
