@@ -2,7 +2,13 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
-## Unreleased
+## 0.27.0
+
+Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/physical` 0.2.0, `@appport/piece-appport` 0.1.0 and
+`@appport/activepieces-demo` 0.1.0, described below, are on npm since 23 December. `@appport/imessage` is not released.
+
+**Upgrading.** An endpoint registered with one of the internal addresses named under *Webhook and outbound destinations* stops
+receiving deliveries, and `appport.toml` is read more strictly (*Reading `appport.toml`*).
 
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
