@@ -11,6 +11,11 @@ the host or a FeltDB server. An application written to the contract does not kno
 configuration. Its tests run AppPort's conformance suite for the contract with processes killed and answers lost. It is not published:
 it needs `@appport/testing` 1.8 and `@feltdb/core` 0.29.
 
+AppPort Services runs it. A provider may now offer a contract's operation under the contract's own name (`state.read`), not only
+under its own prefix (`feltdb.…`), so an application calls the contract and never names the store. Two providers of the same
+operation are refused at start: the host's registration decides which one answers. `integrations.providers.read` says which
+contract operation each capability `fulfills`. Providers whose capabilities have their own prefix are not affected.
+
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
 New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,

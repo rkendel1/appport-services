@@ -30,15 +30,24 @@ interface Row { id: string; value: Record<string, unknown>; __version: number }
 interface Write { collection: string; id: string; value?: Record<string, unknown>; when: { absent: true } | { version: string } }
 type Context = ProviderCallContext<FeltDB>;
 
-const collectionOf = (name: string) => `state-${name}`;
+/** A host with tenants says whose call it is (`attributes.tenantId`). Each tenant has its own records and its own keys. */
+const tenantOf = (context: Context) => {
+  const tenant = (context.principal?.attributes as { tenantId?: unknown } | undefined)?.tenantId;
+  return typeof tenant === "string" && tenant ? tenant : undefined;
+};
+const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+function collectionOf(name: string, context: Context): string {
+  const tenant = tenantOf(context);
+  return `${tenant === undefined ? "state" : `tenant-${digest(tenant).slice(0, 32)}`}-${name}`;
+}
 /** Where `verify` leaves its marks. No collection of the contract can have this name. */
 const SETTLED = "settled";
 const view = (row: Row | null | undefined) => (row ? { id: row.id, version: String(row.__version), value: row.value } : null);
 
 /** The same key of the same caller is the same transaction, in every session, process and host. */
 function transactionIdOf(context: Context): string {
-  const operation = [context.principal?.id ?? "", context.capability.name, context.capability.version, context.idempotencyKey ?? ""];
-  return `appport-${createHash("sha256").update(JSON.stringify(operation)).digest("hex")}`;
+  const operation = [context.principal?.id ?? "", context.capability.name, context.capability.version, context.idempotencyKey ?? "", tenantOf(context)];
+  return `appport-${digest(JSON.stringify(operation.filter((part) => part !== undefined)))}`;
 }
 
 /** Codes of FeltDB that leave open whether the transaction was committed. Every other one says that it was not. */
@@ -46,12 +55,12 @@ const OPEN = new Set(["COMMIT_OUTCOME_UNKNOWN", "DURABILITY_FAILURE", "TRANSACTI
 const RETRY_AFTER_MS = [100, 400, 1500];
 const codeOf = (error: unknown) => (error instanceof FeltDBServiceError ? String(error.code) : undefined);
 
-function refused(error: unknown): unknown {
+function refused(error: unknown, context: Context): unknown {
   const code = codeOf(error);
   if (code === undefined || OPEN.has(code)) return error;
   if (code === "PRECONDITION_FAILED") {
     const failure = (error as { failure?: { collection?: string; id?: string } }).failure;
-    return effectFailed("CONFLICT", "A record is not as its write expects.", { reason: "VERSION_MISMATCH", ...(failure?.collection ? { collection: failure.collection.slice(collectionOf("").length), id: failure.id ?? "" } : {}) });
+    return effectFailed("CONFLICT", "A record is not as its write expects.", { reason: "VERSION_MISMATCH", ...(failure?.collection ? { collection: failure.collection.slice(collectionOf("", context).length), id: failure.id ?? "" } : {}) });
   }
   if (code === "IDEMPOTENCY_CONFLICT") return effectFailed("CONFLICT", "This idempotency key named other writes.", { reason: "IDEMPOTENCY_KEY_REUSED" });
   return effectFailed("INTERNAL_ERROR", `The store refused the commit and wrote nothing (${code}).`, { reason: "STATE_REFUSED", code });
@@ -66,7 +75,7 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
 
   const transactionId = transactionIdOf(context);
   const operations = writes.map((write) => ({
-    collection: collectionOf(write.collection),
+    collection: collectionOf(write.collection, context),
     id: write.id,
     ...(write.value ? { value: { value: write.value } } : {}),
     ...("version" in write.when ? { ifVersion: Number(write.when.version) } : { requireAbsent: true })
@@ -78,7 +87,7 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
       break;
     } catch (error) {
       // An open outcome is settled by the same transaction again: FeltDB commits it once and then answers for the first.
-      if (!OPEN.has(codeOf(error) ?? "")) throw refused(error);
+      if (!OPEN.has(codeOf(error) ?? "")) throw refused(error, context);
       if (attempt === RETRY_AFTER_MS.length) throw outcomeUnknown("The store did not say whether it made the commit.", { transactionId });
       await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS[attempt]));
     }
@@ -131,11 +140,11 @@ export const feltdb: ProviderDefinition<FeltDBConfiguration, FeltDB> = definePro
   credentials: [{ id: "key", description: "Key of the FeltDB server, with state:read and state:write. An embedded store needs none", required: false }],
   capabilities: [
     capability("state.read", {
-      handler: async ({ collection, id }: { collection: string; id: string }, { provider }: Context) => ({ record: view((await provider.runtime.collection(collectionOf(collection)).get(id)) as Row | null) })
+      handler: async ({ collection, id }: { collection: string; id: string }, context: Context) => ({ record: view((await context.provider.runtime.collection(collectionOf(collection, context)).get(id)) as Row | null) })
     }),
     capability("state.query", {
-      handler: async ({ collection, limit, after }: { collection: string; limit: number; after?: string }, { provider }: Context) => {
-        const page = await provider.runtime.query<Row>({ collection: collectionOf(collection), limit, ...(after ? { cursor: after } : {}) });
+      handler: async ({ collection, limit, after }: { collection: string; limit: number; after?: string }, context: Context) => {
+        const page = await context.provider.runtime.query<Row>({ collection: collectionOf(collection, context), limit, ...(after ? { cursor: after } : {}) });
         return { records: page.records.map(view), ...(page.nextCursor ? { next: page.nextCursor } : {}) };
       }
     }),
@@ -146,22 +155,34 @@ export const feltdb: ProviderDefinition<FeltDBConfiguration, FeltDB> = definePro
       verify: (call: { detail: { transactionId: string } }, { runtime }: { runtime: FeltDB }) => verify(call.detail.transactionId, runtime)
     })
   ],
-  async start({ config, credential }) {
+  async start({ config, credential, log }) {
     const { path, url } = config ?? {};
     if (!path === !url) throw new TypeError("Give the FeltDB provider either path, for an embedded store, or url, for a server");
     const namespace = config.namespace ?? "state";
     const token = url ? await credential("key") : null;
     const db = url ? createFeltDB({ server: { url, ...(token ? { token } : {}) }, namespace }) : createFeltDB({ path: path!, namespace });
+    const health = async () => {
+      try {
+        await db.collection(SETTLED).get("health");
+        return { state: "ready" as const };
+      } catch (error) {
+        return { state: "failed" as const, detail: codeOf(error) ?? "the store did not answer" };
+      }
+    };
+    if (url) {
+      const { state, detail } = await health();
+      if (detail === "AUTHENTICATION_REQUIRED" || detail === "FORBIDDEN") {
+        await db.close();
+        const problem = `The FeltDB server at ${url} ${token ? "refused the credential" : "requires the credential"} "key" (${detail}). Make a key with: feltdb provision <name> --url ${url}`;
+        log.error(problem);
+        throw new Error(problem);
+      }
+      // A server that is down now is asked again by every call: the host starts, and works once the server does.
+      if (state === "failed") log.warn(`The FeltDB server at ${url} does not answer yet (${detail}).`);
+    }
     return {
       runtime: db,
-      async health() {
-        try {
-          await db.collection(SETTLED).get("health");
-          return { state: "ready" as const };
-        } catch (error) {
-          return { state: "failed" as const, detail: codeOf(error) ?? "the store did not answer" };
-        }
-      },
+      health,
       close: () => db.close()
     };
   }

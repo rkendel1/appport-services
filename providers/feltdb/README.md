@@ -24,7 +24,31 @@ await call("state.commit", {
 }, { idempotencyKey: "pay-o-7" });
 ```
 
-The host is told which provider answers:
+The host is told which provider answers. With AppPort Services, that is one registration:
+
+```ts
+import { createServices } from "@appport/services";
+import feltdb from "@appport/feltdb";
+
+const services = createServices({
+  /* … */
+  servicePrincipal: { principalId: "service:shop" },   // needs the grant integrations.providers.start
+  integrations: { providers: [{
+    definition: feltdb, tenantId: "acme",
+    config: { url: "https://state.example" },
+    credentials: { key: "credential-ref:shop-state" }  // the key itself is in the credential custody
+  }] }
+});
+await services.integrations.startProviders();          // says so now if the server refuses the key
+
+await services.invoke("state.read", { input: { collection: "orders", id: "o-7" } }, { principal });
+```
+
+`integrations.providers.read` lists each installed operation with the contract it `fulfills`, so an application finds durable state
+without a provider's name. Each tenant has its own records and its own idempotency keys.
+`tests/durable-state-host.test.ts` in this repository runs exactly this, embedded and on a server.
+
+With `@appport/core` alone:
 
 ```ts
 import feltdb from "@appport/feltdb";
@@ -52,9 +76,10 @@ All ten guarantees of the contract. What the contract leaves to a provider:
 | How long an idempotency key is remembered | as long as the store exists |
 | Limits | a commit up to 1 MiB on a server |
 | An unknown outcome | the provider repeats the same transaction three times, within about two seconds, before it answers `outcome_unknown`. `verify` then settles it for good |
-| One instance | one body of state. Every caller granted on it sees the same records; give applications that must not share an instance and a key each |
+| One instance | one body of state for each tenant the host names (`principal.attributes.tenantId`), or one in all. Every caller granted on it sees the same records; give applications that must not share an instance and a key each |
+| A server that refuses the key | the provider does not start, and the message says how to make a key. One that is down does not stop the host: calls fail until it answers |
 
-Records are stored as `{ id, value: { … } }` in collections named `state-<collection>`, so the same database can hold an
+Records are stored as `{ id, value: { … } }` in collections named `state-<collection>`, or `tenant-<hash of the tenant>-<collection>`, so the same database can hold an
 application's own FeltDB collections beside them. FeltDB's queries, contracts, history and subscriptions are not
 reachable through the contract: use FeltDB directly for those.
 

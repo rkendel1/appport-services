@@ -927,7 +927,9 @@ export class IntegrationService {
 
   private providerOf(capability: string): RegisteredProvider | undefined {
     const id = capability.split('.', 1)[0];
-    return id ? this.providers.get(id) : undefined;
+    const named = id ? this.providers.get(id) : undefined;
+    // A contract's operation carries the contract's name, not its provider's.
+    return named?.capabilities.has(capability) ? named : [...this.providers.values()].find((provider) => provider.capabilities.has(capability)) ?? named;
   }
 
   private requireProvider(id: unknown): RegisteredProvider {

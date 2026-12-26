@@ -47,6 +47,8 @@ const kill = (child: ChildProcess) => new Promise<void>((resolve) => (child.exit
 export interface World {
   readonly callers: { caller: DurableStateCall; otherCaller: DurableStateCall; reader: DurableStateCall; stranger: DurableStateCall };
   manifest(): Promise<AppPortManifest>;
+  /** The host itself, without the network that loses answers in between. */
+  direct(): DurableStateCall;
   readonly config: Record<string, string>;
   readonly key: string | undefined;
   crash(): Promise<void>;
@@ -95,13 +97,14 @@ export async function world(kind: Kind): Promise<World> {
   });
   await new Promise<void>((resolve) => network.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(network.address() as { port: number }).port}/appport`;
-  const as = (token?: string): DurableStateCall => {
-    const client = createClient({ transport: createHttpTransport({ url, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) }) });
+  const as = (token?: string, to = url): DurableStateCall => {
+    const client = createClient({ transport: createHttpTransport({ url: to, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) }) });
     return (capability, input, options) => client.call(capability, input, options);
   };
 
   return {
     callers: { caller: as("app"), otherCaller: as("other"), reader: as("auditor"), stranger: as() },
+    direct: () => as("app", `${base}/appport`),
     manifest: () => createClient({ transport: createHttpTransport({ url: `${base}/appport`, headers: { authorization: "Bearer app" } }) }).load(),
     config,
     key,
