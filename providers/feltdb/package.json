@@ -1,0 +1,59 @@
+{
+  "name": "@appport/feltdb",
+  "version": "0.1.0",
+  "description": "Durable state in FeltDB as an AppPort provider: org.appport.durable-state over an embedded store or a FeltDB server",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\"",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "appport",
+    "provider",
+    "feltdb",
+    "durable-state"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@appport/core": "^1.16.0",
+    "@appport/protocol": "1.9.1",
+    "@appport/schema": "1.2.4"
+  },
+  "peerDependencies": {
+    "@feltdb/core": ">=0.29.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/client": "^1.3.1",
+    "@appport/server": "^1.6.0",
+    "@appport/testing": "^1.8.0",
+    "@appport/transport-http": "^1.3.1",
+    "@feltdb/core": "^0.29.0",
+    "@types/node": "22.10.2",
+    "typescript": "5.6.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkendel1/appport-services.git",
+    "directory": "providers/feltdb"
+  }
+}

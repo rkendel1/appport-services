@@ -4,6 +4,13 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 
 ## Unreleased
 
+### FeltDB (`@appport/feltdb` 0.1.0, not released)
+
+New provider package `providers/feltdb`: AppPort's durable-state contract, `org.appport.durable-state`, over a FeltDB store embedded in
+the host or a FeltDB server. An application written to the contract does not know which, and moves from one to the other by
+configuration. Its tests run AppPort's conformance suite for the contract with processes killed and answers lost. It is not published:
+it needs `@appport/testing` 1.8 and `@feltdb/core` 0.29.
+
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
 New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,
