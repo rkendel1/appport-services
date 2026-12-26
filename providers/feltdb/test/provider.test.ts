@@ -60,6 +60,23 @@ for (const kind of [...KINDS, "sqlite"] as const) {
 for (const kind of KINDS) {
   const skip = without(kind);
 
+  test(`${kind}: a commit repeated after its record was written again does not answer a version that fits the record`, { skip }, () =>
+    inWorld(kind, async (w) => {
+      const commit = async (idempotencyKey: string, when: { absent: true } | { version: string }, n?: number) =>
+        ((await w.callers.caller("state.commit", { writes: [{ collection: "c", id: "a", ...(n === undefined ? {} : { value: { n } }), when }] }, { idempotencyKey })) as { versions: { version: string }[] }).versions[0]!.version;
+      const stale = (version: string) => assert.rejects(commit(`stale ${version}`, { version }, 0), (error: { details?: { reason?: string } }) => error.details?.reason === "VERSION_MISMATCH");
+      const created = await commit("create", { absent: true }, 1);
+      await w.crash();
+      assert.equal(await commit("create", { absent: true }, 1), created, "nothing was written since: the first answer");
+      const changed = await commit("change", { version: created }, 2);
+      await commit("delete", { version: changed });
+      const again = await commit("create again", { absent: true }, 3);
+      await w.crash();
+      await stale(await commit("create", { absent: true }, 1));
+      await stale(await commit("change", { version: created }, 2));
+      assert.equal(await commit("create again", { absent: true }, 3), again);
+    }));
+
   test(`${kind}: AppPort finds its claims valid for this revision of the contract`, { skip }, () =>
     inWorld(kind, async (w) => {
       const manifest = await w.manifest();

@@ -106,10 +106,15 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
   };
 }
 
-/** The version a write gave its record: as the store says it, and otherwise the one after the version that the write named. */
+/**
+ * The version a write gave its record. FeltDB tells a repeat the versions that the records still have, and none once a record was
+ * written since. A replacement's then follows from the one it named. A created record's fits nothing any more, and neither does this.
+ */
 function versionAfter(write: Write, { versions, versionTokens }: Committed, i: number): string {
-  const [, history = "", version = 0] = ("version" in write.when && VERSION.exec(write.when.version)) || [];
-  return versionTokens?.[i] ?? `${history}${versions?.[i] ?? Number(version) + 1}`;
+  const known = versionTokens?.[i] ?? versions?.[i];
+  if (known !== undefined && known !== null) return String(known);
+  const [, history = "", replaced] = ("version" in write.when && VERSION.exec(write.when.version)) || [];
+  return replaced ? `${history}${Number(replaced) + 1}` : "superseded";
 }
 
 /**
