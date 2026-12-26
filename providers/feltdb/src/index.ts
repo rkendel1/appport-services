@@ -26,7 +26,9 @@ type FeltDB = ReturnType<typeof createFeltDB>;
 const contract = published as unknown as AppPortManifest;
 
 /** Record values are kept whole in one field, so that no field name of an application meets one of FeltDB's own. */
-interface Row { id: string; value: Record<string, unknown>; __version: number }
+interface Row { id: string; value: Record<string, unknown>; __version: number; __versionToken?: string }
+/** What a commit left, for each write. A server also names the history of its versions, which a restore from a backup changes. */
+interface Committed { versions?: (number | null)[]; versionTokens?: (string | null)[] }
 interface Write { collection: string; id: string; value?: Record<string, unknown>; when: { absent: true } | { version: string } }
 type Context = ProviderCallContext<FeltDB>;
 
@@ -42,7 +44,9 @@ function collectionOf(name: string, context: Context): string {
 }
 /** Where `verify` leaves its marks. No collection of the contract can have this name. */
 const SETTLED = "settled";
-const view = (row: Row | null | undefined) => (row ? { id: row.id, version: String(row.__version), value: row.value } : null);
+const view = (row: Row | null | undefined) => (row ? { id: row.id, version: row.__versionToken ?? String(row.__version), value: row.value } : null);
+/** A version as this provider gives it: a number, and for a server the history that the number belongs to. */
+const VERSION = /^(fv1:[0-9a-f]{32}:)?([1-9]\d{0,15})$/;
 
 /** The same key of the same caller is the same transaction, in every session, process and host. */
 function transactionIdOf(context: Context): string {
@@ -50,8 +54,11 @@ function transactionIdOf(context: Context): string {
   return `appport-${digest(JSON.stringify(operation.filter((part) => part !== undefined)))}`;
 }
 
-/** Codes of FeltDB that leave open whether the transaction was committed. Every other one says that it was not. */
-const OPEN = new Set(["COMMIT_OUTCOME_UNKNOWN", "DURABILITY_FAILURE", "TRANSACTION_FAILED"]);
+/**
+ * Codes of FeltDB that leave open whether the transaction was committed. Every other one says that it was not. A server that is
+ * away or turns requests away says so of this request only, which may repeat one that it committed before the answer was lost.
+ */
+const OPEN = new Set(["COMMIT_OUTCOME_UNKNOWN", "DURABILITY_FAILURE", "TRANSACTION_FAILED", "SERVICE_UNAVAILABLE", "SERVICE_OVERLOADED"]);
 const RETRY_AFTER_MS = [100, 400, 1500];
 const codeOf = (error: unknown) => (error instanceof FeltDBServiceError ? String(error.code) : undefined);
 
@@ -70,7 +77,8 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
   const named = writes.map((write) => `${write.collection}/${write.id}`);
   const twice = named.find((name, i) => named.indexOf(name) !== i);
   if (twice) throw new AppPortError("INVALID_REQUEST", `The commit names ${twice} more than once.`);
-  const foreign = writes.find((write) => "version" in write.when && !/^[1-9]\d{0,15}$/.test(write.when.version));
+  // An embedded store has one history and does not name it, so a version that names one was given by another store.
+  const foreign = writes.find((write) => "version" in write.when && (!VERSION.test(write.when.version) || (write.when.version.startsWith("fv1:") && context.provider.runtime.capabilities().durability !== "remote-authority")));
   if (foreign) throw new AppPortError("CONFLICT", "A record is not as its write expects.", { details: { reason: "VERSION_MISMATCH", collection: foreign.collection, id: foreign.id } });
 
   const transactionId = transactionIdOf(context);
@@ -78,12 +86,13 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
     collection: collectionOf(write.collection, context),
     id: write.id,
     ...(write.value ? { value: { value: write.value } } : {}),
-    ...("version" in write.when ? { ifVersion: Number(write.when.version) } : { requireAbsent: true })
+    ...("version" in write.when ? { ifVersion: write.when.version.startsWith("fv1:") ? write.when.version : Number(write.when.version) } : { requireAbsent: true })
   }));
   await context.effect.begin({ transactionId });
+  let committed: Committed;
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await context.provider.runtime.transaction({ transactionId, operations });
+      committed = (await context.provider.runtime.transaction({ transactionId, operations })) as Committed;
       break;
     } catch (error) {
       // An open outcome is settled by the same transaction again: FeltDB commits it once and then answers for the first.
@@ -93,12 +102,14 @@ async function commit({ writes }: { writes: Write[] }, context: Context) {
     }
   }
   return {
-    versions: writes.map((write) => ({
-      collection: write.collection,
-      id: write.id,
-      version: write.value ? ("version" in write.when ? String(Number(write.when.version) + 1) : "1") : null
-    }))
+    versions: writes.map((write, i) => ({ collection: write.collection, id: write.id, version: write.value ? versionAfter(write, committed, i) : null }))
   };
+}
+
+/** The version a write gave its record: as the store says it, and otherwise the one after the version that the write named. */
+function versionAfter(write: Write, { versions, versionTokens }: Committed, i: number): string {
+  const [, history = "", version = 0] = ("version" in write.when && VERSION.exec(write.when.version)) || [];
+  return versionTokens?.[i] ?? `${history}${versions?.[i] ?? Number(version) + 1}`;
 }
 
 /**

@@ -53,6 +53,11 @@ export interface World {
   readonly key: string | undefined;
   crash(): Promise<void>;
   crashServerOnly(): Promise<void>;
+  /** A new host process, with the server gone, or turning every request away, until `serverBack`. */
+  hostWithoutServer(server: "gone" | "overloaded"): Promise<void>;
+  serverBack(): Promise<void>;
+  /** Stops the server, does `meanwhile` on the store that a backup was taken of, and starts the server on that backup. */
+  restoreServer(meanwhile: () => Promise<void>): Promise<void>;
   loseNextAnswer(): void;
   close(): Promise<void>;
 }
@@ -64,15 +69,20 @@ export async function world(kind: Kind): Promise<World> {
   let config: Record<string, string> = kind === "sqlite" ? { sqlite: join(root, "store.db") } : { path: join(root, "store") };
   let key: string | undefined;
   let server: ChildProcess | undefined;
+  let overloaded: Server | undefined;
   let serverUp = async () => {};
+  let data = join(root, "state.log");
   if (kind === "server") {
     const [keys, secret, port] = [join(root, "keys.json"), join(root, "secret"), await freePort()];
-    execFileSync(FELTDB_SERVER!, ["keys", "create", "--keys", keys, "--name", "state", "--namespace", "state", "--scope", "state:read,state:write", "--secret-file", secret], { stdio: "ignore" });
-    key = readFileSync(secret, "utf8").trim();
+    execFileSync(FELTDB_SERVER!, ["keys", "create", "--keys", keys, "--name", "operator", "--namespace", "*", "--scope", "*", "--secret-file", secret], { stdio: "ignore" });
     config = { url: `http://127.0.0.1:${port}` };
-    const args = ["--port", String(port), "--namespace", "state", "--data", join(root, "state.log"), "--keys", keys, "--auth"];
-    serverUp = async () => void (server = await start(FELTDB_SERVER!, args, { FELTDB_MASTER_KEY: createHash("sha256").update(root).digest("hex") }, `${config.url}/ready`));
+    serverUp = async () => void (server = await start(FELTDB_SERVER!, ["--port", String(port), "--data", data, "--keys", keys, "--auth"], { FELTDB_MASTER_KEY: createHash("sha256").update(root).digest("hex") }, `${config.url}/ready`));
     await serverUp();
+    // As `feltdb provision` does it: an application of its own on the server, and its key.
+    const response = await fetch(`${config.url}/api/provision`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${readFileSync(secret, "utf8").trim()}` }, body: JSON.stringify({ name: "state" }) });
+    const provisioned = (await response.json()) as { key?: { secret: string } };
+    if (!provisioned.key) throw new Error(`The server did not provision the application: ${response.status} ${JSON.stringify(provisioned)}`);
+    key = provisioned.key.secret;
   } else if (config.path) mkdirSync(config.path, { recursive: true });
 
   const hostPort = await freePort();
@@ -118,11 +128,38 @@ export async function world(kind: Kind): Promise<World> {
       await kill(server!);
       await serverUp();
     },
+    async hostWithoutServer(how) {
+      await Promise.all([kill(server!), kill(host)]);
+      if (how === "overloaded") {
+        overloaded = createServer((_request, response) => void response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ code: "SERVICE_OVERLOADED", error: "The server is overloaded" })));
+        await new Promise<void>((resolve) => overloaded!.listen(Number(new URL(config.url!).port), "127.0.0.1", resolve));
+      }
+      host = await hostUp();
+    },
+    async serverBack() {
+      overloaded?.closeAllConnections();
+      await new Promise<void>((resolve) => (overloaded ? overloaded.close(() => resolve()) : resolve()));
+      overloaded = undefined;
+      await serverUp();
+    },
+    async restoreServer(meanwhile) {
+      const backup = (...args: string[]) => execFileSync(FELTDB_SERVER!, ["backup", ...args], { stdio: "ignore" });
+      await kill(server!);
+      backup("create", "--data", data, "--keys", join(root, "keys.json"), "--output", join(root, "backup"));
+      await serverUp();
+      await meanwhile();
+      await kill(server!);
+      backup("restore", "--archive", join(root, "backup"), "--output", join(root, "restored"));
+      data = join(root, "restored", "files", "state.log");
+      await serverUp();
+    },
     loseNextAnswer: () => void (lose = true),
     async close() {
       await Promise.all([kill(host), ...(server ? [kill(server)] : [])]);
-      network.closeAllConnections();
-      network.close();
+      for (const listening of [network, overloaded]) {
+        listening?.closeAllConnections();
+        listening?.close();
+      }
       rmSync(root, { recursive: true, force: true });
     }
   };

@@ -16,6 +16,9 @@ under its own prefix (`feltdb.…`), so an application calls the contract and ne
 operation are refused at start: the host's registration decides which one answers. `integrations.providers.read` says which
 contract operation each capability `fulfills`. Providers whose capabilities have their own prefix are not affected.
 
+`examples/durable-state` is an application and a host to start from. When a hosted provider does not start and the host gave no `log`, the
+error now says how to see the reason, which goes to the host's log only.
+
 ### iMessage (`@appport/imessage` 0.1.0, not released)
 
 New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,

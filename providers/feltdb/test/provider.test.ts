@@ -86,6 +86,43 @@ for (const kind of KINDS) {
     }));
 }
 
+test("server: a commit that is repeated while the server is away, or overloaded, is not called failed, for it may have been made", { skip: without("server") }, () =>
+  inWorld("server", async (w) => {
+    const input = { writes: [{ collection: "c", id: "r", value: { n: 1 }, when: { absent: true as const } }] };
+    const commit = () => w.direct()("state.commit", input, { idempotencyKey: "k" });
+    await commit();
+    for (const how of ["gone", "overloaded"] as const) {
+      await w.hostWithoutServer(how);
+      await assert.rejects(commit(), (error: { details?: { reason?: string } }) => {
+        assert.equal(error.details?.reason, "EFFECT_OUTCOME_UNKNOWN", how);
+        return true;
+      });
+      await w.serverBack();
+    }
+    await w.crash();
+    assert.equal(((await commit()) as { versions: unknown[] }).versions.length, 1);
+  }));
+
+test("server: after a restore from a backup, work goes on, and a version from before it is refused and never mistaken", { skip: without("server") }, () =>
+  inWorld("server", async (w) => {
+    const commit = (key: string, version: string | undefined, value: Record<string, string | number>) =>
+      w.callers.caller("state.commit", { writes: [{ collection: "c", id: "r", value, when: version === undefined ? { absent: true } : { version } }] }, { idempotencyKey: key }) as Promise<{ versions: { version: string }[] }>;
+    const stored = async () => ((await read(w.callers.caller, "state.read", { collection: "c", id: "r" })) as { record: Record_ }).record;
+    const created = (await commit("create", undefined, { n: 1 })).versions[0]!.version;
+    let lost = "";
+    await w.restoreServer(async () => {
+      lost = (await commit("lost", created, { n: "made after the backup" })).versions[0]!.version;
+      assert.equal((await stored()).version, lost);
+    });
+    assert.deepEqual((await stored()).value, { n: 1 });
+    // The restored store reaches the same number again, for another value.
+    const again = (await commit("again", (await stored()).version, { n: 2 })).versions[0]!.version;
+    assert.equal((await stored()).version, again);
+    await assert.rejects(commit("stale", lost, { n: "overwrites what it never saw" }), (error: { code?: string; details?: { reason?: string } }) => error.code === "CONFLICT" && error.details?.reason === "VERSION_MISMATCH");
+    assert.deepEqual((await stored()).value, { n: 2 });
+    await commit("next", again, { n: 3 });
+  }));
+
 test("server: a commit under way while only the server restarts is made once and answered", { skip: FELTDB_SERVER ? false : "FELTDB_SERVER_BIN is not set" }, () =>
   inWorld("server", async (w) => {
     let going = true;

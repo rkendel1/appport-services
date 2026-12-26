@@ -1127,7 +1127,9 @@ export class IntegrationService {
     return started.catch((error) => {
       // Why a hosted provider did not start is the operator's to fix: a refusal or a missing credential is said as such.
       if (!provider.definition.connections && isServiceAuthorityError(error)) throw error;
-      throw new ServiceAuthorityError('PROVIDER_ERROR', `Provider "${provider.id}" could not start`, { reason: 'provider_start_failed' });
+      // What the provider says of it goes to the host's log only: it may name addresses, and a caller can cause the start.
+      const unseen = !provider.definition.connections && !this.options.log;
+      throw new ServiceAuthorityError('PROVIDER_ERROR', `Provider "${provider.id}" could not start${unseen ? '. To see why, give createServices a log: { integrations: { log: console } }' : ''}`, { reason: 'provider_start_failed' });
     });
   }
 

@@ -1,15 +1,16 @@
 /**
  * Durable state through AppPort Services: an application asks for `org.appport.durable-state` and never learns that
  * @appport/feltdb (providers/feltdb) answers, embedded or on a FeltDB server. The host's registration is the only place
- * that says so. FELTDB_SERVER_BIN runs the server's part; without it that part is reported as skipped.
+ * that says so. FELTDB_SERVER_BIN runs the server's part, which needs @feltdb/core 0.29; without it that part is reported as skipped.
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { defineProvider, providerCapability, PROVIDER_CONTRACT_V2 } from '@appport/core';
 import { s } from '@appport/schema';
@@ -48,6 +49,24 @@ async function host(registration: Omit<IntegrationProviderRegistration, 'definit
   return { services, log, call, close: () => services.integrations!.close() };
 }
 
+/** examples/durable-state as someone runs it who installed the packages: in a folder of its own, by their names. */
+function example(name: string) {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const directory = join(scratch, name);
+  cpSync(join(root, 'examples/durable-state'), directory, { recursive: true });
+  for (const [dependency, built] of [['@appport/services', 'src/index.js'], ['@appport/feltdb', 'providers/feltdb/src/index.js']] as const) {
+    mkdirSync(join(directory, 'node_modules', dependency), { recursive: true });
+    writeFileSync(join(directory, 'node_modules', dependency, 'package.json'), JSON.stringify({ type: 'module', exports: './index.js' }));
+    const from = JSON.stringify(pathToFileURL(join(root, 'dist', built)).href);
+    writeFileSync(join(directory, 'node_modules', dependency, 'index.js'), `export * from ${from};\n${dependency === '@appport/feltdb' ? `export { default } from ${from};\n` : ''}`);
+  }
+  symlinkSync(join(root, 'node_modules/@feltdb'), join(directory, 'node_modules/@feltdb'));
+  return (env: Record<string, string> = {}) => {
+    const run = spawnSync(process.execPath, ['host.mjs'], { cwd: directory, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', timeout: 30_000 });
+    return `${run.stdout}${run.stderr}`;
+  };
+}
+
 /** The application: written to the contract, with no provider's name in it. */
 async function application(shop: Awaited<ReturnType<typeof host>>) {
   const providers = await shop.services.invoke('integrations.providers.read' as never, {} as never, { principal: shop.services.identify(ada)! }) as ProviderDescriptor[];
@@ -77,6 +96,12 @@ test('embedded: found by its contract, written, read, and there after a restart'
   const second = await host({ config });
   assert.deepEqual((await second.call(ada, 'state.read', { collection: 'orders', id: 'o-1' })).record, saved);
   await second.close();
+});
+
+test('the example saves, and a new process counts on', () => {
+  const run = example('example');
+  assert.match(run(), /^home was visited 1 times, says \.\/state$/m);
+  assert.match(run(), /^home was visited 2 times, says \.\/state$/m);
 });
 
 test('one tenant\'s records and keys are not another\'s, though both call the same provider', async () => {
@@ -138,6 +163,14 @@ test('a FeltDB server: the same application, its key from custody; a wrong key a
   assert.match(wrong.log.join('\n'), /refused the credential "key" \(AUTHENTICATION_REQUIRED\)\. Make a key with: feltdb provision/);
   assert.ok(!wrong.log.join('\n').includes('not-a-key-of-this-server'));
   await wrong.close();
+
+  const run = example('example-server');
+  assert.match(run({ FELTDB_URL: url, FELTDB_TOKEN: provisioned.key.secret }), /^home was visited 1 times, says http:/m);
+  assert.match(run({ FELTDB_URL: url, FELTDB_TOKEN: provisioned.key.secret }), /^home was visited 2 times, says http:/m);
+  assert.match(run({ FELTDB_URL: url, FELTDB_TOKEN: 'wrong' }), /refused the credential "key"/);
+  const silent = createServices({ memory: true, application: 'shop', authorizer: new TestAuthority({ allowAll: true }), servicePrincipal: { principalId: HOST }, integrations: { providers: [{ definition: feltdb, tenantId: 'acme', config: { url } }] } });
+  await assert.rejects(silent.integrations!.startProviders(), /could not start\. To see why, give createServices a log/);
+  await silent.integrations!.close();
   await stop(server);
 
   const early = await host(registration, provisioned.key.secret);
