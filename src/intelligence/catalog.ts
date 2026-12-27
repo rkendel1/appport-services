@@ -41,12 +41,12 @@ export const INTELLIGENCE_CATALOG: readonly IntelligenceProvider[] = frozen([
     endpoints: [{ id: 'default', displayName: 'Default', url: 'https://api.openai.com/v1' }],
   }),
   provider({
-    id: 'anthropic', displayName: 'Anthropic', protocol: 'anthropic', modelSelection: 'catalog', credential: 'required', customEndpoint: false, modalities: ['chat'],
+    id: 'anthropic', displayName: 'Anthropic', protocol: 'anthropic', modelSelection: 'free', credential: 'required', customEndpoint: false, modalities: ['chat'],
     models: [
-      { id: 'claude-fable-5-1', displayName: 'Claude Fable 5.1' },
-      { id: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
-      { id: 'claude-sonnet-5-5', displayName: 'Claude Sonnet 5.5' },
-      { id: 'claude-haiku-4-5-20251001', displayName: 'Claude Haiku 4.5' },
+      { id: 'claude-fable-5-2', displayName: 'Claude Fable 5.2' },
+      { id: 'claude-opus-5-6', displayName: 'Claude Opus 5.6' },
+      { id: 'claude-sonnet-5-6', displayName: 'Claude Sonnet 5.6' },
+      { id: 'claude-haiku-5-5', displayName: 'Claude Haiku 5.5' },
     ],
     endpoints: [{ id: 'default', displayName: 'Default', url: 'https://api.anthropic.com' }],
   }),

@@ -29,9 +29,20 @@ test('catalog describes known providers and includes a custom OpenAI-compatible 
   assert.equal(getIntelligenceProvider('custom')?.protocol, 'openai-compatible');
   assert.equal(getIntelligenceProvider('custom')?.credential, 'optional');
   assert.equal(getIntelligenceProvider('nope'), undefined);
-  assert.ok(findIntelligenceModel('anthropic', 'claude-opus-5-5'));
+  assert.ok(findIntelligenceModel('anthropic', 'claude-opus-5-6'));
   assert.equal(findIntelligenceModel('anthropic', 'gpt-4o'), undefined);
   assert.ok(Object.isFrozen(INTELLIGENCE_CATALOG));
+});
+
+test('anthropic accepts any provider-defined model id: a model released after this catalog is not refused', async () => {
+  assert.equal(getIntelligenceProvider('anthropic')?.modelSelection, 'free');
+  await withStack(async (stack, alice) => {
+    const ref = 'credential-ref:anthropic-new';
+    const call = (input: Record<string, unknown>) => stack.services.invoke('intelligence.write', input, { principal: alice });
+    const saved = await call({ provider: 'anthropic', model: 'claude-opus-9-9', credentialRef: ref }) as Record<string, unknown>;
+    assert.equal(saved.model, 'claude-opus-9-9');
+    await assert.rejects(call({ provider: 'anthropic', model: 'claude opus', credentialRef: ref }), /without whitespace/);
+  });
 });
 
 test('unconfigured intelligence is a normal state and resolves to nothing', async () => {
@@ -43,11 +54,10 @@ test('unconfigured intelligence is a normal state and resolves to nothing', asyn
   });
 });
 
-test('known provider: default endpoint, catalog model, required credential', async () => {
+test('known provider: default endpoint, a listed model, required credential', async () => {
   await withStack(async (stack, alice) => {
     const call = (input: Record<string, unknown>) => stack.services.invoke('intelligence.write', input, { principal: alice });
     await assert.rejects(call({ provider: 'anthropic', model: 'claude-opus-5-5' }), rejects(/requires a credential/));
-    await assert.rejects(call({ provider: 'anthropic', model: 'not-a-model', credentialRef: ref }), rejects(/not available/));
     await assert.rejects(call({ provider: 'mystery', model: 'x' }), rejects(/Unknown provider/));
     await assert.rejects(call({ provider: 'anthropic', model: '' , credentialRef: ref}), rejects(/Model is required/));
     await assert.rejects(call({ provider: 'anthropic', model: 'claude-opus-5-5', endpoint: 'https://evil.example/v1', credentialRef: ref }), rejects(/custom endpoint/));
