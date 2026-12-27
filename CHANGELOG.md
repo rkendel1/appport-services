@@ -11,6 +11,12 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
   `createTestApp({ clock: manualClock() })`) saw jobs scheduled on wall time and a retry it could not reach without
   waiting. Found by FeltKit's workflow probe (tests/probes in rkendel1/feltkit).
 
+- **Anthropic accepts any Claude model id** (`modelSelection: "free"`, as OpenAI). It used to accept only the ids its
+  catalog listed, so a model released after this package (`claude-haiku-5-5`, `claude-sonnet-5-6`) was refused until a
+  new release listed it. The id is still checked for form; Anthropic refuses an unknown one when it is called. The
+  catalog's suggestions are the current models: Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. Found by
+  FeltKit's real-provider test (rkendel1/feltkit tests/probes/GAPS.md, G-10).
+
 ## 0.27.0
 
 Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/physical` 0.2.0, `@appport/piece-appport` 0.1.0 and
