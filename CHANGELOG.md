@@ -2,6 +2,15 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
+## Unreleased
+
+- **`createServices({ now })`: the host's clock for durable work.** When a job is due, its leases, when a failed job
+  is retried, and the time `transaction()` stamps on what it stages (`tx.queueJob`, webhook deliveries,
+  notifications) follow the clock the host passes; the default is still the system clock. `JobService` and
+  `JobWorker` already took one, but `createServices` did not pass it, so a host on its own clock (FeltKit's
+  `createTestApp({ clock: manualClock() })`) saw jobs scheduled on wall time and a retry it could not reach without
+  waiting. Found by FeltKit's workflow probe (tests/probes in rkendel1/feltkit).
+
 ## 0.27.0
 
 Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/physical` 0.2.0, `@appport/piece-appport` 0.1.0 and
