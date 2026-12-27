@@ -29,6 +29,8 @@ export class TransactionContextImpl {
     private readonly gateway?: ServiceGateway,
     /** Registered endpoints for a tenant; used to validate caller-supplied endpoint ids. */
     private readonly endpoints?: (tenantId: string) => Promise<readonly WebhookEndpoint[]>,
+    /** The host's clock (createServices({ now })). */
+    private readonly now: () => Date = () => new Date(),
   ) {
     this.builder = builder;
   }
@@ -47,7 +49,7 @@ export class TransactionContextImpl {
     if (!this.gateway) throw new ServiceAuthorityError('AUTHORITY_UNAVAILABLE', 'Transactions have no AuthBoundry authority configured');
     const authorized = consumeExecutionContext(context, capability, tenantId);
     if (authorized.resource.type !== resourceType) throw new ServiceAuthorityError('DENIED', `Execution context was issued for a ${authorized.resource.type}, not a ${resourceType}`);
-    const evidence = this.gateway.evidenceFor(authorized, { service: 'transaction' }, crypto.randomUUID(), new Date().toISOString(), 'succeeded');
+    const evidence = this.gateway.evidenceFor(authorized, { service: 'transaction' }, crypto.randomUUID(), this.now().toISOString(), 'succeeded');
     this.builder.addOperation({ collection: evidenceCollectionName(), id: evidence.id, requireAbsent: true, value: { ...evidence } });
     return authorized;
   }
@@ -108,7 +110,7 @@ export class TransactionContextImpl {
 
   private addDeliveries(endpointIds: readonly string[], event: { tenantId: string; type: string; payload: unknown }, authorized: ServiceExecutionContext): void {
     const eventId = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
+    const createdAt = this.now().toISOString();
 
     for (const endpointId of endpointIds) {
       const delivery = {
@@ -186,7 +188,7 @@ export class TransactionContextImpl {
       throw new ServiceAuthorityError('INVALID_REQUEST', 'idempotencyKey must be 1 to 200 characters');
     }
     const id = input.idempotencyKey ? idempotentJobId(input.tenantId, authorized.application, input.type, input.idempotencyKey) : crypto.randomUUID();
-    const now = new Date().toISOString();
+    const now = this.now().toISOString();
     const runAt = input.runAt ?? now;
     const status = runAt <= now ? 'pending' : 'scheduled';
 
@@ -250,7 +252,7 @@ export class TransactionContextImpl {
     if (input.data !== undefined) assertNoCredentials(input.data, 'data');
     if (input.source !== undefined) assertNoCredentials(input.source, 'source');
     const id = crypto.randomUUID();
-    const now = new Date().toISOString();
+    const now = this.now().toISOString();
     const notification = {
       id,
       tenantId: input.tenantId,

@@ -196,6 +196,12 @@ export interface CreateServicesOptions extends FeltDBOptions {
   /** Outbound HTTP integrations the host trusts (`services.connectors`, `connectors.request`). */
   connectors?: readonly ConnectorDefinition[];
   /**
+   * The host's clock for durable work: when a job is due, its leases, when a failed job is retried, and the time
+   * `transaction()` stamps on what it stages. Defaults to the system clock. A host that runs on its own clock (a test
+   * harness, a simulation) passes it here so job timing follows the same time as the rest of the application.
+   */
+  now?: () => Date;
+  /**
    * Destination policy for connectors, intelligence providers and object-store calls. Trusted host
    * code only (local development, tests). Defaults to `webhookDestinationPolicy`.
    */
@@ -309,6 +315,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
     scheduleStore: new FeltDbJobScheduleStore(db),
     auditSink: new FeltDbJobAuditSink(db),
     ...(jobAuthority ? { authority: jobAuthority } : {}),
+    ...(options.now ? { now: options.now } : {}),
   });
   const scheduleService = new ScheduleService({ jobs: jobService, ...(jobAuthority ? { authority: jobAuthority } : {}) });
   integrationService?.attachJobs(jobService);
@@ -430,7 +437,7 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
      */
     async transaction<T>(callback: (tx: TransactionContextImpl) => Promise<T>): Promise<T> {
       const builder = new TransactionBuilder();
-      const context = new TransactionContextImpl(builder, gateway, (tenantId) => webhookService.listWebhookEndpoints(tenantId));
+      const context = new TransactionContextImpl(builder, gateway, (tenantId) => webhookService.listWebhookEndpoints(tenantId), options.now);
 
       // Execute callback to collect operations, then wait for queued validations
       const result = await callback(context);
