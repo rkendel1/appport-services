@@ -1,0 +1,27 @@
+{
+  "name": "@appport/cua-example",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AppPort capabilities in Cua: an AppPort provider served over MCP by @appport/mcp, used by a Cua application through @trycua/cua's own MCP client",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "host": "node host/start.mjs",
+    "device": "node host/device.mjs",
+    "example": "node cua-app/example.mjs",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@appport/authorization": "1.4.2",
+    "@appport/core": "1.17.0",
+    "@appport/mcp": "1.5.7",
+    "@appport/physical": "0.2.1",
+    "@appport/protocol": "1.9.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@trycua/cua": "0.36.8",
+    "mqtt": "5.18.1"
+  }
+}

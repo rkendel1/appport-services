@@ -746,6 +746,12 @@ See [operations](docs/integrations/OPERATIONS.md), [the provider contract](docs/
 With [the AppPort piece](integrations/activepieces/README.md). It reads what an application can do from its manifest, and
 receives its events by polling or by this package's signed webhooks.
 
+## How do I use AppPort capabilities from Cua?
+
+Over MCP, which is how [Cua](https://github.com/trycua/cua) uses anyone's tools. `@appport/mcp` serves an application's
+capabilities, and a Cua application connects with `@trycua/cua`'s `connectMcp`, or an agent run with `mcpServers`. The
+provider keeps its own permissions, agent rule and approvals. See [integrations/cua](integrations/cua/README.md).
+
 ## How do I add Google or Apple sign-in?
 
 [`@appport/identity-providers`](packages/identity-providers/README.md) verifies who signed in with Google or Apple. Your
