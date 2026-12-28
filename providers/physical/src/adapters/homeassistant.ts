@@ -75,6 +75,7 @@ export class HomeAssistantAdapter implements Adapter {
   #downSince: string | undefined;
   #version: string | undefined;
   #retry: NodeJS.Timeout | undefined;
+  #awaitingInitial: NodeJS.Timeout | undefined;
   #ping: NodeJS.Timeout | undefined;
 
   constructor(options: HomeAssistantOptions) {
@@ -166,7 +167,8 @@ export class HomeAssistantAdapter implements Adapter {
     this.#ping = setInterval(() => this.#keepalive(socket), this.#t.pingEveryMs);
     this.#ping.unref();
     this.#connectedBefore = true;
-    this.#o.sink.connected();
+    // Up once Home Assistant has said what it has: until then nothing is known of any entity on this connection.
+    this.#awaitingInitial = setTimeout(() => { if (this.#socket === socket && this.#initial) { this.#down("Home Assistant did not send the state of the entities"); socket.close(); } }, this.#t.authWithinMs);
   }
 
   #keepalive(socket: WebSocket): void {
@@ -181,6 +183,7 @@ export class HomeAssistantAdapter implements Adapter {
     this.#ready = false;
     this.#subscription = undefined;
     clearInterval(this.#ping);
+    clearTimeout(this.#awaitingInitial);
     this.#downSince ??= new Date().toISOString();
     // Whatever was in flight was sent, and nobody can say now whether it ran.
     for (const pending of this.#pending.values()) pending.reject(new Error("the connection to Home Assistant was lost"));
@@ -229,12 +232,20 @@ export class HomeAssistantAdapter implements Adapter {
     // The first event of a subscription is the state of everything at that moment, not something that happened now.
     const initial = this.#initial;
     this.#initial = false;
+    if (initial) clearTimeout(this.#awaitingInitial);
     for (const [id, c] of Object.entries(event.a ?? {})) {
       if (!this.#entities.has(id)) continue;
       const entity: Entity = { s: c.s, a: c.a ?? {}, lc: c.lc, lu: c.lu ?? c.lc, c: context({}, c.c) };
       this.#states.set(id, entity);
       const before = this.#reported.get(id);
-      this.#report(id, entity, initial && (before === undefined || before === entity.lu));
+      // State first seen, or seen again unchanged, is state; a change while disconnected is news.
+      this.#report(id, entity, before === undefined || before === entity.lu);
+    }
+    if (initial) {
+      // While Home Assistant starts, it answers before its integrations have loaded: their entities come later, as
+      // additions. Until one comes, the entity is not there, whatever was last known of it.
+      for (const id of this.#entities) if (!this.#states.has(id)) this.#o.sink.answered(id, false, "Home Assistant does not report it now");
+      this.#o.sink.connected();
     }
     for (const [id, diff] of Object.entries(event.c ?? {})) {
       const entity = this.#entities.has(id) ? this.#states.get(id) : undefined;
@@ -301,6 +312,7 @@ export class HomeAssistantAdapter implements Adapter {
   async close(): Promise<void> {
     this.#closed = true;
     clearTimeout(this.#retry);
+    clearTimeout(this.#awaitingInitial);
     clearInterval(this.#ping);
     const socket = this.#socket;
     if (!socket) return;

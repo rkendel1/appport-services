@@ -1,6 +1,6 @@
 # Home Assistant adapter for `@appport/physical`: implementation plan
 
-Status: **M0, M1 and M2 done (§20–§22). M3 and M4 not started.** December 2026.
+Status: **M0–M3 done (§20–§23). M4 (docs) not started.** December 2026.
 
 Follows `NODE_RED_HOME_ASSISTANT_INVESTIGATION.md`.
 
@@ -913,3 +913,71 @@ None blocks M1.
 - **Not run against a real Home Assistant yet.** Only the stand-in replaying real answers has been used. That is M3.
 - `manufacturer` and `model` labels: the demo devices have neither, so their presence in output is untested beyond the code path.
 - Climate, locks and the other excluded domains stay excluded (§9).
+
+---
+
+## 23. M3 results
+
+**Done.** Results:
+
+- **Against real Home Assistant in Docker:** 8/8 live tests pass on **2025.1.4** and on **2026.12.4**.
+- **On the `beta` tag:** 7/8 before the conformance assertion was corrected (below). At the time `beta` pointed at 2026.12.4, so it added no coverage of a newer release.
+- **Unit suite:** 73 pass, with the 8 live tests reported as skipped when `PHYSICAL_LIVE_HA` is unset.
+
+### 23.1 What was added
+
+| File | What it is |
+|---|---|
+| `test/support/homeassistant/container.ts` | Starts `ghcr.io/home-assistant/home-assistant:<version>` with `demo`, sets it up as an operator would (owner; non-admin `appport` with a long-lived token signed in through the login flow; label on demo entities but one light; floor; areas; devices placed; a template outlet whose availability a non-admin can switch), and offers restart, logs and admin and non-admin commands. Removes its container and configuration. |
+| `test/homeassistant-live.test.ts` | 8 tests, selected by `PHYSICAL_LIVE_HA=<version>` |
+| `.github/workflows/ci.yml` | Job `physical-homeassistant`, a matrix over 2025.1.4 and 2026.12.4 (blocking) and `beta` (`continue-on-error`) |
+
+### 23.2 Live evidence (plan §14.5 and more)
+
+| Test | What it shows against real HA |
+|---|---|
+| "a non-admin snapshot … has exactly the labelled entities, in their areas" | `readHomeAssistant` as `appport` plus `buildSnapshot`: every labelled entity and no other, no entity left out, a floor and areas (#34) |
+| "the provider runs the snapshot …" | Every configured capability is found by the start check (fields match the release). Actions: turn the light on at 40% → `sent` → a `state.reported` with brightness 102 arrives through `physical.events.read`; set the cover to 30 → its position reading reaches 30 (#35) |
+| "availability follows Home Assistant's own" | A non-admin switches `input_boolean.bridge_online` off → the outlet is `disconnected` with HA's reason, and actuation is refused `UNAVAILABLE` → back on → `connected` |
+| "what Home Assistant refuses is not delivered …" | An operator-widened bound reaches HA, which answers `invalid_format` → `NOT_DELIVERED`; the same key then works |
+| "the provider's token cannot do what an administrator can" | `config/entity_registry/update` → `unauthorized`; an admin action refused (#36) |
+| "a refused token is tried once …" | HA's own log shows exactly **one** invalid-authentication line in 5 s |
+| "providerConformance on the real configuration" | No failures. **It runs `schemas` and `declarations` only** (no `setup` for this provider), so it is declaration-level evidence; the behaviour is the other tests' (#37) |
+| "after Home Assistant restarts …" | `docker restart`; the provider reconnects, logs the gap, and an action is `sent` again |
+
+### 23.3 A defect found only against real Home Assistant, and fixed
+
+On the first live run, the restart test failed.
+
+**Cause:**
+
+- **After a restart, Home Assistant accepts WebSocket connections and subscriptions before its integrations have loaded.** Traced frames: `auth_ok`, subscription result, then an initial event of `{"a":{}}`; the entities arrive about 1.5 s later as one `a` event each.
+- The adapter had reported the connection up at `auth_ok`, so the hub went on showing each entity's **pre-restart** availability ("connected").
+- An actuation in that window was admitted, then refused by the adapter's own guard. Nothing was sent, so no harm was done, but the state shown was not true.
+
+**Fix (adapter only; no hub or contract change):**
+
+- The connection is reported up only once the initial state has arrived (with a timeout that drops the connection if it never does).
+- A configured entity absent from it is `answered(false, "Home Assistant does not report it now")`: `disconnected`, and actuation is refused `UNAVAILABLE` before anything reaches the adapter.
+- An entity seen for the first time, or again unchanged, is state, not news: `retained`, so no `state.reported`.
+
+**Evidence:**
+
+- A new unit test reproduces it with the stand-in (`loading`, `finishLoading()`): "while Home Assistant starts up, its entities are not there until it reports them …". It **fails against the M1 adapter** (checked by building the previous adapter) and passes with the fix.
+- The live restart test passes on both releases.
+- One M1 test changed meaning accordingly: an entity HA never reports is now `UNAVAILABLE` at admission, not `NOT_DELIVERED` from the adapter.
+
+This also amends §5.1: `connected()` follows the initial batch, not `auth_ok`.
+
+### 23.4 Deviations from the plan
+
+1. **Without `PHYSICAL_LIVE_HA` the live tests are skipped, visibly with the reason, instead of failing.** Otherwise `npm test` in the existing `physical-provider` job, and on any machine without Docker, would pull Home Assistant images. With the variable set and no Docker, they fail with a message.
+2. **`container.ts` repeats the setup of `capture.mjs`** (about 100 lines). The capture script is a plain `.mjs` developer tool run outside the build. Sharing would mean compiling it or loading TypeScript from it. Accepted for now.
+3. **The CI job has not run on GitHub.** The workflow triggers on pull requests and pushes to `main` only, and nothing has been pushed there. It ran locally, step for step (build, pull, run) for all three matrix entries. The YAML parses.
+
+### 23.5 Not verified
+
+- The CI job on GitHub's runners (Docker there, image pull time).
+- A real `home_assistant_error` from a device integration; the demo raises none.
+- Behaviour under HA's 4096-message close.
+- Real hardware.

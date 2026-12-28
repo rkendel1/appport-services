@@ -187,6 +187,24 @@ test("after a reconnection, what changed meanwhile is reported once with Home As
   assert.ok(h.log.some((l) => /gap from .* to .*: changes in between are not known/.test(l)));
 });
 
+test("while Home Assistant starts up, its entities are not there until it reports them, and nothing is sent to them", async () => {
+  const { ha, h } = await setup();
+  await events(h);
+  ha.loading = true;
+  ha.drop();
+  // Up again, with an empty initial state: what was known before the restart is not claimed now.
+  await until("up, loading", async () => (await state(h, "light.bed_light")).availability === "disconnected", 8000);
+  assert.equal((await state(h, "light.bed_light")).detail, "Home Assistant does not report it now");
+  await assert.rejects(actuate(h, "light.bed_light", "turn_on", {}, "k-loading"), (e: Refused) => e.code === "physical.UNAVAILABLE");
+  assert.deepEqual(ha.actions(), []);
+  const seen = (await events(h)).length;
+  ha.finishLoading();
+  await until("connected", async () => (await state(h, "light.bed_light")).availability === "connected");
+  assert.equal((await actuate(h, "light.bed_light", "turn_on", {}, "k-loaded")).status, "sent");
+  // Entities that come back unchanged are state, not news: only availability changes are events.
+  assert.ok((await events(h)).slice(seen).every((e) => e.type === "availability.changed"));
+});
+
 // ── Commands ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("an action targets the configured entity with the caller's input, and success is reported as sent", async () => {
@@ -230,7 +248,9 @@ test("any other failure, a lost connection or no answer is unknown, and is never
 
 test("nothing is sent while Home Assistant is unreachable, or for an entity it does not report", async () => {
   const { ha, h } = await setup();
-  await assert.rejects(actuate(h, "light.not_in_home_assistant", "turn_on", {}, "k-ghost"), (e: Refused) => e.code === "physical.NOT_DELIVERED" && /does not currently report/.test(e.message));
+  const ghost = await state(h, "light.not_in_home_assistant");
+  assert.deepEqual([ghost.availability, ghost.detail], ["disconnected", "Home Assistant does not report it now"]);
+  await assert.rejects(actuate(h, "light.not_in_home_assistant", "turn_on", {}, "k-ghost"), (e: Refused) => e.code === "physical.UNAVAILABLE");
   await ha.close();
   await until("unavailable", async () => (await state(h, "light.bed_light")).availability === "unavailable");
   await assert.rejects(actuate(h, "light.bed_light", "turn_on", {}, "k-down"), (e: Refused) => e.code === "physical.UNAVAILABLE");

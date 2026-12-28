@@ -40,6 +40,12 @@ export class FakeHomeAssistant {
   services: Record<string, unknown>;
   answerAction: (frame: any) => ActionAnswer = () => ({ success: true });
   answerPings = true;
+  /**
+   * Starting up, as a real Home Assistant is for a second or two after a restart: it already accepts connections and
+   * subscriptions, but its integrations have not loaded, so the initial state is empty (recorded: `{"a":{}}`, then each
+   * entity as an addition). `finishLoading()` sends the additions.
+   */
+  loading = false;
   authAttempts = 0;
   connections = 0;
   #server!: WebSocketServer;
@@ -108,7 +114,7 @@ export class FakeHomeAssistant {
         const entities = new Set<string>(frame.entity_ids ?? [...this.states.keys()]);
         this.#subscriptions.set(socket, { id: frame.id, entities });
         result({ success: true, result: null });
-        const a = Object.fromEntries([...this.states].filter(([id]) => entities.has(id)));
+        const a = this.loading ? {} : Object.fromEntries([...this.states].filter(([id]) => entities.has(id)));
         this.#send(socket, { id: frame.id, type: "event", event: { a } });
         return;
       }
@@ -139,6 +145,12 @@ export class FakeHomeAssistant {
       const covers = (ids: string[]) => ids.some((x) => entities.has(x));
       if (covers([...Object.keys(event.a ?? {}), ...Object.keys(event.c ?? {}), ...(event.r ?? [])])) this.#send(socket, { id, type: "event", event });
     }
+  }
+
+  /** The integrations have loaded: every entity arrives as an addition, one event each, as recorded. */
+  finishLoading(): void {
+    this.loading = false;
+    for (const [id, state] of this.states) this.push({ a: { [id]: state } });
   }
 
   /** A change of state now, in the form Home Assistant sends it. */
