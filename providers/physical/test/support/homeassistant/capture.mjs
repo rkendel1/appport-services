@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { redact, TOKEN_SHAPED } from "./redact.mjs";
 
 const [version, out, portArg] = process.argv.slice(2);
 if (!version || !out) {
@@ -36,8 +37,9 @@ function record(name, value) { files.set(name, value); }
 function writeAll() {
   mkdirSync(out, { recursive: true });
   for (const [name, value] of files) {
-    const text = JSON.stringify(value, null, 2) + "\n";
+    const text = JSON.stringify(redact(value), null, 2) + "\n";
     for (const secret of secrets) if (secret && text.includes(secret)) throw new Error(`${name} would contain a credential; nothing written`);
+    if (TOKEN_SHAPED.test(text)) throw new Error(`${name} still holds a token-shaped value; nothing written`);
     writeFileSync(join(out, `${name}.json`), text);
   }
   log(`wrote ${files.size} files to ${out}`);

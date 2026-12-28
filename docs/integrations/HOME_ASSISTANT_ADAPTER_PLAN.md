@@ -757,7 +757,14 @@ Fixtures are in `providers/physical/test/fixtures/homeassistant/{2025.1.4,2026.1
 8. **Exposure is widely readable.** `options.conversation.should_expose` is present on 66 of 69 (2025.1.4) and 90 of 93 (2026.12.4) registry entries as seen by the non-admin. That confirms the §1.4 correction. Labels stay the selector.
 9. **`entity_registry_updated`** reaches a non-admin as `{action, entity_id, changes}`. In 2025.1.4 `changes` holds **old** values (`{"name": null}`); in 2026.12.4 it holds **new** ones (`{"name": "Reading light"}`). M5 must treat the event only as "re-read the registry", never read values from it.
 10. **Sensor values are strings** (`"15.6"`, `"100"`). §5.1's numeric `value` is needed.
-11. **No `lock` in the demo** of either version. The excluded-domain tests (§14.4, test 27) use `climate`, `valve` or `alarm_control_panel` instead.
+11. **State can carry credentials.**
+    - Camera and image entities expose a rotating `access_token` attribute.
+    - Their `entity_picture` holds `?token=…` (`states.json`, both versions; redacted in the fixtures).
+    - The hub reads only declared property paths, so these never leave the provider through `physical.*`.
+    - The snapshot must still **refuse** to declare a property whose path is `attributes.access_token` or `attributes.entity_picture`.
+    - Camera, image and media domains are excluded anyway (§9).
+    - Added to M2, with a test.
+12. **No `lock` in the demo** of either version. The excluded-domain tests (§14.4, test 27) use `climate`, `valve` or `alarm_control_panel` instead.
 
 ### 20.3 Amended scope of M1, in addition to §5
 

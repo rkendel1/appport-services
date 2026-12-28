@@ -444,8 +444,8 @@
         "entity_id": "camera.demo_camera",
         "state": "streaming",
         "attributes": {
-          "access_token": "8cbcfdc44f5869d978827118a2191475db01c335ac5f6aff93b9acbd1a01b23b",
-          "entity_picture": "/api/camera_proxy/camera.demo_camera?token=8cbcfdc44f5869d978827118a2191475db01c335ac5f6aff93b9acbd1a01b23b",
+          "access_token": "<redacted>",
+          "entity_picture": "/api/camera_proxy/camera.demo_camera?token=<redacted>",
           "friendly_name": "Demo camera",
           "supported_features": 3
         },
@@ -462,8 +462,8 @@
         "entity_id": "camera.demo_camera_png",
         "state": "streaming",
         "attributes": {
-          "access_token": "1e976f86890175d854ae2b85c27841cd87717132b6c3151f649b4074cc068962",
-          "entity_picture": "/api/camera_proxy/camera.demo_camera_png?token=1e976f86890175d854ae2b85c27841cd87717132b6c3151f649b4074cc068962",
+          "access_token": "<redacted>",
+          "entity_picture": "/api/camera_proxy/camera.demo_camera_png?token=<redacted>",
           "friendly_name": "Demo camera png",
           "supported_features": 3
         },
@@ -480,8 +480,8 @@
         "entity_id": "camera.demo_camera_without_stream",
         "state": "streaming",
         "attributes": {
-          "access_token": "28855491c6e253fe3e0e3ca4f20367043af5169104e0a72a5838f5ba607bb537",
-          "entity_picture": "/api/camera_proxy/camera.demo_camera_without_stream?token=28855491c6e253fe3e0e3ca4f20367043af5169104e0a72a5838f5ba607bb537",
+          "access_token": "<redacted>",
+          "entity_picture": "/api/camera_proxy/camera.demo_camera_without_stream?token=<redacted>",
           "friendly_name": "Demo camera without stream",
           "supported_features": 1
         },
@@ -1451,7 +1451,7 @@
           "app_name": "YouTube",
           "sound_mode": "Music",
           "shuffle": false,
-          "entity_picture": "/api/media_player_proxy/media_player.living_room?token=850d28d220f2ee324c57bc152e570876829678ebd68dc2f5cba9a15b535f7b33&cache=bc2ffb49c4f67034",
+          "entity_picture": "/api/media_player_proxy/media_player.living_room?token=<redacted>&cache=bc2ffb49c4f67034",
           "friendly_name": "Living Room",
           "supported_features": 119695
         },
@@ -1483,7 +1483,7 @@
           "app_name": "YouTube",
           "sound_mode": "Music",
           "shuffle": false,
-          "entity_picture": "/api/media_player_proxy/media_player.bedroom?token=b2df6ddb4e0ce27860790cd9a5e02ed312193f30d7aa343dd54d27ad002ef311&cache=e4513ed94ec89151",
+          "entity_picture": "/api/media_player_proxy/media_player.bedroom?token=<redacted>&cache=e4513ed94ec89151",
           "friendly_name": "Bedroom",
           "supported_features": 119695
         },
@@ -1517,7 +1517,7 @@
           "sound_mode": "Music",
           "shuffle": false,
           "repeat": "off",
-          "entity_picture": "/api/media_player_proxy/media_player.walkman?token=900450d92b21342aa1cdf62c3f43ba6a642bfdf470f36b2374c8e9b1712b50a1&cache=62c0c516acbc53a9",
+          "entity_picture": "/api/media_player_proxy/media_player.walkman?token=<redacted>&cache=62c0c516acbc53a9",
           "friendly_name": "Walkman",
           "supported_features": 914877
         },
@@ -1551,7 +1551,7 @@
           "sound_mode": "Music",
           "shuffle": false,
           "repeat": "off",
-          "entity_picture": "/api/media_player_proxy/media_player.kitchen?token=edf1ede3bc169fe28f2b144f3f4dfbdc6aa605863fb2773e7cb6ba2b69051d22&cache=62c0c516acbc53a9",
+          "entity_picture": "/api/media_player_proxy/media_player.kitchen?token=<redacted>&cache=62c0c516acbc53a9",
           "friendly_name": "Kitchen",
           "supported_features": 914877
         },
@@ -1590,7 +1590,7 @@
           "sound_mode": "Music",
           "shuffle": false,
           "device_class": "tv",
-          "entity_picture": "/api/media_player_proxy/media_player.lounge_room?token=729d5045e94dbd320a352afb1dfe25ab89fc6f87f2c1c42aa5a0018af088f88b&cache=cb9d84451faf9351",
+          "entity_picture": "/api/media_player_proxy/media_player.lounge_room?token=<redacted>&cache=cb9d84451faf9351",
           "friendly_name": "Lounge room",
           "supported_features": 121265
         },

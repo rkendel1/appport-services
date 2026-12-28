@@ -56,7 +56,10 @@ The owner's socket stays open only to cause changes during recording:
 
 ## What is not in them
 
-- **No credential.** The script refuses to write a file containing any token it handled.
+- **No credential.** Two layers protect this:
+  - The script refuses to write a file containing any token it handled.
+  - `redact.mjs` replaces credential-shaped values HA itself puts in state: a camera's `access_token` attribute, and `?token=` in an `entity_picture`. The script refuses a file that still holds one.
+  - The first commit of these fixtures (`6e4b01d`) still carried those camera proxy tokens. They came from a container that was deleted after capture, rotate every few minutes, and granted access only to that container's demo camera images.
 - **No availability change from 2025.1.4.** Its template integration does not accept the modern template `switch` the script declares. The frame format is the ordinary state diff, so the 2026.12.4 frames serve both versions.
 - **No `lock`.** The demo integration has none in either version. Excluded-domain tests use `climate`, `valve` or `alarm_control_panel`, which it has.
 - **No `home_assistant_error` from a device.** The demo raises none. The only `home_assistant_error` recorded is HA refusing a non-admin an admin service (`errors.adminService`).
