@@ -76,6 +76,8 @@ file of operator configuration differs. What it does with this is §8.
 | Resource registration, listing, stable identity, tenants | tested | `test/contract.test.ts` |
 | MQTT 5: readings, events, commands, late answers, reconnect, TLS, refusals | tested, real Mosquitto | `test/mqtt.test.ts` |
 | HTTP: polling, commands, gateway-pushed events | tested, simulator | `test/http.test.ts` |
+| Home Assistant: state, availability, actions, refusals, unknown outcomes, reconnection, a refused token tried once | tested against real Home Assistant 2025.1.4 and 2026.12.4 in Docker, and against a stand-in replaying their recorded frames | `test/homeassistant-live.test.ts`, `test/homeassistant.test.ts` |
+| Home Assistant snapshot: labelled entities to configuration, the operator's decisions kept | tested on recorded answers, and against real Home Assistant | `test/homeassistant-snapshot.test.ts`, `test/homeassistant-live.test.ts` |
 | QR and NFC identifiers | tested; a QR image is generated and decoded | `test/identity.test.ts`, `examples/facility/tests/assets.test.mjs` |
 | NFC reading by a phone | not tested: identifiers only, no reader code | — |
 | GS1 codes | parsing tested | `test/identity.test.ts` |
@@ -97,6 +99,17 @@ file of operator configuration differs. What it does with this is §8.
    the application's own code.
 
 ## 7. Other protocols
+
+**Home Assistant is implemented** (0.3.0, adapter `homeassistant`):
+
+- It is a WebSocket client as a non-admin user, plus a snapshot that writes configuration from labelled entities.
+- That brings in what Home Assistant already connects, Zigbee, Z-Wave and Matter among them, without an adapter per
+  protocol.
+- What it cannot say:
+  - Home Assistant confirms that it handled an action, not that the device did it, so `sent` is the most that is
+    known.
+  - It replays nothing after a disconnection.
+- See the README and `docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md` (§20–§23 for what was observed and tested).
 
 Nothing below is implemented or tested. It is a judgement of fit, to be checked against each project's own documentation before work starts.
 

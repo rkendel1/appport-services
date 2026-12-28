@@ -1,6 +1,6 @@
 # Home Assistant adapter for `@appport/physical`: implementation plan
 
-Status: **M0–M3 done (§20–§23). M4 (docs) not started.** December 2026.
+Status: **M0–M4 done (§20–§24). M5 and M6 are later work, not started.** December 2026.
 
 Follows `NODE_RED_HOME_ASSISTANT_INVESTIGATION.md`.
 
@@ -981,3 +981,31 @@ This also amends §5.1: `connected()` follows the initial batch, not `auth_ok`.
 - A real `home_assistant_error` from a device integration; the demo raises none.
 - Behaviour under HA's 4096-message close.
 - Real hardware.
+
+---
+
+## 24. M4 results
+
+**Done:** documentation only, with no code change.
+
+| File | Change |
+|---|---|
+| `providers/physical/README.md` | A **Home Assistant** section. It covers when to use Home Assistant's own MCP server instead; setup in Home Assistant (non-admin user, local-only, token, label); the snapshot command and library, its exit codes, and what a re-run keeps; hosting (composition, custody, FeltKit); what is offered and excluded; what `sent`, `NOT_DELIVERED`, `UNAVAILABLE` and unknown mean; events as a current-state stream with gaps said; and the boundary (the token is not it; the host must mark agents; no retry after a refused token; `https`; credentials in state). The temporary pointer to this plan is removed. The configuration table names Home Assistant's credential. Limits and Tests gained Home Assistant entries. |
+| `docs/integrations/PHYSICAL_CONNECTIVITY.md` | The §5 inventory gains the adapter and the snapshot, with their evidence. §7 states that Home Assistant is implemented, and what it cannot say. |
+| rkendel1/appport `spec/resources-1.md` | The "Implementation" line names the three adapters. Documentation only; **no spec change**. |
+
+Not done:
+
+- **`examples/home`** was optional and is not built. The live tests already exercise a host with a snapshot of a real Home Assistant.
+- **The Home Assistant UI paths in the README** (Settings → People → Users with Advanced mode; profile → Security for tokens) are written from Home Assistant's documented UI and **were not clicked through here**. The live setup uses the equivalent WebSocket and HTTP APIs.
+
+### 24.1 State of the work
+
+M0–M4 are on branch `claude/kind-rubin-jm58jl` of both repositories. No pull request has been opened, so the `physical-homeassistant` CI job has not run on GitHub.
+
+Later work, per §18:
+
+- **M5:** runtime drift visibility through `physical.discovery.list`.
+- **M6:** `completed` from context-matched state.
+
+The Node-RED consumer node (§19) is a recommendation only.

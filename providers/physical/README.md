@@ -11,21 +11,8 @@ manager, stores nothing, and holds no application state.
 **What it speaks:** MQTT 5, HTTP/JSON, and Home Assistant's WebSocket API, as a user who is not an administrator.
 QR codes and NFC tags identify things (`@appport/physical/identity`); they connect nothing. No other protocol is supported.
 
-The Home Assistant adapter is new in 0.3.0. Its connection takes `protocol: "homeassistant"`, the base URL, and a
-credential holding the user's access token. Each resource names its entity in `state` (e.g. `light.kitchen`), and
-each capability names an action of that entity's domain in `target` (e.g. `light.turn_on`) with `format: "input"`.
-Home Assistant confirms that it handled an action, not that the device did it, so a success is `sent`.
-
-You don't write that configuration by hand. Put a label on the entities in Home Assistant, then run:
-
-```bash
-HA_TOKEN=… npx appport-physical homeassistant snapshot --url https://ha.example:8123 --label AppPort \
-  --connection home --credential connection-1 --previous physical.home.json --out physical.home.json
-```
-
-It writes the configuration for review and commit, and reports what it left out and why. No actuation is open to AI
-agents until you set `agents: true` on it, and a later snapshot keeps that decision. Setup and the security boundary
-are described in [the plan](../../docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md) until this README covers them.
+Home Assistant, with everything it already connects (Zigbee, Z-Wave, Matter, cloud devices), comes in through
+[its own section](#home-assistant).
 
 ## In a FeltKit application
 
@@ -109,7 +96,7 @@ const plant = {
 
 | | |
 |---|---|
-| `connections.*.credential` | `connection-1` … `connection-4`, mapped to the host's custody. MQTT: `username:password`. HTTP: the whole `Authorization` value |
+| `connections.*.credential` | `connection-1` … `connection-4`, mapped to the host's custody. MQTT: `username:password`. HTTP: the whole `Authorization` value. Home Assistant: the access token of a user who is not an administrator, bare |
 | `clientId` (MQTT) | names the durable session: one per deployment, and never two running processes |
 | `pollSeconds`, `submitters` (HTTP) | how often `state` is read; which principals may push events |
 | `discovery` | a topic filter or path where devices announce themselves. They are listed for an operator (`physical.discovery.list`) and become nothing by it |
@@ -122,6 +109,177 @@ const plant = {
 
 Anything ambiguous stops the start: two resources on one topic, a wildcard, an input that allows undeclared fields, a
 schema keyword that would not be enforced, an unencrypted address beyond loopback (`allowInsecure` permits one).
+
+## Home Assistant
+
+The adapter connects to Home Assistant's WebSocket API as a user who is **not** an administrator. Home Assistant's
+entities then become resources like any other: a light, a cover or a sensor is found, read, heard from and asked to act
+through the same `physical.*` capabilities as an MQTT pump.
+
+Home Assistant has an MCP server of its own, and for talking to your house from a chat client that is the simpler
+choice. Use this adapter for what that server does not do:
+
+- events to applications and agents;
+- authority for each capability and resource, with actuation closed to agents unless you open it;
+- outcomes that never invite a blind retry;
+- one contract shared with your other devices.
+
+Supported: Home Assistant **2025.1 and later**. It is tested against real 2025.1.4 and 2026.12.4 in Docker. It needs
+no add-on, no custom integration and no change to Home Assistant.
+
+### 1. In Home Assistant, once
+
+1. **Create the user.** Settings → People → Users (turn on Advanced mode in your profile to see it). Add a user, for
+   example `appport`.
+   - Leave **Administrator** off.
+   - Turn **Can only log in from the local network** on if the provider runs there.
+2. **Create its token.** Sign in as that user, open its profile, go to Security, and create a long-lived access token.
+   Keep it for the host's custody (step 3).
+3. **Label what may be reached.** Create a label, for example *AppPort*, and put it on each entity an application or
+   agent may see. Only an administrator can label, so this decision stays with the house's owner.
+   - Nothing unlabelled is ever configured.
+   - Entities without a unique id cannot carry labels, and so cannot be selected.
+
+### 2. Write the configuration
+
+```bash
+HA_TOKEN=… npx appport-physical homeassistant snapshot --url https://ha.example:8123 --label AppPort \
+  --connection home --credential connection-1 --previous physical.home.json --out physical.home.json
+```
+
+**What the command does:**
+
+- It reads Home Assistant as that user and writes configuration for the labelled entities. It places them in their
+  areas and floors (as `space.area` and `space.floor` resources).
+- It gives each entity the capabilities its features allow, with input schemas from Home Assistant's own description
+  of each action.
+- The report goes to stderr. It lists what was added, removed, renamed or changed since `--previous`, and what was
+  left out and why.
+
+**How to run it:**
+
+- The token is read from `HA_TOKEN`, or from stdin. It is never taken as an argument, because other users of the
+  machine could see it. `--credential` names the custody slot the host will hold it in.
+- Exit codes:
+  - `0` written (with `--previous`, nothing differs);
+  - `3` written and something differs, which suits a scheduled drift check;
+  - `1` failed;
+  - `2` usage.
+- Add `--allow-insecure` for a plain `http://` address that is not loopback.
+- Add `--language` to change the language Home Assistant uses for names and descriptions.
+
+Then **review the file and commit it.** The committed file is the grant: the provider subscribes to and acts on exactly
+what it names. In review:
+
+- **Set `agents: true`** on each actuation an AI agent may perform. The snapshot never does, and without it agents are
+  refused.
+- Add `requires` for permissions beyond `physical.actuate` (for example `home.lights.operate`), or a `tenant`.
+
+Re-run the snapshot after you change labels, add devices or upgrade Home Assistant. Each release can rename an
+action's fields, and the provider says at start when the configuration no longer matches.
+
+**What a re-run keeps and replaces:**
+
+- It keeps your decisions: `agents`, `requires`, `timeoutSeconds`, `tenant`, `reportEverySeconds`, `staleAfterSeconds`,
+  `description` and `identifiers`. They follow an entity through a rename.
+- It does not keep a capability you deleted by hand: that one comes back, and shows in the report and the diff.
+- To withhold an entity, remove its label.
+
+The same is available as a library:
+
+```ts
+import { buildSnapshot, readHomeAssistant } from "@appport/physical/homeassistant";
+
+const { config, report } = buildSnapshot(await readHomeAssistant({ url, token }), { url, label: "AppPort", connection: "home", credential: "connection-1" });
+```
+
+### 3. Host it
+
+The file is ordinary physical configuration. Load it beside any other, and give the host the token as the
+connection's credential. The bare token, not `Bearer …`.
+
+```ts
+import home from "./physical.home.json" with { type: "json" };
+
+export const config = { connections: { ...plant.connections, ...home.connections }, resources: [...plant.resources, ...home.resources] };
+```
+
+Under FeltKit, name the custody slot in the provider (`credentials: { "connection-1": "home" }`), then:
+
+```bash
+feltkit credential set home          # paste the token. Production: FELTKIT_CREDENTIAL_HOME
+```
+
+### What is offered
+
+| Home Assistant | Resource `type` | Capabilities (`target`) | Properties |
+|---|---|---|---|
+| `light` | `device.light` | `turn_on` (`brightness_pct`, colour temperature, `rgb_color`, `transition`, as the light supports), `turn_off` | `state`, `brightness`, `colorTempKelvin` |
+| `switch` | `device.switch[.<class>]` | `turn_on`, `turn_off` | `state` |
+| `fan` | `device.fan` | `turn_on`, `turn_off`, `set_percentage` (if it has speeds) | `state`, `percentage` |
+| `cover` | `device.cover[.<class>]` | `open_cover`, `close_cover`, `stop_cover`, `set_cover_position`, as it supports | `state`, `position` |
+| `sensor` | `sensor.<class>` | — | `value` (a number, with Home Assistant's unit) or `state` |
+| `binary_sensor` | `sensor.binary[.<class>]` | — | `state` |
+
+Every capability is an `actuation`.
+
+**Not offered, even when labelled** (the report says so for each):
+
+- locks, alarm panels, sirens and valves;
+- water heaters and climate;
+- cameras and media players;
+- scripts, automations, scenes and buttons, because what one does cannot be told from its description.
+
+Configuration refuses a capability that names an action of another domain, or an input that could choose the target
+(`entity_id`, `area_id` and the like). Home Assistant answers success to both and does nothing, or acts on what the
+caller named.
+
+### What a result means
+
+- `sent`: Home Assistant handled the action.
+  - It is **not** a confirmation that the device did it: Home Assistant answers success even for an entity that does
+    not exist.
+  - Watch the resource's `state.reported` events, or its state, for the effect.
+- `physical.NOT_DELIVERED`: Home Assistant refused before running anything (`not_found`, `invalid_format`,
+  `service_validation_error`). The same idempotency key may try again.
+- `physical.UNAVAILABLE`: nothing was sent. Home Assistant cannot be reached, it reports the entity unavailable, or it
+  does not report the entity at all, as it does not for a second or two while it starts.
+- **Unknown** (`EFFECT_OUTCOME_UNKNOWN`): any other failure, a lost connection after sending, or no answer within the
+  capability's `timeoutSeconds`.
+  - The action may have run, and it is **never sent again**, under any key.
+  - Home Assistant has no idempotency of its own and cannot be told which call a command is. A repeat with a new key is
+    a new act.
+
+### Events
+
+- **State arrives as Home Assistant pushes it.** Readings change at once; a `state.reported` event is offered at most
+  every `reportEverySeconds`, with Home Assistant's own time.
+- **Availability** follows Home Assistant's own (`availability.changed`).
+- **This is a stream of current state, not a history.**
+  - Home Assistant replays nothing to a client that was disconnected.
+  - After a reconnection, an entity that changed meanwhile is reported once with its current value. The log says
+    `gap from … to …`, and `physical.health` counts reconnections.
+  - The path between is in Home Assistant's own history.
+
+### The boundary
+
+- **The token is not the boundary for agents.** A user who is not an administrator can still act on every entity in
+  Home Assistant. What an agent can reach is decided by three things:
+  - the committed configuration;
+  - the host's permissions;
+  - `agents`.
+
+  Keep the token in the host's custody only. It never appears in the provider's logs, health, state, events or
+  errors. For a read-only use, configure no capabilities.
+- **The agent rule relies on the host marking agent principals** (`attributes.agent: true`, or FeltKit's agent type).
+  FeltKit does. A host that does not voids the rule.
+- **A refused token is not tried again until the provider restarts.** Home Assistant counts each refused login toward
+  banning the address.
+- **Use `https://`.** Over plain `http://` on a LAN (`allowInsecure`) the token crosses the network in the clear.
+  - A custom certificate authority cannot be configured for this adapter (no `ca`).
+  - Use a publicly trusted certificate, or `NODE_EXTRA_CA_CERTS`.
+- **Credentials in state are never configured.** Home Assistant puts some in entity state (a camera's
+  `access_token`, `?token=` in an `entity_picture`); the snapshot never declares such attributes.
 
 ## Capabilities
 
@@ -225,6 +383,10 @@ invocation id. Never a credential, and never the content of a message.
   those of MQTT QoS 0, are lost if the process stops before you take them; those over the bound are counted in `dropped`.
 - One process per `clientId`: this does not run on several instances at once.
 - Rotating a credential needs a restart.
+- Home Assistant: the domains in [What is offered](#what-is-offered) only.
+  - No resource-declared events, `read` capabilities or responses from actions.
+  - Entities only reach the configuration through the snapshot and a label.
+  - The start check is logged, not shown in `physical.health`.
 
 ## Tests
 
@@ -234,3 +396,15 @@ npm ci && npm test        # needs mosquitto: apt-get install mosquitto, or brew 
 
 A real Mosquitto broker with accounts, access rules and TLS, a device with an MQTT client of its own, and an HTTP gateway
 simulator. No physical hardware has been tested.
+
+**Home Assistant:**
+
+- `npm test` runs the adapter and the snapshot against a stand-in that replays what real Home Assistant 2025.1.4 and
+  2026.12.4 sent (`test/fixtures/homeassistant`, recorded by `test/support/homeassistant/capture.mjs`).
+- Against a real one in Docker:
+
+  ```bash
+  npm run build && PHYSICAL_LIVE_HA=2026.12.4 node --test dist/test/homeassistant-live.test.js
+  ```
+
+  Without `PHYSICAL_LIVE_HA` those tests are reported as skipped.
