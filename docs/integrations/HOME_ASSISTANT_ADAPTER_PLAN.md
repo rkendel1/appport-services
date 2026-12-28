@@ -1,6 +1,6 @@
 # Home Assistant adapter for `@appport/physical`: implementation plan
 
-Status: **M0 and M1 done (§20, §21). M2–M4 not started.** December 2026.
+Status: **M0, M1 and M2 done (§20–§22). M3 and M4 not started.** December 2026.
 
 Follows `NODE_RED_HOME_ASSISTANT_INVESTIGATION.md`.
 
@@ -851,3 +851,65 @@ None blocks M1.
 - The snapshot (M2), the live HA job (M3) and the docs (M4).
 - M5/M6.
 - No README section on setup and the security boundary yet. The README points to this plan meanwhile.
+
+---
+
+## 22. M2 results
+
+**Done.** The suite is **72/72**: 60 before, plus 12 snapshot tests. They run on the M0 fixtures of both releases, and through the stand-in for the reading and command-line parts.
+
+### 22.1 What was added
+
+| File | What it is |
+|---|---|
+| `src/homeassistant/selectors.ts` | Translates selectors to JSON Schema (§8.3): `number` (integer unless `step` is fractional; 2025.1 has no `step`), `boolean`, `select` (single, fixed options), `color_temp` (kelvin, bounded by the **entity's** own range), `color_rgb`. Everything else is a stated skip. |
+| `src/homeassistant/snapshot.ts` | `buildSnapshot(data, options)`, pure. It holds the domain table (§9), field allowlists naming both spellings (`kelvin` and `color_temp_kelvin`), target and field feature filters, section flattening, names from translations (falling back to `get_services`, then a fixed sentence), areas and floors as `space.*` resources, and the report. The output is validated by `physical.configuration` and `compile()` before it is returned. |
+| `src/homeassistant/read.ts` | `readHomeAssistant`: one non-admin WebSocket connection reads the eight answers the snapshot needs. A refused token is not retried. |
+| `src/homeassistant/index.ts` | The `@appport/physical/homeassistant` export |
+| `src/cli.ts` | The `appport-physical homeassistant snapshot` binary (§6). The token is taken from `HA_TOKEN` or stdin; `--token` is refused, and so is a `--credential` that is not a custody slot name. Configuration goes to stdout or `--out`, the report to stderr. Exit codes: 0, or 3 when something differs from `--previous`, 1 on failure, 2 for usage. |
+| `test/homeassistant-snapshot.test.ts` | 12 tests (below) |
+| `test/support/homeassistant/server.ts` | Also answers the snapshot's reads, from the fixtures |
+| `package.json` | `exports["./homeassistant"]`, `bin.appport-physical`, keyword `home-assistant` |
+| `README.md` | How to run the snapshot |
+
+### 22.2 Evidence (plan §14.4 and §20.4)
+
+| Plan item | Test |
+|---|---|
+| #26 only labelled entities; disabled, stateless and registry-less entities said | "exactly the labelled entities …", "labelled entities that cannot be offered …" |
+| #27 an excluded domain is reported (`climate`, since the demo has no `lock`) | "labelled entities that cannot be offered …" |
+| #28 capabilities follow features and colour modes | "capabilities and properties follow what each entity supports" (garage door 3 → open and close only; preset-only fan → no speed; RGBWW light → no colour temperature) |
+| #29 selector table; unknown required field skips the capability | "selectors become schemas …", "a required field that cannot be expressed …" |
+| #30 areas and floors, locations resolve, `compile()` | "exactly the labelled entities …" (including the entity's own area beating its device's) |
+| #31 renames by registry id | "a new snapshot keeps the operator's decisions …" |
+| #32 deterministic, no token | "the same answers give the same bytes …", the command test |
+| #33 `agents` never set | "the same answers give the same bytes …" |
+| §20.4 names from translations; sections; both spellings | "fields keep the name the release gives them …" |
+| §20.4 typed names reported | "typed names the host would have refused are reported" |
+| §20.2.11 credential-carrying attributes never declared | "the same answers give the same bytes …" (and a refusal in `buildSnapshot`) |
+| End to end: read → snapshot → adapter → actuate | "the snapshot, read from Home Assistant, is what the adapter then runs" |
+
+### 22.3 Decisions made in M2 that the plan did not state
+
+1. **A new snapshot keeps the operator's decisions.**
+   - Per capability: `agents`, `requires` and `timeoutSeconds`.
+   - Per resource: `tenant`, `reportEverySeconds`, `staleAfterSeconds`, `description` and `identifiers`.
+   - They are matched by HA registry id, so a decision follows an entity through a rename.
+   - Without this, a routine re-snapshot would silently revoke `agents: true`, or reset a tenant.
+   - Kept decisions are not reported as changes.
+2. **What a new snapshot does not keep: a capability the operator deleted by hand reappears.**
+   - It shows in the `changed` list and in `git diff`.
+   - A durable way to withhold one capability would need a field in configuration, which is not added without a need.
+   - Removing the label is the supported way to withhold an entity.
+3. **Sensors.**
+   - A sensor with `state_class`, a unit, or a numeric state gets `value` as a number with Home Assistant's unit verbatim (`°C`, not UCUM).
+   - An `enum` sensor with `options` gets `state` with that enum.
+   - Others get `state` as a string.
+4. **Names come from `friendly_name`.** That is Home Assistant's own composition of device and entity name. 2026.12's registry list no longer carries `has_entity_name`, so composing it ourselves would be guesswork.
+5. **Language** defaults to English (`--language` to change it).
+
+### 22.4 Not done, and not verified
+
+- **Not run against a real Home Assistant yet.** Only the stand-in replaying real answers has been used. That is M3.
+- `manufacturer` and `model` labels: the demo devices have neither, so their presence in output is untested beyond the code path.
+- Climate, locks and the other excluded domains stay excluded (§9).

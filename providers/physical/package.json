@@ -28,7 +28,14 @@
       "types": "./dist/src/contract.d.ts",
       "import": "./dist/src/contract.js"
     },
+    "./homeassistant": {
+      "types": "./dist/src/homeassistant/index.d.ts",
+      "import": "./dist/src/homeassistant/index.js"
+    },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "appport-physical": "./dist/src/cli.js"
   },
   "files": [
     "dist/src",
@@ -47,6 +54,7 @@
     "appport",
     "provider",
     "mqtt",
+    "home-assistant",
     "devices",
     "equipment",
     "qr",

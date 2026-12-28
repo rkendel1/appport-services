@@ -14,9 +14,18 @@ QR codes and NFC tags identify things (`@appport/physical/identity`); they conne
 The Home Assistant adapter is new in 0.3.0. Its connection takes `protocol: "homeassistant"`, the base URL, and a
 credential holding the user's access token. Each resource names its entity in `state` (e.g. `light.kitchen`), and
 each capability names an action of that entity's domain in `target` (e.g. `light.turn_on`) with `format: "input"`.
-Home Assistant confirms that it handled an action, not that the device did it, so a success is `sent`. Setup, the
-snapshot that writes this configuration, and the security boundary are described in
-[the plan](../../docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md) until this README covers them.
+Home Assistant confirms that it handled an action, not that the device did it, so a success is `sent`.
+
+You don't write that configuration by hand. Put a label on the entities in Home Assistant, then run:
+
+```bash
+HA_TOKEN=… npx appport-physical homeassistant snapshot --url https://ha.example:8123 --label AppPort \
+  --connection home --credential connection-1 --previous physical.home.json --out physical.home.json
+```
+
+It writes the configuration for review and commit, and reports what it left out and why. No actuation is open to AI
+agents until you set `agents: true` on it, and a later snapshot keeps that decision. Setup and the security boundary
+are described in [the plan](../../docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md) until this README covers them.
 
 ## In a FeltKit application
 

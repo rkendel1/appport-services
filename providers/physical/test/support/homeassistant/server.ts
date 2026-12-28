@@ -23,6 +23,11 @@ function compress(state: any): any {
   return { s: state.state, a: state.attributes, c, lc, ...(lu !== lc ? { lu } : {}) };
 }
 
+const READS: Record<string, string> = {
+  get_states: "states", "config/label_registry/list": "label-registry", "config/entity_registry/list": "entity-registry", "config/device_registry/list": "device-registry",
+  "config/area_registry/list": "area-registry", "config/floor_registry/list": "floor-registry", "frontend/get_translations": "translations-services"
+};
+
 /** What a `call_service` gets: a result frame's body, or `close` to drop the connection, or `silent` to never answer. */
 export type ActionAnswer = { success: true } | { success: false; error: { code: string; message: string } } | "close" | "silent";
 
@@ -90,6 +95,15 @@ export class FakeHomeAssistant {
         return;
       case "get_services":
         return result({ success: true, result: this.services });
+      case "get_states":
+      case "config/label_registry/list":
+      case "config/entity_registry/list":
+      case "config/device_registry/list":
+      case "config/area_registry/list":
+      case "config/floor_registry/list":
+      case "frontend/get_translations":
+        // What the snapshot reads, as the recorded Home Assistant answered it.
+        return result({ success: true, result: fixture(this.version, READS[frame.type]!).result.result });
       case "subscribe_entities": {
         const entities = new Set<string>(frame.entity_ids ?? [...this.states.keys()]);
         this.#subscriptions.set(socket, { id: frame.id, entities });
