@@ -1,0 +1,10 @@
+{
+  "request": {
+    "id": 9,
+    "type": "ping"
+  },
+  "result": {
+    "id": 9,
+    "type": "pong"
+  }
+}

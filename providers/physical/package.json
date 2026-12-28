@@ -1,7 +1,7 @@
 {
   "name": "@appport/physical",
-  "version": "0.2.1",
-  "description": "Physical resources (devices, equipment, spaces, assets) as an AppPort provider: one protocol-independent capability model over MQTT and HTTP adapters, and QR/NFC identification",
+  "version": "0.3.0",
+  "description": "Physical resources (devices, equipment, spaces, assets) as an AppPort provider: one protocol-independent capability model over MQTT, HTTP and Home Assistant adapters, and QR/NFC identification",
   "type": "module",
   "exports": {
     ".": {
@@ -28,7 +28,14 @@
       "types": "./dist/src/contract.d.ts",
       "import": "./dist/src/contract.js"
     },
+    "./homeassistant": {
+      "types": "./dist/src/homeassistant/index.d.ts",
+      "import": "./dist/src/homeassistant/index.js"
+    },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "appport-physical": "./dist/src/cli.js"
   },
   "files": [
     "dist/src",
@@ -47,6 +54,7 @@
     "appport",
     "provider",
     "mqtt",
+    "home-assistant",
     "devices",
     "equipment",
     "qr",
@@ -63,8 +71,10 @@
     "@appport/authorization": "1.4.2",
     "@appport/testing": "^1.7.5",
     "@types/node": "26.6.12",
+    "@types/ws": "8.18.2",
     "mqtt": "5.18.1",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "ws": "8.23.4"
   },
   "publishConfig": {
     "access": "public"

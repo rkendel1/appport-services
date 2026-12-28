@@ -1,0 +1,22 @@
+{
+  "request": {
+    "id": 5,
+    "type": "config/floor_registry/list"
+  },
+  "result": {
+    "id": 5,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "aliases": [],
+        "created_at": 1798495843.153118,
+        "floor_id": "ground_floor",
+        "icon": null,
+        "level": 0,
+        "name": "Ground floor",
+        "modified_at": 1798495843.15312
+      }
+    ]
+  }
+}

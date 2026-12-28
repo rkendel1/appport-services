@@ -12,7 +12,7 @@ import { physicalConfiguration, type PhysicalConfiguration } from "./config.js";
 import { invocationResultSchema, resourceEventSchema, resourceSchema, resourceStateSchema } from "./contract.js";
 import { Hub, type Caller } from "./hub.js";
 
-export const PHYSICAL_PROVIDER_VERSION = "0.2.0";
+export const PHYSICAL_PROVIDER_VERSION = "0.3.0";
 
 export interface PhysicalRuntime { readonly hub: Hub }
 
@@ -118,10 +118,10 @@ export const physical: ProviderDefinition<PhysicalConfiguration, PhysicalRuntime
   id: "physical",
   version: PHYSICAL_PROVIDER_VERSION,
   contract: PROVIDER_CONTRACT_V2,
-  description: "Physical resources, their state, events and capabilities, over MQTT 5 and HTTP, with QR and NFC identification.",
+  description: "Physical resources, their state, events and capabilities, over MQTT 5, HTTP and Home Assistant, with QR and NFC identification.",
   display: { name: "Physical resources", category: "physical", docs: "https://github.com/rkendel1/appport-services/tree/main/providers/physical" },
   configuration: physicalConfiguration,
-  credentials: PHYSICAL_CREDENTIALS.map((id) => ({ id, required: false, description: "The credential of a connection that names it: username:password for MQTT, the Authorization header's value for HTTP" })),
+  credentials: PHYSICAL_CREDENTIALS.map((id) => ({ id, required: false, description: "The credential of a connection that names it: username:password for MQTT, the Authorization header's value for HTTP, a non-admin user's access token for Home Assistant" })),
   capabilities: PHYSICAL_CAPABILITIES,
   async start(context) {
     const credentials = new Map<string, string>();

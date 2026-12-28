@@ -1,0 +1,161 @@
+{
+  "haVersion": "2025.1.4",
+  "label": {
+    "color": null,
+    "created_at": 1798495843.113512,
+    "description": null,
+    "icon": null,
+    "label_id": "appport",
+    "name": "AppPort",
+    "modified_at": 1798495843.113517
+  },
+  "floor": {
+    "aliases": [],
+    "created_at": 1798495843.153118,
+    "floor_id": "ground_floor",
+    "icon": null,
+    "level": 0,
+    "name": "Ground floor",
+    "modified_at": 1798495843.15312
+  },
+  "labelled": [
+    "binary_sensor.basement_floor_wet",
+    "binary_sensor.movement_backyard",
+    "cover.garage_door",
+    "cover.hall_window",
+    "cover.kitchen_window",
+    "cover.living_room_window",
+    "cover.pergola_roof",
+    "fan.ceiling_fan",
+    "fan.living_room_fan",
+    "fan.percentage_full_fan",
+    "fan.percentage_limited_fan",
+    "fan.preset_only_limited_fan",
+    "light.bed_light",
+    "light.ceiling_lights",
+    "light.entrance_color_white_lights",
+    "light.kitchen_lights",
+    "light.living_room_rgbww_lights",
+    "sensor.carbon_dioxide",
+    "sensor.carbon_monoxide",
+    "sensor.outside_humidity",
+    "sensor.outside_temperature",
+    "sensor.power_consumption",
+    "sensor.thermostat",
+    "sensor.total_energy_kwh",
+    "sensor.total_energy_mwh",
+    "sensor.total_gas_ft3",
+    "sensor.total_gas_m3",
+    "switch.ac",
+    "switch.decorative_lights"
+  ],
+  "unlabelledLight": "light.office_rgbw_lights",
+  "availabilityEntity": null,
+  "devicesPlaced": [
+    {
+      "device_id": "8ddc23201b0b21b188b9ccc945d5c681",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "88fba82885294c52681815129618eadb",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "bc535a9a32fd266892372fc330b1fafc",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "3b841ed4e08666f6f8b4bba164f37c3c",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "fb25282166188693fb0c7921a5b9258e",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "304ebc604f5b4902c718952b9c67b563",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "199a182422c035da0eeea325acf6f32a",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "09a175bcccbfa6231fdacc935455d9cf",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "615f698592161148915f040da9f4c1cf",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "4b8493f7b7b3420c617d5916e120c13e",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "47d61898d55227bed20681bfc4c5907f",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "712e921060cb8f4fec7cb163411301d9",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "dffb5e5c6f72c2dc2ac49be3c199f27d",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "2a452d8da62f703d13984c1720a60d6d",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "68ddf61b1ce5d2fd83695b59dbbe592f",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "0a972e822c0aa85d23f0f8ee9f102bb8",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "f87d8d90aac009de9fb9499b3dd710c2",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "ce2aa97d46f440514b8aaadcb294bbfc",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "ee16113bd3a3c915eb75afd0dcfaf305",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "f5c89e3b384b52f9aa2362ec574b6279",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "f98bc0037e93b9c4caa9a0c6afda3c56",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "7869852363f83ed24624e304c1d52c30",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "773f46f9569499d6755d08ae36b454d2",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "ce89937cc01ca92ee8a728da7df5f354",
+      "area_id": "kitchen"
+    }
+  ],
+  "entityAreaOverride": "light.bed_light",
+  "entityAreaOverrideRefusal": null,
+  "user": {
+    "id": "dd884d49edcf4eb3a36e046a8bdc679b",
+    "name": "appport",
+    "group_ids": [
+      "system-users"
+    ]
+  }
+}

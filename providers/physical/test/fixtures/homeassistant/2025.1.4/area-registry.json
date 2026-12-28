@@ -1,0 +1,46 @@
+{
+  "request": {
+    "id": 4,
+    "type": "config/area_registry/list"
+  },
+  "result": {
+    "id": 4,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "aliases": [],
+        "area_id": "living_room",
+        "floor_id": "ground_floor",
+        "icon": null,
+        "labels": [],
+        "name": "Living Room",
+        "picture": null,
+        "created_at": 1798495835.792092,
+        "modified_at": 1798495843.155381
+      },
+      {
+        "aliases": [],
+        "area_id": "kitchen",
+        "floor_id": "ground_floor",
+        "icon": null,
+        "labels": [],
+        "name": "Kitchen",
+        "picture": null,
+        "created_at": 1798495835.792163,
+        "modified_at": 1798495843.156571
+      },
+      {
+        "aliases": [],
+        "area_id": "bedroom",
+        "floor_id": "ground_floor",
+        "icon": null,
+        "labels": [],
+        "name": "Bedroom",
+        "picture": null,
+        "created_at": 1798495835.792197,
+        "modified_at": 1798495843.158074
+      }
+    ]
+  }
+}

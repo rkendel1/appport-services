@@ -1,0 +1,647 @@
+{
+  "removedEntity": "sensor.total_gas_m3",
+  "request": {
+    "id": 10,
+    "type": "subscribe_entities",
+    "entity_ids": [
+      "binary_sensor.basement_floor_wet",
+      "binary_sensor.movement_backyard",
+      "cover.garage_door",
+      "cover.hall_window",
+      "cover.kitchen_window",
+      "cover.living_room_window",
+      "cover.pergola_roof",
+      "fan.ceiling_fan",
+      "fan.living_room_fan",
+      "fan.percentage_full_fan",
+      "fan.percentage_limited_fan",
+      "fan.preset_only_limited_fan",
+      "light.bed_light",
+      "light.ceiling_lights",
+      "light.entrance_color_white_lights",
+      "light.kitchen_lights",
+      "light.living_room_rgbww_lights",
+      "sensor.carbon_dioxide",
+      "sensor.carbon_monoxide",
+      "sensor.outside_humidity",
+      "sensor.outside_temperature",
+      "sensor.power_consumption",
+      "sensor.thermostat",
+      "sensor.total_energy_kwh",
+      "sensor.total_energy_mwh",
+      "sensor.total_gas_ft3",
+      "sensor.total_gas_m3",
+      "switch.ac",
+      "switch.decorative_lights"
+    ]
+  },
+  "result": {
+    "id": 10,
+    "type": "result",
+    "success": true,
+    "result": null
+  },
+  "initialEvents": [
+    {
+      "id": 10,
+      "type": "event",
+      "event": {
+        "a": {
+          "binary_sensor.basement_floor_wet": {
+            "s": "off",
+            "a": {
+              "device_class": "moisture",
+              "friendly_name": "Basement Floor Wet"
+            },
+            "c": "01MAZB96MWGZ44XSSKV71S5G00",
+            "lc": 1798495836.8288004
+          },
+          "binary_sensor.movement_backyard": {
+            "s": "on",
+            "a": {
+              "device_class": "motion",
+              "friendly_name": "Movement Backyard"
+            },
+            "c": "01MAZB96MX76D0PA0G28CXS7G5",
+            "lc": 1798495836.8290286
+          },
+          "cover.kitchen_window": {
+            "s": "closed",
+            "a": {
+              "friendly_name": "Kitchen Window",
+              "supported_features": 11
+            },
+            "c": "01MAZB96N96TBPVPFXTMR88HFS",
+            "lc": 1798495836.8411834
+          },
+          "cover.hall_window": {
+            "s": "open",
+            "a": {
+              "current_position": 10,
+              "friendly_name": "Hall Window",
+              "supported_features": 15
+            },
+            "c": "01MAZB96N9TKVGEHECTBQHG21S",
+            "lc": 1798495836.8414187
+          },
+          "cover.living_room_window": {
+            "s": "open",
+            "a": {
+              "current_position": 70,
+              "current_tilt_position": 50,
+              "friendly_name": "Living Room Window",
+              "supported_features": 255
+            },
+            "c": "01MAZB96N9K33YZF6VXF512F8Z",
+            "lc": 1798495836.841624
+          },
+          "cover.garage_door": {
+            "s": "closed",
+            "a": {
+              "device_class": "garage",
+              "friendly_name": "Garage Door",
+              "supported_features": 3
+            },
+            "c": "01MAZB96N95PENMMM349A9WYZ9",
+            "lc": 1798495836.8417914
+          },
+          "cover.pergola_roof": {
+            "s": "closed",
+            "a": {
+              "current_tilt_position": 60,
+              "friendly_name": "Pergola Roof",
+              "supported_features": 240
+            },
+            "c": "01MAZB96N9A28PW4QPJZGF2M41",
+            "lc": 1798495836.8419452
+          },
+          "fan.living_room_fan": {
+            "s": "off",
+            "a": {
+              "preset_modes": [
+                "auto",
+                "smart",
+                "sleep",
+                "on"
+              ],
+              "direction": "forward",
+              "oscillating": false,
+              "percentage": null,
+              "percentage_step": 33.333333333333336,
+              "preset_mode": null,
+              "friendly_name": "Living Room Fan",
+              "supported_features": 55
+            },
+            "c": "01MAZB96TDN07XMS7BF8MZST1D",
+            "lc": 1798495837.0051532
+          },
+          "fan.ceiling_fan": {
+            "s": "off",
+            "a": {
+              "preset_modes": null,
+              "percentage": null,
+              "percentage_step": 33.333333333333336,
+              "preset_mode": null,
+              "friendly_name": "Ceiling Fan",
+              "supported_features": 49
+            },
+            "c": "01MAZB96TDC9DD7PYHPBPJZ43S",
+            "lc": 1798495837.0052807
+          },
+          "fan.percentage_full_fan": {
+            "s": "off",
+            "a": {
+              "preset_modes": [
+                "auto",
+                "smart",
+                "sleep",
+                "on"
+              ],
+              "direction": "forward",
+              "oscillating": false,
+              "percentage": null,
+              "percentage_step": 33.333333333333336,
+              "preset_mode": null,
+              "friendly_name": "Percentage Full Fan",
+              "supported_features": 55
+            },
+            "c": "01MAZB96TD35RJHF1FHC2JYCFA",
+            "lc": 1798495837.0054247
+          },
+          "fan.percentage_limited_fan": {
+            "s": "off",
+            "a": {
+              "preset_modes": [
+                "auto",
+                "smart",
+                "sleep",
+                "on"
+              ],
+              "percentage": null,
+              "percentage_step": 33.333333333333336,
+              "preset_mode": null,
+              "friendly_name": "Percentage Limited Fan",
+              "supported_features": 49
+            },
+            "c": "01MAZB96TDK9GFRT6DHMPKTKGH",
+            "lc": 1798495837.0055566
+          },
+          "fan.preset_only_limited_fan": {
+            "s": "off",
+            "a": {
+              "preset_modes": [
+                "auto",
+                "smart",
+                "sleep",
+                "on"
+              ],
+              "preset_mode": null,
+              "friendly_name": "Preset Only Limited Fan",
+              "supported_features": 56
+            },
+            "c": "01MAZB96TD501GT6AT54NW3M2H",
+            "lc": 1798495837.0056877
+          },
+          "light.bed_light": {
+            "s": "off",
+            "a": {
+              "min_color_temp_kelvin": 2000,
+              "max_color_temp_kelvin": 6535,
+              "min_mireds": 153,
+              "max_mireds": 500,
+              "effect_list": [
+                "rainbow",
+                "none"
+              ],
+              "supported_color_modes": [
+                "color_temp",
+                "hs"
+              ],
+              "effect": null,
+              "color_mode": null,
+              "brightness": null,
+              "color_temp_kelvin": null,
+              "color_temp": null,
+              "hs_color": null,
+              "rgb_color": null,
+              "xy_color": null,
+              "friendly_name": "Bed Light",
+              "supported_features": 4
+            },
+            "c": "01MAZB96TG4H2GT1T1PERTZB8P",
+            "lc": 1798495837.008739
+          },
+          "light.ceiling_lights": {
+            "s": "on",
+            "a": {
+              "min_color_temp_kelvin": 2000,
+              "max_color_temp_kelvin": 6535,
+              "min_mireds": 153,
+              "max_mireds": 500,
+              "supported_color_modes": [
+                "color_temp",
+                "hs"
+              ],
+              "color_mode": "color_temp",
+              "brightness": 180,
+              "color_temp_kelvin": 2631,
+              "color_temp": 380,
+              "hs_color": [
+                28.55,
+                67.974
+              ],
+              "rgb_color": [
+                255,
+                164,
+                82
+              ],
+              "xy_color": [
+                0.532,
+                0.388
+              ],
+              "friendly_name": "Ceiling Lights",
+              "supported_features": 0
+            },
+            "c": "01MAZB96TG0WVQHES2D66YSRE9",
+            "lc": 1798495837.008971
+          },
+          "light.kitchen_lights": {
+            "s": "on",
+            "a": {
+              "min_color_temp_kelvin": 2000,
+              "max_color_temp_kelvin": 6535,
+              "min_mireds": 153,
+              "max_mireds": 500,
+              "supported_color_modes": [
+                "color_temp",
+                "hs"
+              ],
+              "color_mode": "hs",
+              "brightness": 180,
+              "color_temp_kelvin": null,
+              "color_temp": null,
+              "hs_color": [
+                345,
+                75
+              ],
+              "rgb_color": [
+                255,
+                64,
+                112
+              ],
+              "xy_color": [
+                0.588,
+                0.274
+              ],
+              "friendly_name": "Kitchen Lights",
+              "supported_features": 0
+            },
+            "c": "01MAZB96THXSFT49GPDZMHJRM5",
+            "lc": 1798495837.00973
+          },
+          "light.living_room_rgbww_lights": {
+            "s": "on",
+            "a": {
+              "supported_color_modes": [
+                "rgbww"
+              ],
+              "color_mode": "rgbww",
+              "brightness": 180,
+              "hs_color": [
+                0.923,
+                50.98
+              ],
+              "rgb_color": [
+                255,
+                127,
+                125
+              ],
+              "xy_color": [
+                0.528,
+                0.315
+              ],
+              "rgbww_color": [
+                255,
+                0,
+                0,
+                255,
+                0
+              ],
+              "friendly_name": "Living Room RGBWW Lights",
+              "supported_features": 0
+            },
+            "c": "01MAZB96TJ4S1P61C4Z89DCM2K",
+            "lc": 1798495837.0101902
+          },
+          "light.entrance_color_white_lights": {
+            "s": "on",
+            "a": {
+              "supported_color_modes": [
+                "hs",
+                "white"
+              ],
+              "color_mode": "hs",
+              "brightness": 180,
+              "hs_color": [
+                345,
+                75
+              ],
+              "rgb_color": [
+                255,
+                64,
+                112
+              ],
+              "xy_color": [
+                0.588,
+                0.274
+              ],
+              "friendly_name": "Entrance Color + White Lights",
+              "supported_features": 0
+            },
+            "c": "01MAZB96TJXQ7G4NQJDF76TTVH",
+            "lc": 1798495837.0103433
+          },
+          "sensor.outside_temperature": {
+            "s": "15.6",
+            "a": {
+              "state_class": "measurement",
+              "battery_level": 12,
+              "unit_of_measurement": "°C",
+              "device_class": "temperature",
+              "friendly_name": "Outside Temperature"
+            },
+            "c": "01MAZB96TS38ZACDFBSK1K3Z2Q",
+            "lc": 1798495837.017316
+          },
+          "sensor.outside_humidity": {
+            "s": "54",
+            "a": {
+              "state_class": "measurement",
+              "unit_of_measurement": "%",
+              "device_class": "humidity",
+              "friendly_name": "Outside Humidity"
+            },
+            "c": "01MAZB96TSJ8PC5NF9GBBQZHM5",
+            "lc": 1798495837.017519
+          },
+          "sensor.carbon_monoxide": {
+            "s": "54",
+            "a": {
+              "state_class": "measurement",
+              "unit_of_measurement": "ppm",
+              "device_class": "carbon_monoxide",
+              "friendly_name": "Carbon monoxide"
+            },
+            "c": "01MAZB96TSD1941MHC6M2GVK95",
+            "lc": 1798495837.0176742
+          },
+          "sensor.carbon_dioxide": {
+            "s": "54",
+            "a": {
+              "state_class": "measurement",
+              "battery_level": 14,
+              "unit_of_measurement": "ppm",
+              "device_class": "carbon_dioxide",
+              "friendly_name": "Carbon dioxide"
+            },
+            "c": "01MAZB96TS3ENQW67X0TD4Q1TY",
+            "lc": 1798495837.0178251
+          },
+          "sensor.power_consumption": {
+            "s": "100",
+            "a": {
+              "state_class": "measurement",
+              "unit_of_measurement": "W",
+              "device_class": "power",
+              "friendly_name": "Power consumption"
+            },
+            "c": "01MAZB96TSXXWT7SD724637D50",
+            "lc": 1798495837.017966
+          },
+          "sensor.total_energy_kwh": {
+            "s": "0",
+            "a": {
+              "state_class": "total",
+              "unit_of_measurement": "kWh",
+              "device_class": "energy"
+            },
+            "c": "01MAZB96TTW93Z635JV87GSP4M",
+            "lc": 1798495837.0181723
+          },
+          "sensor.total_energy_mwh": {
+            "s": "0",
+            "a": {
+              "state_class": "total",
+              "unit_of_measurement": "MWh",
+              "device_class": "energy"
+            },
+            "c": "01MAZB96TTAHGEWCAFPQW1XBDY",
+            "lc": 1798495837.0183241
+          },
+          "sensor.total_gas_m3": {
+            "s": "0",
+            "a": {
+              "state_class": "total",
+              "unit_of_measurement": "m³",
+              "device_class": "gas"
+            },
+            "c": "01MAZB96TTEJNCG0D8QD0VTSGB",
+            "lc": 1798495837.0185053
+          },
+          "sensor.total_gas_ft3": {
+            "s": "0.0",
+            "a": {
+              "state_class": "total",
+              "unit_of_measurement": "m³",
+              "device_class": "gas"
+            },
+            "c": "01MAZB96TTKFTW09GXENDWJEW0",
+            "lc": 1798495837.0187054
+          },
+          "sensor.thermostat": {
+            "s": "eco",
+            "a": {
+              "options": [
+                "away",
+                "comfort",
+                "eco",
+                "sleep"
+              ],
+              "device_class": "enum",
+              "friendly_name": "Thermostat"
+            },
+            "c": "01MAZB96TT19XJPYH62YQ0C1VY",
+            "lc": 1798495837.0188737
+          },
+          "switch.decorative_lights": {
+            "s": "on",
+            "a": {
+              "assumed_state": true,
+              "friendly_name": "Decorative Lights"
+            },
+            "c": "01MAZB96TWXD6K2736ZMZN5GQ2",
+            "lc": 1798495837.0203192
+          },
+          "switch.ac": {
+            "s": "off",
+            "a": {
+              "device_class": "outlet",
+              "friendly_name": "AC"
+            },
+            "c": "01MAZB96TWEEV1XKN681ESSQVE",
+            "lc": 1798495837.0204906
+          }
+        }
+      }
+    }
+  ],
+  "changeEvents": [
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "light.bed_light": {
+            "+": {
+              "s": "on",
+              "lc": 1798495845.5528092,
+              "c": {
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b",
+                "id": "01MAZB9F5GYPA8H6FFK59TKM1X"
+              },
+              "a": {
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 102,
+                "color_temp_kelvin": 2631,
+                "color_temp": 380,
+                "hs_color": [
+                  28.55,
+                  67.974
+                ],
+                "rgb_color": [
+                  255,
+                  164,
+                  82
+                ],
+                "xy_color": [
+                  0.532,
+                  0.388
+                ]
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "light.bed_light": {
+            "+": {
+              "s": "off",
+              "lc": 1798495846.060535,
+              "c": "01MAZB9FNCR1KW619F9RKE51KY",
+              "a": {
+                "effect": null,
+                "color_mode": null,
+                "brightness": null,
+                "color_temp_kelvin": null,
+                "color_temp": null,
+                "hs_color": null,
+                "rgb_color": null,
+                "xy_color": null
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "switch.decorative_lights": {
+            "+": {
+              "s": "off",
+              "lc": 1798495846.5671542,
+              "c": {
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b",
+                "id": "01MAZB9G55BB24KKY0VJR5XJDY"
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "fan.living_room_fan": {
+            "+": {
+              "s": "on",
+              "lc": 1798495847.0724645,
+              "c": {
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b",
+                "id": "01MAZB9GMYQ6FNBX7S1HE2NHJE"
+              },
+              "a": {
+                "percentage": 50
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "cover.hall_window": {
+            "+": {
+              "lu": 1798495848.576508,
+              "c": {
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b",
+                "id": "01MAZB9H4QYSX9QQEQQZCNTZWV"
+              },
+              "a": {
+                "current_position": 20
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "c": {
+          "cover.hall_window": {
+            "+": {
+              "lu": 1798495849.5780087,
+              "a": {
+                "current_position": 30
+              }
+            }
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "event",
+      "event": {
+        "r": [
+          "sensor.total_gas_m3"
+        ]
+      },
+      "id": 10
+    }
+  ]
+}

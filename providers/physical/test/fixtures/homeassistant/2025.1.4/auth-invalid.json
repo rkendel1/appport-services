@@ -1,0 +1,12 @@
+{
+  "frames": [
+    {
+      "type": "auth_required",
+      "ha_version": "2025.1.4"
+    },
+    {
+      "type": "auth_invalid",
+      "message": "Invalid access token or password"
+    }
+  ]
+}

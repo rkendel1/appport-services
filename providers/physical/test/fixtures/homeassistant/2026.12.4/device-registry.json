@@ -1,0 +1,2509 @@
+{
+  "request": {
+    "id": 3,
+    "type": "config/device_registry/list"
+  },
+  "result": {
+    "id": 3,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86G9CE0RH3G02YM015Z7"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86G9CE0RH3G02YM015Z7": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495803.915692,
+        "disabled_by": null,
+        "entry_type": "service",
+        "hw_version": null,
+        "id": "32410aef50b951d4f31c93da5eee0b72",
+        "identifiers": [
+          [
+            "sun",
+            "01MAZB86G9CE0RH3G02YM015Z7"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495803.915763,
+        "name_by_user": null,
+        "name": "Sun",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86G9CE0RH3G02YM015Z7",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.106128,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "9e14a9509bcc78bf4aa4f1b518c974b2",
+        "identifiers": [
+          [
+            "demo",
+            "binary_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.108278,
+        "name_by_user": null,
+        "name": "Basement Floor Wet",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.106631,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "b70fd6e34e23af08123d0935686272b1",
+        "identifiers": [
+          [
+            "demo",
+            "binary_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.109615,
+        "name_by_user": null,
+        "name": "Movement Backyard",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.107037,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "138e342af9021a9f17e2b9204d1765f0",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.110409,
+        "name_by_user": null,
+        "name": "Outside Temperature",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.107634,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7d7709378c42258444640707daa08066",
+        "identifiers": [
+          [
+            "demo",
+            "push"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.107692,
+        "name_by_user": null,
+        "name": "Push",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.11141,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "c0fcfb0256cf95fe869a788f6f56a21d",
+        "identifiers": [
+          [
+            "demo",
+            "climate_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.111458,
+        "name_by_user": null,
+        "name": "HeatPump",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.111844,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "1854c68ad3accfe519661c095d24c158",
+        "identifiers": [
+          [
+            "demo",
+            "climate_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.111874,
+        "name_by_user": null,
+        "name": "Hvac",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.112115,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "d97e0038981f000c80650299b0370f30",
+        "identifiers": [
+          [
+            "demo",
+            "climate_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.112139,
+        "name_by_user": null,
+        "name": "Ecobee",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.112658,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "f622912efe5789fdbcdd7300e9fe46d9",
+        "identifiers": [
+          [
+            "demo",
+            "cover_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.115857,
+        "name_by_user": null,
+        "name": "Kitchen Window",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.112945,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "4cdd0717fe7c8a1c7e727b5edaba926b",
+        "identifiers": [
+          [
+            "demo",
+            "cover_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.114756,
+        "name_by_user": null,
+        "name": "Hall Window",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.113188,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "ddb5e171702979a3d1d0dd04ed160c0e",
+        "identifiers": [
+          [
+            "demo",
+            "cover_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.11702,
+        "name_by_user": null,
+        "name": "Living Room Window",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.113492,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "18f651e5954da0425c3fb16224488287",
+        "identifiers": [
+          [
+            "demo",
+            "cover_4"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.113634,
+        "name_by_user": null,
+        "name": "Garage Door",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.113682,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "9a0b766ba8de8d2518fc42dca0fb9c75",
+        "identifiers": [
+          [
+            "demo",
+            "cover_5"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.119528,
+        "name_by_user": null,
+        "name": "Pergola Roof",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.113881,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "87d5480193c98c3d1a62201a33763d6a",
+        "identifiers": [
+          [
+            "demo",
+            "cover_6"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.1116,
+        "name_by_user": null,
+        "name": "Bedroom Curtains",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.114067,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "5118d0992aac4fcbdbf29d76a91d01dd",
+        "identifiers": [
+          [
+            "demo",
+            "cover_7"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.11258,
+        "name_by_user": null,
+        "name": "Front Gate",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.114245,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "0476d223dcc645ab8bb8ee8cde3a1ca3",
+        "identifiers": [
+          [
+            "demo",
+            "cover_8"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.118245,
+        "name_by_user": null,
+        "name": "Office Blind",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.114659,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "29b9fb0524d26d28440cfe5e65613e02",
+        "identifiers": [
+          [
+            "demo",
+            "date"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.114708,
+        "name_by_user": null,
+        "name": "Date",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.115019,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "c309191d93a47fb68aadc16cfc614a4a",
+        "identifiers": [
+          [
+            "demo",
+            "datetime"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.115045,
+        "name_by_user": null,
+        "name": "Date and Time",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.118469,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "81452a38bc3ca60ed9732eb01741c8bb",
+        "identifiers": [
+          [
+            "demo",
+            "lawn_mower_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.118528,
+        "name_by_user": null,
+        "name": "My Lawn Mower",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.119149,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "e13bcc125e375f0684d3719b4ae4bf64",
+        "identifiers": [
+          [
+            "demo",
+            "light_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.120705,
+        "name_by_user": null,
+        "name": "Bed Light",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.119555,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "24b752dca99e04145988d767113ce37b",
+        "identifiers": [
+          [
+            "demo",
+            "light_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.121953,
+        "name_by_user": null,
+        "name": "Ceiling Lights",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.119958,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "ce99528a6ff6077c48df3bb1f5fdb2a2",
+        "identifiers": [
+          [
+            "demo",
+            "light_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.124246,
+        "name_by_user": null,
+        "name": "Kitchen Lights",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.120273,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7ca160d2807680cf657a33bc0af1f098",
+        "identifiers": [
+          [
+            "demo",
+            "light_4"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.120308,
+        "name_by_user": null,
+        "name": "Office RGBW Lights",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.120677,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "495366fcb8db5f0b2b07a947d37f85d0",
+        "identifiers": [
+          [
+            "demo",
+            "light_5"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.126553,
+        "name_by_user": null,
+        "name": "Living Room RGBWW Lights",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.121014,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "bc5721f08d337fb7bc57fea6f0ec21d8",
+        "identifiers": [
+          [
+            "demo",
+            "light_6"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.123121,
+        "name_by_user": null,
+        "name": "Entrance Color + White Lights",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.12341,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7d40426bd37b18e537af746cf60d82cf",
+        "identifiers": [
+          [
+            "notify",
+            "notify"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.123456,
+        "name_by_user": null,
+        "name": "Notifier",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.123989,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "82e3d53e84fae6b71237bfcf99315270",
+        "identifiers": [
+          [
+            "demo",
+            "volume1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.124031,
+        "name_by_user": null,
+        "name": "volume",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.124347,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "0efdd648edb5f626445fe1d5844bfe67",
+        "identifiers": [
+          [
+            "demo",
+            "pwm1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.124402,
+        "name_by_user": null,
+        "name": "PWM 1",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.124688,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "bde33c25be1565d54a248ab1a7d79168",
+        "identifiers": [
+          [
+            "demo",
+            "large_range"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.124717,
+        "name_by_user": null,
+        "name": "Large Range",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.124945,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "d0eba27f82d87becc25b988763827339",
+        "identifiers": [
+          [
+            "demo",
+            "small_range"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.124974,
+        "name_by_user": null,
+        "name": "Small Range",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.125201,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "3ce7b22c09aa85dc2476c9a9c6396c9c",
+        "identifiers": [
+          [
+            "demo",
+            "temp1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.125232,
+        "name_by_user": null,
+        "name": "Temperature setting",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.125911,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "6c10cac3abcfdbfb11de644c8b962269",
+        "identifiers": [
+          [
+            "demo",
+            "speed"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.125947,
+        "name_by_user": null,
+        "name": "Speed",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.127329,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "4187bce01f8cbf42739c51b67e9a4920",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.129947,
+        "name_by_user": null,
+        "name": "Outside Humidity",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.127626,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "4f2a895689910a2371782e4450a0999e",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.128912,
+        "name_by_user": null,
+        "name": "Carbon monoxide",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.127866,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "e84d1b38c84227e6797b7810755b807a",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_4"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.127825,
+        "name_by_user": null,
+        "name": "Carbon dioxide",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.12835,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "af976c2a1ffb2fb5b2565389c501e3c4",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_5"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.131036,
+        "name_by_user": null,
+        "name": "Power consumption",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.1287,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7187732f694b78fff27729d4c622e5c7",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_6"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.13352,
+        "name_by_user": null,
+        "name": "Total energy 1",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.129058,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "8756e0330df673136331457779f6e4ac",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_7"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.134529,
+        "name_by_user": null,
+        "name": "Total energy 2",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "bedroom",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.129389,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "cbea95d7f64aa3a1872ae40df3869d1b",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_8"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.136241,
+        "name_by_user": null,
+        "name": "Total gas 1",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.129693,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "3fec89e827d363c94571f715efef313a",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_9"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.135242,
+        "name_by_user": null,
+        "name": "Total gas 2",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.129978,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "e783812cf531a023b38b4336b368c324",
+        "identifiers": [
+          [
+            "demo",
+            "sensor_10"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.132248,
+        "name_by_user": null,
+        "name": "Thermostat",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "kitchen",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.130903,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "49c4f6bbab91d7bf26c37332fe1db476",
+        "identifiers": [
+          [
+            "demo",
+            "switch1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.138539,
+        "name_by_user": null,
+        "name": "Decorative Lights",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": "living_room",
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.13114,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "29f2ba1be61688ec399f06b1dbaaf596",
+        "identifiers": [
+          [
+            "demo",
+            "switch2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495810.137542,
+        "name_by_user": null,
+        "name": "AC",
+        "next_name_part": "area",
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.131504,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "b736c75fd687bc60ebd94eca53f2c39e",
+        "identifiers": [
+          [
+            "demo",
+            "text"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.131528,
+        "name_by_user": null,
+        "name": "Text",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.131737,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "1c0eaddeb36aee69a2408f63994afa2c",
+        "identifiers": [
+          [
+            "demo",
+            "password"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.131759,
+        "name_by_user": null,
+        "name": "Password",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.131931,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "ed5ad59aaecdb07e1d879b04eabaa048",
+        "identifiers": [
+          [
+            "demo",
+            "text_1_to_5_char"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.131953,
+        "name_by_user": null,
+        "name": "Text with 1 to 5 characters",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.13212,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "42c768a6ba4335ab3c2936488cf92e9d",
+        "identifiers": [
+          [
+            "demo",
+            "text_lowercase"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.132144,
+        "name_by_user": null,
+        "name": "Text with only lower case characters",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.13255,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "f7015c467a0ba2f0f3b60e6136a18ce7",
+        "identifiers": [
+          [
+            "demo",
+            "time"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.132577,
+        "name_by_user": null,
+        "name": "Time",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.133134,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "afe1af2e274b7b258af206d52e47df50",
+        "identifiers": [
+          [
+            "demo",
+            "update_no_install"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.133193,
+        "name_by_user": null,
+        "name": "Demo Update No Install",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.133548,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "4ccb44a5b50f847c7c6dbfacdf93f209",
+        "identifiers": [
+          [
+            "demo",
+            "update_2_date"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.133574,
+        "name_by_user": null,
+        "name": "Demo No Update",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.133765,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "d6d22fbed6c7b062128c6f7b94604e74",
+        "identifiers": [
+          [
+            "demo",
+            "update_addon"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.133787,
+        "name_by_user": null,
+        "name": "Demo add-on",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.133954,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "2017f49ad0102fed438df8a1b2099d63",
+        "identifiers": [
+          [
+            "demo",
+            "update_light_bulb"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.133974,
+        "name_by_user": null,
+        "name": "Demo Living Room Bulb Update",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.134178,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "1e12bba8673dd2d4bbd61069b4f9d2f8",
+        "identifiers": [
+          [
+            "demo",
+            "update_support_progress"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.134201,
+        "name_by_user": null,
+        "name": "Demo Update with Progress",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.134408,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "75db240ba6b3edd0a377aa9f0a7f4962",
+        "identifiers": [
+          [
+            "demo",
+            "update_support_decimal_progress"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.134429,
+        "name_by_user": null,
+        "name": "Demo Update with Decimal Progress",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.134851,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7c9ada1faf1431357554c15025ff777d",
+        "identifiers": [
+          [
+            "demo",
+            "vacuum_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.134883,
+        "name_by_user": null,
+        "name": "Demo vacuum 0 ground floor",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.135356,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "7f35e744a7c0d3a74c7d1cb552aee7a5",
+        "identifiers": [
+          [
+            "demo",
+            "vacuum_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.13541,
+        "name_by_user": null,
+        "name": "Demo vacuum 1 first floor",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.135631,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "99fa157c887f3a9f3c4e0fa04cf7ccae",
+        "identifiers": [
+          [
+            "demo",
+            "vacuum_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.135672,
+        "name_by_user": null,
+        "name": "Demo vacuum 2 second floor",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.135857,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "bbc3da110ec8923ce7be1e20e0ac8925",
+        "identifiers": [
+          [
+            "demo",
+            "vacuum_4"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.135881,
+        "name_by_user": null,
+        "name": "Demo vacuum 3 third floor",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.136062,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "38ada080c9c1714baac514e092253343",
+        "identifiers": [
+          [
+            "demo",
+            "vacuum_5"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.136087,
+        "name_by_user": null,
+        "name": "Demo vacuum 4 fourth floor",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.136499,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "c2e2439ab6dd5e8754ebf848cf87b570",
+        "identifiers": [
+          [
+            "demo",
+            "valve_1"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.136532,
+        "name_by_user": null,
+        "name": "Front Garden",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.136753,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "9e934eb99ce11cafe5e37d95419754aa",
+        "identifiers": [
+          [
+            "demo",
+            "valve_2"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.13678,
+        "name_by_user": null,
+        "name": "Orchard",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.136957,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "ce0d0a21d880007c8db72b36dae9be61",
+        "identifiers": [
+          [
+            "demo",
+            "valve_3"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.136983,
+        "name_by_user": null,
+        "name": "Back Garden",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": null,
+        "config_entries": [
+          "01MAZB86MK1NWC7454YBMK6KZV"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86MK1NWC7454YBMK6KZV": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.137161,
+        "disabled_by": null,
+        "entry_type": null,
+        "hw_version": null,
+        "id": "3046fcdcb6f379f003e095fee3796781",
+        "identifiers": [
+          [
+            "demo",
+            "valve_4"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": null,
+        "model": null,
+        "model_id": null,
+        "modified_at": 1798495804.137184,
+        "name_by_user": null,
+        "name": "Trees",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86MK1NWC7454YBMK6KZV",
+        "serial_number": null,
+        "sw_version": null,
+        "via_device_id": null
+      },
+      {
+        "area_id": null,
+        "configuration_url": "homeassistant://config/backup",
+        "config_entries": [
+          "01MAZB86RAM6CC85B09VG94JXC"
+        ],
+        "config_entries_subentries": {
+          "01MAZB86RAM6CC85B09VG94JXC": [
+            null
+          ]
+        },
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "connections": [],
+        "created_at": 1798495804.200059,
+        "disabled_by": null,
+        "entry_type": "service",
+        "hw_version": null,
+        "id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "identifiers": [
+          [
+            "backup",
+            "backup_manager"
+          ]
+        ],
+        "labels": [],
+        "manufacturer": "Home Assistant",
+        "model": "Home Assistant Backup",
+        "model_id": null,
+        "modified_at": 1798495804.200141,
+        "name_by_user": null,
+        "name": "Backup",
+        "next_name_part": null,
+        "parent_device_id": null,
+        "primary_config_entry": "01MAZB86RAM6CC85B09VG94JXC",
+        "serial_number": null,
+        "sw_version": "2026.12.4",
+        "via_device_id": null
+      }
+    ]
+  }
+}

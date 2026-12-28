@@ -1,0 +1,261 @@
+{
+  "stateChanged": {
+    "request": {
+      "id": 30,
+      "type": "subscribe_events",
+      "event_type": "state_changed"
+    },
+    "result": {
+      "id": 30,
+      "type": "result",
+      "success": true,
+      "result": null
+    },
+    "events": [
+      {
+        "type": "event",
+        "event": {
+          "event_type": "state_changed",
+          "data": {
+            "entity_id": "light.bed_light",
+            "old_state": {
+              "entity_id": "light.bed_light",
+              "state": "off",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "min_mireds": 153,
+                "max_mireds": 500,
+                "effect_list": [
+                  "rainbow",
+                  "none"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": null,
+                "color_mode": null,
+                "brightness": null,
+                "color_temp_kelvin": null,
+                "color_temp": null,
+                "hs_color": null,
+                "rgb_color": null,
+                "xy_color": null,
+                "friendly_name": "Bed Light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:46.060535+00:00",
+              "last_reported": "2026-12-28T22:10:46.060535+00:00",
+              "last_updated": "2026-12-28T22:10:46.060535+00:00",
+              "context": {
+                "id": "01MAZB9FNCR1KW619F9RKE51KY",
+                "parent_id": null,
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+              }
+            },
+            "new_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "min_mireds": 153,
+                "max_mireds": 500,
+                "effect_list": [
+                  "rainbow",
+                  "none"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 2631,
+                "color_temp": 380,
+                "hs_color": [
+                  28.55,
+                  67.974
+                ],
+                "rgb_color": [
+                  255,
+                  164,
+                  82
+                ],
+                "xy_color": [
+                  0.532,
+                  0.388
+                ],
+                "friendly_name": "Bed Light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:57.610828+00:00",
+              "last_reported": "2026-12-28T22:10:57.610828+00:00",
+              "last_updated": "2026-12-28T22:10:57.610828+00:00",
+              "context": {
+                "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+                "parent_id": null,
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+              }
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:57.610828+00:00",
+          "context": {
+            "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+            "parent_id": null,
+            "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+          }
+        },
+        "id": 30
+      },
+      {
+        "type": "event",
+        "event": {
+          "event_type": "state_changed",
+          "data": {
+            "entity_id": "light.bed_light",
+            "old_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "min_mireds": 153,
+                "max_mireds": 500,
+                "effect_list": [
+                  "rainbow",
+                  "none"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 2631,
+                "color_temp": 380,
+                "hs_color": [
+                  28.55,
+                  67.974
+                ],
+                "rgb_color": [
+                  255,
+                  164,
+                  82
+                ],
+                "xy_color": [
+                  0.532,
+                  0.388
+                ],
+                "friendly_name": "Bed Light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:57.610828+00:00",
+              "last_reported": "2026-12-28T22:10:57.610828+00:00",
+              "last_updated": "2026-12-28T22:10:57.610828+00:00",
+              "context": {
+                "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+                "parent_id": null,
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+              }
+            },
+            "new_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "min_mireds": 153,
+                "max_mireds": 500,
+                "effect_list": [
+                  "rainbow",
+                  "none"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 2631,
+                "color_temp": 380,
+                "hs_color": [
+                  28.55,
+                  67.974
+                ],
+                "rgb_color": [
+                  255,
+                  164,
+                  82
+                ],
+                "xy_color": [
+                  0.532,
+                  0.388
+                ],
+                "friendly_name": "Renamed by the owner",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:57.610828+00:00",
+              "last_reported": "2026-12-28T22:10:58.114575+00:00",
+              "last_updated": "2026-12-28T22:10:58.114575+00:00",
+              "context": {
+                "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+                "parent_id": null,
+                "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+              }
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:58.114575+00:00",
+          "context": {
+            "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+            "parent_id": null,
+            "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+          }
+        },
+        "id": 30
+      }
+    ]
+  },
+  "entityRegistryUpdated": {
+    "request": {
+      "id": 31,
+      "type": "subscribe_events",
+      "event_type": "entity_registry_updated"
+    },
+    "result": {
+      "id": 31,
+      "type": "result",
+      "success": true,
+      "result": null
+    },
+    "events": [
+      {
+        "type": "event",
+        "event": {
+          "event_type": "entity_registry_updated",
+          "data": {
+            "action": "update",
+            "entity_id": "light.bed_light",
+            "changes": {
+              "name": null
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:58.114345+00:00",
+          "context": {
+            "id": "01MAZB9VE2WFJQ7ZF6AY2Y8HRJ",
+            "parent_id": null,
+            "user_id": null
+          }
+        },
+        "id": 31
+      }
+    ]
+  }
+}

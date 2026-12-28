@@ -1,0 +1,249 @@
+{
+  "stateChanged": {
+    "request": {
+      "id": 32,
+      "type": "subscribe_events",
+      "event_type": "state_changed"
+    },
+    "result": {
+      "id": 32,
+      "type": "result",
+      "success": true,
+      "result": null
+    },
+    "events": [
+      {
+        "type": "event",
+        "event": {
+          "event_type": "state_changed",
+          "data": {
+            "entity_id": "light.bed_light",
+            "old_state": {
+              "entity_id": "light.bed_light",
+              "state": "off",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "effect_list": [
+                  "rainbow",
+                  "off"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": null,
+                "color_mode": null,
+                "brightness": null,
+                "color_temp_kelvin": null,
+                "hs_color": null,
+                "rgb_color": null,
+                "xy_color": null,
+                "friendly_name": "Bed Light Reading light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:13.020528+00:00",
+              "last_reported": "2026-12-28T22:10:13.020528+00:00",
+              "last_updated": "2026-12-28T22:10:13.020528+00:00",
+              "context": {
+                "id": "01MAZB8FCW9M5E6RT1BBCSQCHW",
+                "parent_id": null,
+                "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+              }
+            },
+            "new_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "effect_list": [
+                  "rainbow",
+                  "off"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 4166,
+                "hs_color": [
+                  26.752,
+                  31.945
+                ],
+                "rgb_color": [
+                  255,
+                  210,
+                  174
+                ],
+                "xy_color": [
+                  0.41,
+                  0.362
+                ],
+                "friendly_name": "Bed Light Reading light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:28.585603+00:00",
+              "last_reported": "2026-12-28T22:10:28.585603+00:00",
+              "last_updated": "2026-12-28T22:10:28.585603+00:00",
+              "context": {
+                "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+                "parent_id": null,
+                "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+              }
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:28.585603+00:00",
+          "context": {
+            "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+            "parent_id": null,
+            "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+          }
+        },
+        "id": 32
+      },
+      {
+        "type": "event",
+        "event": {
+          "event_type": "state_changed",
+          "data": {
+            "entity_id": "light.bed_light",
+            "old_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "effect_list": [
+                  "rainbow",
+                  "off"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 4166,
+                "hs_color": [
+                  26.752,
+                  31.945
+                ],
+                "rgb_color": [
+                  255,
+                  210,
+                  174
+                ],
+                "xy_color": [
+                  0.41,
+                  0.362
+                ],
+                "friendly_name": "Bed Light Reading light",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:28.585603+00:00",
+              "last_reported": "2026-12-28T22:10:28.585603+00:00",
+              "last_updated": "2026-12-28T22:10:28.585603+00:00",
+              "context": {
+                "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+                "parent_id": null,
+                "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+              }
+            },
+            "new_state": {
+              "entity_id": "light.bed_light",
+              "state": "on",
+              "attributes": {
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6535,
+                "effect_list": [
+                  "rainbow",
+                  "off"
+                ],
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs"
+                ],
+                "effect": "rainbow",
+                "color_mode": "color_temp",
+                "brightness": 26,
+                "color_temp_kelvin": 4166,
+                "hs_color": [
+                  26.752,
+                  31.945
+                ],
+                "rgb_color": [
+                  255,
+                  210,
+                  174
+                ],
+                "xy_color": [
+                  0.41,
+                  0.362
+                ],
+                "friendly_name": "Bed Light Renamed by the owner",
+                "supported_features": 4
+              },
+              "last_changed": "2026-12-28T22:10:28.585603+00:00",
+              "last_reported": "2026-12-28T22:10:29.089822+00:00",
+              "last_updated": "2026-12-28T22:10:29.089822+00:00",
+              "context": {
+                "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+                "parent_id": null,
+                "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+              }
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:29.089822+00:00",
+          "context": {
+            "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+            "parent_id": null,
+            "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+          }
+        },
+        "id": 32
+      }
+    ]
+  },
+  "entityRegistryUpdated": {
+    "request": {
+      "id": 33,
+      "type": "subscribe_events",
+      "event_type": "entity_registry_updated"
+    },
+    "result": {
+      "id": 33,
+      "type": "result",
+      "success": true,
+      "result": null
+    },
+    "events": [
+      {
+        "type": "event",
+        "event": {
+          "event_type": "entity_registry_updated",
+          "data": {
+            "action": "update",
+            "entity_id": "light.bed_light",
+            "changes": {
+              "name": "Reading light"
+            }
+          },
+          "origin": "LOCAL",
+          "time_fired": "2026-12-28T22:10:29.089408+00:00",
+          "context": {
+            "id": "01MAZB8Z31VVDS7Z9059GR12ZY",
+            "parent_id": null,
+            "user_id": null
+          }
+        },
+        "id": 33
+      }
+    ]
+  }
+}

@@ -156,6 +156,37 @@ jobs:
       - run: npm ci && npx feltkit codegen && npm run typecheck && npm test
         working-directory: providers/physical/examples/facility
 
+  # @appport/physical's Home Assistant adapter and snapshot against a real Home Assistant in Docker, for the oldest and
+  # newest supported releases, and the coming one (which may fail without failing the run). The setup, the non-admin
+  # user and the label are made by test/support/homeassistant/container.ts; see docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md.
+  physical-homeassistant:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["2025.1.4", "2026.12.4"]
+        experimental: [false]
+        include:
+          - version: beta
+            experimental: true
+    continue-on-error: ${{ matrix.experimental }}
+    defaults:
+      run:
+        working-directory: providers/physical
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: providers/physical/**/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: docker pull --quiet ghcr.io/home-assistant/home-assistant:${{ matrix.version }}
+      - run: node --test dist/test/homeassistant-live.test.js
+        env:
+          PHYSICAL_LIVE_HA: ${{ matrix.version }}
+
   # @appport/imessage (providers/imessage), against a stand-in for its bridge.
   imessage-provider:
     runs-on: ubuntu-24.04
