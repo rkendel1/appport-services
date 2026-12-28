@@ -148,7 +148,7 @@ After `npm pack`, the tarball includes:
 ## Version and Compatibility
 
 - **Package Name**: @appport/services
-- **Current Version**: 0.27.0 (see [CHANGELOG.md](CHANGELOG.md))
+- **Current Version**: 0.28.0 (see [CHANGELOG.md](CHANGELOG.md))
 - **Module Format**: ESM (type: "module")
 - **Node.js Target**: ES2022 (suitable for Node 16+)
 - **TypeScript**: Full .d.ts declarations included
@@ -164,7 +164,7 @@ npm run publish:packages
 The release command runs the full test suite, loads `NPM_TOKEN` from
 `.env.local` when present, and publishes every package that is not already on npm at its current version:
 `@appport/services`, `@appport/runtime`, `create-appport`, `@appport/identity-providers` and the provider packages under
-`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`, `physical`), and
+`providers/` (`stripe`, `google-calendar`, `microsoft-calendar`, `slack`, `prodigi`, `physical`, `imessage`), and
 `@appport/piece-appport`, the [piece for Activepieces](integrations/activepieces/README.md#publish-it), which it packs
 first in a checkout of Activepieces that it fetches from GitHub, and `@appport/activepieces-demo`, its
 [one-command demo](integrations/activepieces/demo/README.md#run-it). The tests of `physical` need Mosquitto. With

@@ -1,6 +1,6 @@
 {
   "name": "@appport/stripe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Stripe as an AppPort provider (appport.provider/2): typed operations through the host's connection, Stripe-signed webhooks, and a simulator for tests",
   "type": "module",
   "exports": {
@@ -41,14 +41,14 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@appport/authorization": "1.4.2",
-    "@appport/core": "^1.15.1",
+    "@appport/core": "^1.17.0",
     "@appport/protocol": "1.9.1",
     "@appport/schema": "1.2.4"
   },
   "devDependencies": {
-    "@appport/testing": "^1.7.2",
-    "@types/node": "22.10.2",
-    "typescript": "5.6.3"
+    "@appport/testing": "^1.7.5",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   },
   "publishConfig": {
     "access": "public"

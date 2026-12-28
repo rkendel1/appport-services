@@ -243,8 +243,9 @@ export function managementErrorHandler(error: unknown, _req: Request, res: Respo
 }
 
 function mountExistingServiceRoutes(router: Router, services: ManagementServices, gateway: ServiceGateway): void {
-  const handler = (work: (req: Request, principal: VerifiedPrincipal) => Promise<{ status?: number; body?: unknown }>) =>
-    async (req: Request, res: Response, next: NextFunction) => {
+  // Every route here names its parameters (`:id`), which Express 5 always gives as strings; only a wildcard gives an array.
+  const handler = (work: (req: Request<Record<string, string>>, principal: VerifiedPrincipal) => Promise<{ status?: number; body?: unknown }>) =>
+    async (req: Request<Record<string, string>>, res: Response, next: NextFunction) => {
       try {
         const principal = requirePrincipal(req);
         // Ownership comes from the verified principal; a different caller-supplied tenant is refused, not ignored.

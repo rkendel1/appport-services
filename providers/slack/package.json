@@ -1,6 +1,6 @@
 {
   "name": "@appport/slack",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Slack as an AppPort provider (appport.provider/2): workspace installations (bot) and person authorizations (user), channels, messages, threads, users, search, and the Events API through the host's OAuth connection",
   "type": "module",
   "exports": {
@@ -36,14 +36,14 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@appport/authorization": "1.4.2",
-    "@appport/core": "^1.15.1",
+    "@appport/core": "^1.17.0",
     "@appport/protocol": "1.9.1",
     "@appport/schema": "1.2.4"
   },
   "devDependencies": {
-    "@appport/testing": "^1.7.2",
-    "@types/node": "22.10.2",
-    "typescript": "5.6.3"
+    "@appport/testing": "^1.7.5",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   },
   "publishConfig": {
     "access": "public"

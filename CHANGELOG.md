@@ -2,7 +2,29 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
-## Unreleased
+## 0.28.0
+
+Released with `@appport/runtime` 0.27.0 and `create-appport` 0.1.40, alongside `@appport/imessage` 0.1.0 (first release),
+patch releases of `@appport/stripe`, `@appport/google-calendar`, `@appport/microsoft-calendar`, `@appport/slack`,
+`@appport/prodigi` (0.1.1), `@appport/physical` (0.2.1) and `@appport/identity-providers` (0.1.1), which carry the dependency
+updates below. `@appport/feltdb` is still not released.
+
+**Upgrading.** Express is now version 5 (`express` ^5.3.0): a host that mounts our routers into its own app should run Express 5
+too, and the routers' types are `@types/express` 5's. Route parameters are always strings here, and no route uses a wildcard.
+`@appport/core` is now ^1.17.0 (was ^1.15.1).
+
+### Dependencies
+
+- `@appport/core` ^1.17.0 in `@appport/services` and every provider; `express` ^5.3.0; `express-rate-limit` ^8.7.6;
+  `jose` 6.3.1 (`@appport/identity-providers`); `mqtt-packet` 10.0.0 (`@appport/physical`).
+- Built with TypeScript 7.1.2 and `@types/node` 26.6.12 in every package. TypeScript 7 has no JavaScript compiler API, so the
+  one test that reads types with it (`tests/support/record-types.ts`) uses `typescript6` (TypeScript 6.0.3), a dev dependency.
+- Test tooling: `@appport/sdk` ^1.17.0, `@appport/testing` ^1.7.5, `@feltdb/core` ^0.28.0, `axe-core` ^4.14.1,
+  `playwright-core` ^1.66.1.
+- `tests/durable-state-host.test.ts` reports its embedded part as skipped while the installed `@feltdb/core` is older than 0.29,
+  as it already does for the server part; it failed before, on a clean checkout, for that reason.
+
+### Changes
 
 - **`createServices({ now })`: the host's clock for durable work.** When a job is due, its leases, when a failed job
   is retried, and the time `transaction()` stamps on what it stages (`tx.queueJob`, webhook deliveries,
@@ -20,7 +42,7 @@ All notable changes to `@appport/services`. Releases before 0.6.0 are described 
 ## 0.27.0
 
 Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/physical` 0.2.0, `@appport/piece-appport` 0.1.0 and
-`@appport/activepieces-demo` 0.1.0, described below, are on npm since 23 December. `@appport/imessage` is not released.
+`@appport/activepieces-demo` 0.1.0, described below, are on npm since 23 December. `@appport/imessage` is released with 0.28.0.
 
 **Upgrading.** An endpoint registered with one of the internal addresses named under *Webhook and outbound destinations* stops
 receiving deliveries, and `appport.toml` is read more strictly (*Reading `appport.toml`*).
@@ -40,7 +62,7 @@ contract operation each capability `fulfills`. Providers whose capabilities have
 `examples/durable-state` is an application and a host to start from. When a hosted provider does not start and the host gave no `log`, the
 error now says how to see the reason, which goes to the host's log only.
 
-### iMessage (`@appport/imessage` 0.1.0, not released)
+### iMessage (`@appport/imessage` 0.1.0)
 
 New provider package `providers/imessage`: send iMessages with text and files, react to them, answer, edit and take back,
 read conversations and who is in them, begin groups and add or remove people, see who has a message, who read it and who

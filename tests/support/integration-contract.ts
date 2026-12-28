@@ -75,7 +75,7 @@ export function integrationContract(fixture: IntegrationContractFixture): void {
     assert.equal(descriptor.contract, fixture.contract);
     assert.ok(descriptor.version, 'provider version');
     for (const name of [READ, WRITE]) {
-      const capability = descriptor.capabilities.find((c) => c.name === name);
+      const capability: { name: string; version: number; effect: string; input: unknown; output: unknown } | undefined = descriptor.capabilities.find((c) => c.name === name);
       assert.ok(capability, `${name} listed`);
       assert.ok(Number.isInteger(capability.version) && capability.version >= 1, `${name} version`);
       assert.ok(capability.input && typeof capability.input === 'object', `${name} input schema`);

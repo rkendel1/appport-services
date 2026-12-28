@@ -4,7 +4,8 @@
  * the FeltDB field type its TypeScript type implies.
  */
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+// The TypeScript 7 package has no JavaScript compiler API; this reads types with the last release that has one.
+import ts from 'typescript6';
 
 export interface RecordField {
   readonly name: string;
