@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { AppPortError, type Principal } from "@appport/protocol";
 import { effectFailed, outcomeUnknown, type EffectControl, type EffectVerification, type ExternalCallRecord, type ProviderHealth, type ProviderStartContext } from "@appport/core";
+import { HomeAssistantAdapter } from "./adapters/homeassistant.js";
 import { HttpAdapter } from "./adapters/http.js";
 import { MqttAdapter } from "./adapters/mqtt.js";
 import { NotSent, parseJson, type Adapter, type Candidate, type Message, type Sink } from "./adapters/adapter.js";
@@ -102,7 +103,9 @@ export class Hub {
       const resources = [...this.#compiled.resources.values()].filter((r) => r.config.connection === name);
       const credential = c.credential === undefined ? null : credentials.get(c.credential) ?? null;
       const options = { name, config: c, credential, resources, sink: this.#sink(name) };
-      const adapter = c.protocol === "mqtt" ? new MqttAdapter({ ...options, receiveMaximum: this.#max }) : new HttpAdapter(options);
+      const adapter = c.protocol === "mqtt" ? new MqttAdapter({ ...options, receiveMaximum: this.#max })
+        : c.protocol === "http" ? new HttpAdapter(options)
+        : new HomeAssistantAdapter(options);
       this.#connections.set(name, { adapter, protocol: c.protocol, up: false, detail: "connecting", since: new Date().toISOString(), reconnects: -1, candidates: [] });
     }
     this.#tick = setInterval(() => { for (const r of this.#compiled.resources.values()) this.#assess(r); }, 500);

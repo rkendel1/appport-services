@@ -1,6 +1,6 @@
 # Home Assistant adapter for `@appport/physical`: implementation plan
 
-Status: **plan for review. M0 (fixture capture) done; its results amend this plan, see §20. No provider code has been changed.** December 2026.
+Status: **M0 and M1 done (§20, §21). M2–M4 not started.** December 2026.
 
 Follows `NODE_RED_HOME_ASSISTANT_INVESTIGATION.md`.
 
@@ -793,3 +793,61 @@ Fixtures are in `providers/physical/test/fixtures/homeassistant/{2025.1.4,2026.1
 - Availability frames on 2025.1.4.
 
 None blocks M1.
+
+---
+
+## 21. M1 results
+
+**Done.** Physical is now 0.3.0. The suite is **60/60** (the 42 existing tests unchanged, plus 18 new) on Node 26.15.1 with a real Mosquitto. The 18 new tests were also run 3 times in a row with no failure.
+
+### 21.1 What changed
+
+| File | Change |
+|---|---|
+| `src/config.ts` | `"homeassistant"` protocol. Compile rules: credential required; other protocols' settings and `discovery` refused; `state` is an entity id, exclusive; `target` is an action **of the entity's own domain**; `format: "input"` required; `read` refused; target keys refused in input; resource `availability` and `events` refused. |
+| `src/adapters/homeassistant.ts` | New, about 300 lines, implementing `Adapter` on Node's global `WebSocket`. No new runtime dependency. |
+| `src/hub.ts` | Adapter selection gains the `homeassistant` branch (an import and one expression); nothing else |
+| `src/provider.ts`, `package.json` | 0.3.0; descriptions and credential text name Home Assistant |
+| `package.json` devDependencies | `ws` 8.23.4 and `@types/ws` 8.18.2, made explicit (previously transitive through `mqtt`) for the fake server |
+| `test/support/homeassistant/server.ts` | Fake HA built from the M0 fixtures: auth, `subscribe_entities`, `call_service`, `get_services`, `ping`; scriptable answers, pushes, drops |
+| `test/homeassistant.test.ts` | 18 tests (below) |
+| `README.md` | The protocol statement, previously "MQTT 5 and HTTP/JSON … No other protocol", corrected |
+
+### 21.2 Plan tests and where they are
+
+| Plan § | Covered by | Notes |
+|---|---|---|
+| 14.2 #1 token only in `auth` | "the access token from custody is sent in the auth message and nowhere else" | Checks frames, log, health, state, manifest, call records |
+| #2 no retry after `auth_invalid` | "a refused token is not tried again …" | One attempt in 2.5 s; health says why |
+| #3, #19, #20, #41 initial readings, string → number, `null` brightness, `lu ?? lc` | "the state at connection becomes readings, not events …", "a change becomes a reading …" | |
+| #4 change → `state.reported` with HA time | "a change becomes a reading …" | Includes a `lu`-only diff |
+| #5, #6, #19 unavailable / removed / unknown | "unavailable and removed entities …" | |
+| #7 unconfigured entity ignored | "what Home Assistant says of an entity that is not configured is ignored" | |
+| #17 reconnect, changed entities only, gap said | "after a reconnection …" | |
+| #8, #9 target from config, `sent`, same key not resent | "an action targets the configured entity …" | |
+| #10 refusals → `NOT_DELIVERED`, key released | "refusals before anything ran …" | All three observed codes |
+| #11, #12, #14 error / lost connection / no answer → unknown, never resent | "any other failure …" | |
+| #13, #38 unreachable / entity not reported → nothing sent | "nothing is sent while Home Assistant is unreachable …" | |
+| #15, #16 agent rule, permissions | "an actuation is open to an agent only where the configuration says so" | The permission matrix itself is the existing protocol-independent test |
+| #18 ping | "an unanswered ping drops the connection …" | Adapter alone, with short timings |
+| 14.3 #21–24 configuration | "a connection is refused at start …", "a Home Assistant resource that is ambiguous or unsafe does not start" | |
+| #25 existing configurations unchanged | the 42 existing tests | |
+| #39 start check (`kelvin`) | "at start, capabilities Home Assistant does not offer as configured are said" | Both versions |
+| #40 recorded sessions replayed | "each version's recorded session gives the readings Home Assistant ended with" | Both versions |
+| 14.5 #37 conformance | "providerConformance on a Home Assistant connection …" | Against the fake; against real HA is M3 |
+
+### 21.3 Deviations from the plan, and why
+
+1. **The start check is logged, not shown in `physical.health`.** Health detail comes from the hub, which reports a connection's detail only while it is down. Showing it while up would mean widening `Sink`, a change to every adapter's interface, for a warning. The log line names each capability and missing field. Revisit only if operators miss it.
+2. **`timing` in the adapter options** (`HOME_ASSISTANT_TIMING` defaults) lets the ping test run in milliseconds. The hub never sets it, so production timings are fixed.
+3. **Additions the fixtures called for, beyond §5.1:**
+   - A refused `subscribe_entities` drops the connection with the reason.
+   - An answer arriving after the caller stopped waiting is logged and changes nothing.
+   - An entity not yet reported right after (re)connecting is `NotSent` *retryable*; one still unreported after the initial batch is not retryable.
+4. **The URL's path is kept** (`https://host/base` gives `wss://host/base/api/websocket`), for a reverse proxy that serves HA under a path.
+
+### 21.4 Not done in M1 (by plan)
+
+- The snapshot (M2), the live HA job (M3) and the docs (M4).
+- M5/M6.
+- No README section on setup and the security boundary yet. The README points to this plan meanwhile.

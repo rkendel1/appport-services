@@ -8,8 +8,15 @@ the operator's configuration and nowhere else. The contract is
 It is an ordinary `appport.provider/2` provider, for FeltKit, AppPort Services or any AppPort host. It is not a device
 manager, stores nothing, and holds no application state.
 
-**What it speaks:** MQTT 5 and HTTP/JSON. QR codes and NFC tags identify things (`@appport/physical/identity`); they
-connect nothing. No other protocol is supported.
+**What it speaks:** MQTT 5, HTTP/JSON, and Home Assistant's WebSocket API, as a user who is not an administrator.
+QR codes and NFC tags identify things (`@appport/physical/identity`); they connect nothing. No other protocol is supported.
+
+The Home Assistant adapter is new in 0.3.0. Its connection takes `protocol: "homeassistant"`, the base URL, and a
+credential holding the user's access token. Each resource names its entity in `state` (e.g. `light.kitchen`), and
+each capability names an action of that entity's domain in `target` (e.g. `light.turn_on`) with `format: "input"`.
+Home Assistant confirms that it handled an action, not that the device did it, so a success is `sent`. Setup, the
+snapshot that writes this configuration, and the security boundary are described in
+[the plan](../../docs/integrations/HOME_ASSISTANT_ADAPTER_PLAN.md) until this README covers them.
 
 ## In a FeltKit application
 

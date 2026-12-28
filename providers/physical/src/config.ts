@@ -16,9 +16,9 @@ const jsonSchema = () => s.record(s.unknown());
 const path = () => s.optional(s.string({ minLength: 1, maxLength: 200 }));
 
 const connection = s.object({
-  protocol: s.enum(["mqtt", "http"] as const),
-  url: s.string({ minLength: 1, description: "mqtts://host[:port] or https://host[:port][/base]. Plain mqtt/http only to loopback, or with allowInsecure" }),
-  credential: s.optional(s.string({ description: "A credential this provider declares: `username:password` for MQTT, the Authorization header's value for HTTP" })),
+  protocol: s.enum(["mqtt", "http", "homeassistant"] as const),
+  url: s.string({ minLength: 1, description: "mqtts://host[:port] or https://host[:port][/base] (Home Assistant: its base URL). Plain mqtt/http only to loopback, or with allowInsecure" }),
+  credential: s.optional(s.string({ description: "A credential this provider declares: `username:password` for MQTT, the Authorization header's value for HTTP, an access token of a non-admin user for Home Assistant" })),
   allowInsecure: s.optional(s.boolean("Permit an unencrypted connection to a non-loopback address (a closed plant network)")),
   ca: s.optional(s.string({ description: "PEM certificate authority of a private broker" })),
   /** MQTT. The client id names the durable session: one per deployment, never shared by two running processes. */
@@ -109,6 +109,17 @@ export interface CompiledResource {
 }
 export interface Compiled { readonly connections: ReadonlyMap<string, ConnectionConfiguration>; readonly resources: ReadonlyMap<string, CompiledResource> }
 
+/** A Home Assistant entity id (`light.kitchen`) or action (`light.turn_on`): one domain, one object id. */
+const HA_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+/**
+ * Keys by which a Home Assistant action chooses what it acts on. Home Assistant accepts them in the action's data beside
+ * its target and answers success whatever they name, so an input that could carry one would let a caller choose the
+ * entity. The target is always the resource's own entity.
+ */
+const HA_TARGET_KEYS = ["entity_id", "device_id", "area_id", "floor_id", "label_id"];
+/** Settings of other protocols, refused on a Home Assistant connection rather than silently ignored. */
+const HA_NOT_APPLICABLE = ["clientId", "sessionExpirySeconds", "pollSeconds", "submitters", "ca"] as const;
+
 const isLoopback = (host: string) => host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
 
 /** A connection's address, refused unless it is encrypted or the operator said otherwise. Never holds credentials. */
@@ -152,6 +163,12 @@ export function compile(config: PhysicalConfiguration): Compiled {
     if (!new RegExp(SEGMENT).test(name)) throw new TypeError(`connection name "${name}" must be lowercase letters, digits, dots and dashes`);
     connectionUrl(name, c);
     if (c.protocol === "mqtt" && !c.clientId) throw new TypeError(`connections.${name}.clientId names its durable session at the broker`);
+    if (c.protocol === "homeassistant") {
+      for (const key of HA_NOT_APPLICABLE) if (c[key] !== undefined) throw new TypeError(`connections.${name}.${key} does not apply to Home Assistant`);
+      // Home Assistant counts every refused authentication toward banning the address it came from.
+      if (c.credential === undefined) throw new TypeError(`connections.${name} needs a credential: Home Assistant refuses a connection without one, and counts each refusal toward banning this address`);
+      if (c.discovery !== undefined) throw new TypeError(`connections.${name}.discovery is not supported for Home Assistant yet`);
+    }
   }
   const resources = new Map<string, CompiledResource>();
   const identifiers = new Map<string, string>();
@@ -167,13 +184,21 @@ export function compile(config: PhysicalConfiguration): Compiled {
         if (!/^\/[^?#\s]*$/.test(value) || value.split("/").includes("..")) throw new TypeError(`${where}: ${what} is a path beginning with /`);
         return;
       }
-      if (/[+#\0]/.test(value) || value.startsWith("$")) throw new TypeError(`${where}: ${what} is one exact topic, without wildcards`);
+      if (c!.protocol === "homeassistant") {
+        if (!HA_ID.test(value)) throw new TypeError(`${where}: ${what} is ${what === "state" ? "a Home Assistant entity id, such as light.kitchen" : "a Home Assistant action, such as light.turn_on"}`);
+      } else if (/[+#\0]/.test(value) || value.startsWith("$")) throw new TypeError(`${where}: ${what} is one exact topic, without wildcards`);
       // Two resources on one inbound topic could not be told apart, so one could speak for the other.
       const key = `${r.connection}\0${value}`;
       const owner = topics.get(key);
       if (exclusive && owner) throw new TypeError(`${where}: ${what} "${value}" is already ${owner}`);
       if (exclusive) topics.set(key, `${what} of ${r.id}`);
     };
+    const ha = c?.protocol === "homeassistant";
+    if (ha) {
+      if (!r.state) throw new TypeError(`${where} is on Home Assistant, so state names its entity`);
+      if (r.availability) throw new TypeError(`${where}: availability is an MQTT setting; Home Assistant says whether an entity is available`);
+      if (Object.keys(r.events ?? {}).length) throw new TypeError(`${where}: events of Home Assistant entities are not supported yet`);
+    }
     if (r.state) address("state", r.state, true);
     if (r.availability) { if (c!.protocol !== "mqtt") throw new TypeError(`${where}: availability is an MQTT setting; over HTTP it is whether the resource answers`); address("availability", r.availability.source, true); }
     if (r.replies) { if (c!.protocol !== "mqtt") throw new TypeError(`${where}: replies is an MQTT setting`); address("replies", r.replies, true); }
@@ -191,6 +216,15 @@ export function compile(config: PhysicalConfiguration): Compiled {
     const capabilities = new Map(Object.entries(r.capabilities ?? {}).map(([name, k]) => {
       if (!new RegExp(NAME).test(name)) throw new TypeError(`${where}: capability name "${name}"`);
       address(`capability ${name}`, k.target, false);
+      if (ha) {
+        const domain = r.state!.split(".")[0];
+        // Home Assistant answers success to an action of another domain and does nothing, so such a capability could never work.
+        if (k.target.split(".")[0] !== domain) throw new TypeError(`${where} capability ${name}: ${k.target} is not an action of ${domain} entities`);
+        if (k.format !== "input") throw new TypeError(`${where} capability ${name}: Home Assistant confirms that it handled an action, not that the device did it, so the capability must say format "input"`);
+        if (k.effect === "read") throw new TypeError(`${where} capability ${name}: read capabilities are not supported on Home Assistant yet; its state is read through properties`);
+        const named = Object.keys((k.input as { properties?: Record<string, unknown> }).properties ?? {}).find((key) => HA_TARGET_KEYS.includes(key));
+        if (named) throw new TypeError(`${where} capability ${name}: input may not carry ${named}; the target is always ${r.state}`);
+      }
       const confirms = (k.format ?? "envelope") === "envelope";
       if (confirms && c!.protocol === "mqtt" && !r.replies) throw new TypeError(`${where} capability ${name} is confirmed, so the resource needs a replies topic (or format "input")`);
       if (!confirms && k.effect === "read") throw new TypeError(`${where} capability ${name} reads, so it needs an answer (format "envelope")`);
