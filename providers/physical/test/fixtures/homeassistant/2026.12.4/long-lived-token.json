@@ -1,0 +1,14 @@
+{
+  "request": {
+    "id": 1,
+    "type": "auth/long_lived_access_token",
+    "client_name": "AppPort capture",
+    "lifespan": 1
+  },
+  "result": {
+    "id": 1,
+    "type": "result",
+    "success": true,
+    "result": "<redacted: the token>"
+  }
+}

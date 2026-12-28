@@ -1,0 +1,22 @@
+{
+  "request": {
+    "id": 6,
+    "type": "config/label_registry/list"
+  },
+  "result": {
+    "id": 6,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "color": null,
+        "created_at": 1798495843.113512,
+        "description": null,
+        "icon": null,
+        "label_id": "appport",
+        "name": "AppPort",
+        "modified_at": 1798495843.113517
+      }
+    ]
+  }
+}

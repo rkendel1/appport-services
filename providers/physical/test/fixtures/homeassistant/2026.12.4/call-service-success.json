@@ -1,0 +1,198 @@
+[
+  {
+    "request": {
+      "id": 12,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": 40
+      }
+    },
+    "result": {
+      "id": 12,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8EX2F75D09G82R0ERYGT",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 13,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_off",
+      "target": {
+        "entity_id": "light.bed_light"
+      }
+    },
+    "result": {
+      "id": 13,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8FCW9M5E6RT1BBCSQCHW",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 14,
+      "type": "call_service",
+      "domain": "switch",
+      "service": "toggle",
+      "target": {
+        "entity_id": "switch.decorative_lights"
+      }
+    },
+    "result": {
+      "id": 14,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8FWM6AHP6VGADCARZ5T4",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 15,
+      "type": "call_service",
+      "domain": "fan",
+      "service": "set_percentage",
+      "target": {
+        "entity_id": "fan.living_room_fan"
+      },
+      "service_data": {
+        "percentage": 50
+      }
+    },
+    "result": {
+      "id": 15,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8GCCNTRK8SPGX27N5033",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 16,
+      "type": "call_service",
+      "domain": "cover",
+      "service": "set_cover_position",
+      "target": {
+        "entity_id": "cover.hall_window"
+      },
+      "service_data": {
+        "position": 30
+      }
+    },
+    "result": {
+      "id": 16,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8GW4Z10K04KY4XEFCW62",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 17,
+      "type": "call_service",
+      "domain": "input_boolean",
+      "service": "turn_off",
+      "target": {
+        "entity_id": "input_boolean.bridge_online"
+      }
+    },
+    "result": {
+      "id": 17,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8S63W1CEV7V7CYEF38E3",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 18,
+      "type": "call_service",
+      "domain": "input_boolean",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "input_boolean.bridge_online"
+      }
+    },
+    "result": {
+      "id": 18,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8V4SZENSMCEY854HBM2W",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 34,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": 10
+      }
+    },
+    "result": {
+      "id": 34,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8YK9CVP99QY9WAYC4GP2",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  }
+]

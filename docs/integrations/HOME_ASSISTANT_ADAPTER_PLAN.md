@@ -1,6 +1,6 @@
 # Home Assistant adapter for `@appport/physical`: implementation plan
 
-Status: **plan for review. No code has been changed.** December 2026.
+Status: **plan for review. M0 (fixture capture) done; its results amend this plan, see §20. No provider code has been changed.** December 2026.
 
 Follows `NODE_RED_HOME_ASSISTANT_INVESTIGATION.md`.
 
@@ -198,7 +198,8 @@ All over `GET /api/websocket` (one connection per configured HA connection). **N
 | `config/device_registry/list` | snapshot | Device name, manufacturer, model, area | non-admin [SRC] |
 | `config/area_registry/list`, `config/floor_registry/list` | snapshot | Locations | non-admin [SRC] |
 | `config/label_registry/list` | snapshot | Resolve the operator's label name to `label_id` | non-admin [SRC] |
-| `get_services` | snapshot | Field schemas, selectors, feature filters | non-admin [SRC] |
+| `get_services` | snapshot; adapter once after auth (§20.3) | Field schemas, selectors, feature filters | non-admin [SRC, fixture] |
+| `frontend/get_translations` `{language, category: "services"}` | snapshot | Service and field names and descriptions. 2026.12.4 no longer puts them in `get_services`. | non-admin [fixture, both versions] |
 | `get_states` | snapshot | `supported_features`, `supported_color_modes`, `device_class`, units, `min_color_temp_kelvin` and similar | non-admin, read-filtered [SRC] |
 
 Not used:
@@ -694,3 +695,94 @@ M0–M4 total about 1,000–1,300 lines of source plus tests [INFERENCE].
 - **Value:** every AppPort application and device becomes usable in Node-RED, including Home Assistant through this adapter, with outcomes that never invite a blind retry.
 - **Precondition:** this plan's M3, so there is a real device-backed AppPort server to test against.
 - **Not now:** no spike until reviewed.
+
+---
+
+## 20. M0 results: what the captured frames settled, and the amendments they force
+
+Fixtures are in `providers/physical/test/fixtures/homeassistant/{2025.1.4,2026.12.4}/` (README there). They are real frames from both releases, as the non-admin `appport` user on a long-lived token. Capture script: `test/support/homeassistant/capture.mjs`.
+
+### 20.1 The [TO VERIFY] items
+
+| Item | Result | Evidence |
+|---|---|---|
+| Feature masks in `get_services` are integers | **Yes, both versions.** `target.entity[].supported_features: [4]`, field `filter.supported_features: [32]`. Attribute filters arrive as lists, e.g. `supported_color_modes`. | `services.json` |
+| Shape of `c` (context) | Initial batch: **always a string id**. Diffs: a string when only the id changed, else an **object holding only the changed members** (`{user_id, id}` or `{parent_id, …}`). The adapter must merge. | `subscribe-entities.json`; `messages.py` L218–235 |
+| Names in `get_services` | **2025.1.4 yes; 2026.12.4 no** (no `name`/`description` on services or fields). Both versions serve them through `frontend/get_translations` as non-admin, keys `component.<domain>.services.<service>.name`, `.fields.<field>.name`. | `services.json`, `translations-services.json` |
+| `@appport/schema` with `anyOf [..., {type: null}]` | **Works**, and so do `type` arrays. Checked against published `@appport/schema@1.2.4`: `null` and `102` pass; `300` and `"x"` fail. | Run in a scratch project |
+| Typed-name collisions | **Refused at start**, loudly (`typed.ts` L113–116: invalid name, or "already …"). Derived names strip `_`: `light.bed_light` `turn_on` becomes `physical.light.bedlight.turnon`. | Source |
+
+### 20.2 Facts that correct the plan
+
+1. **A `call_service` success says nothing about whether anything was acted on.** All of these answered `success: true` with a context, in both versions:
+   - an entity that does not exist (`errors.unknownEntity`);
+   - `light.turn_on` aimed at a **switch** (`errors.crossDomainSwitch`);
+   - an `entity_id` inside `service_data` beside `target` (`errors.targetInServiceData`).
+
+   Consequences:
+   - The compile rules in §5.2 are safety-critical, not tidiness: target domain equals entity domain, and no target keys in input.
+   - `send` must additionally refuse with `NotSent` (not retryable) when the entity is not in the adapter's live state map: never seen, or removed (`r`).
+   - Reporting `sent`, never `completed`, is confirmed as the only honest default.
+2. **Context correlation works (M6 is feasible).** The `context.id` in each call result equals the `c.id` on the state diff that call caused, in both versions (`call-service-success.json` vs `subscribe-entities.json`). A call that changes nothing (e.g. turning on a light that is on) causes no diff. So correlation can upgrade `sent` to `completed`, but its absence proves nothing. M6 stays after M1–M4, unchanged in scope.
+3. **Diff format, precisely.**
+   - The frame is `{a?: {id: state}, c?: {id: {"+"?: {...}, "-"?: {a: [attribute keys]}}}, r?: [id]}`.
+   - In the initial batch and in `a`, `lu` is **omitted when equal to `lc`**.
+   - In a diff, `lc` is sent when the state changed (and then `lu` equals it and is omitted); otherwise `lu` is sent.
+   - The adapter's `body.lu` is therefore always `lu ?? lc` of the merged state. §5.1's `timePath: "lu"` stands on that normalisation.
+4. **Error codes, as HA actually sends them:**
+
+   | Code observed | Raised by | Adapter |
+   |---|---|---|
+   | `not_found` | unknown service | `NotSent`, not retryable |
+   | `invalid_format` | wrong type, out of range, missing required field, **and** an `input_number` value out of its range (not `service_validation_error`, as the plan assumed) | `NotSent`, not retryable |
+   | `service_validation_error` | entity lacks the feature (`does not support action …`) | `NotSent`, not retryable |
+   | `home_assistant_error` with message `Unauthorized` | a non-admin calling an admin service | **unknown**, unchanged. The code is the same as a device failure, and messages are not a contract. A valid configuration cannot target an admin service (entity-domain services only), so this does not arise in practice. |
+   | `unauthorized` | non-admin WS commands (`config/entity_registry/update`, `homeassistant/expose_entity/list`, non-allowlisted `subscribe_events`) | not reached by the adapter |
+
+   Messages differ between versions: 2025.1.4 says `@ data['brightness_pct']`, 2026.12.4 says `at 'brightness_pct'`. **Nothing may match on messages.**
+5. **Field names change between releases.**
+   - Light colour temperature is `kelvin` in 2025.1.4 and `color_temp_kelvin` in 2026.12.4.
+   - The collapsed section is `advanced_fields` vs `additional_fields`. Fields can be nested in a section (`{collapsed, fields: {...}}`), which the snapshot must flatten.
+   - Selectors vary: `color_rgb: null` vs `{}`; `number` has no `step` in 2025.1.4 (read as integer, step 1); `effect` is a `text` vs a `state` selector.
+
+   Amendments:
+   - (a) The §9 field allowlist names both spellings.
+   - (b) The snapshot reads fields from the live `get_services`, never from a built-in table, and records the HA version in its report.
+   - (c) **New in M1: a start check.** After `auth_ok` the adapter reads `get_services` once and compares every configured capability with it: the service exists, and every input property is a known field. A mismatch is logged and stated in `physical.health` `detail` ("configured for fields HA no longer has: …; re-run the snapshot"). The adapter keeps running, and HA refuses such a call with `invalid_format` (`NotSent`). That is safe, but the operator learns of it at start rather than at the first call.
+6. **Locations.**
+   - Demo devices have no area until assigned; the fixture assigns them.
+   - Areas carry `floor_id`. An entity's own `area_id` overrides its device's.
+   - **2026.12.4 refuses an area of its own to an entity without a name of its own** (`invalid_info`, `setup.json`). 2025.1.4 accepts it. The snapshot rule (entity area, else device area) is unaffected.
+7. **Availability** arrives as an ordinary diff (`s: "unavailable"`, then a later `s: "on"`), recorded in 2026.12.4 only (README). **Removal** is `{"r": [id]}` in both.
+8. **Exposure is widely readable.** `options.conversation.should_expose` is present on 66 of 69 (2025.1.4) and 90 of 93 (2026.12.4) registry entries as seen by the non-admin. That confirms the §1.4 correction. Labels stay the selector.
+9. **`entity_registry_updated`** reaches a non-admin as `{action, entity_id, changes}`. In 2025.1.4 `changes` holds **old** values (`{"name": null}`); in 2026.12.4 it holds **new** ones (`{"name": "Reading light"}`). M5 must treat the event only as "re-read the registry", never read values from it.
+10. **Sensor values are strings** (`"15.6"`, `"100"`). §5.1's numeric `value` is needed.
+11. **No `lock` in the demo** of either version. The excluded-domain tests (§14.4, test 27) use `climate`, `valve` or `alarm_control_panel` instead.
+
+### 20.3 Amended scope of M1, in addition to §5
+
+- Diff merge rules (20.2.3), including context merge and `-` attribute removal.
+- `NotSent` (not retryable) for an entity absent from live state (20.2.1).
+- The `get_services` start check (20.2.5c).
+- Error mapping per the table in 20.2.4.
+- New tests, beside 1–20:
+  - 38: `unknownEntity` → not sent.
+  - 39: the start check flags `kelvin` against 2026.12.4 services.
+  - 40: replay of both versions' `subscribe-entities.json` produces identical readings.
+  - 41: the `lu ?? lc` time.
+
+### 20.4 Amended scope of M2
+
+- Names and descriptions come from `frontend/get_translations`, falling back to `get_services`' own (2025.x), then to a fixed sentence.
+- Sections are flattened.
+- The allowlist uses both field spellings.
+- The report also flags entity ids whose derived typed name would be invalid (a part starting with a digit) or would collide, so the host's `select` can name them.
+
+### 20.5 Still unverified after M0
+
+- A `home_assistant_error` raised by a real device integration (the demo raises none).
+- Behaviour of HA's 4096-message close under load.
+- The read-only group in the HA UI.
+- Availability frames on 2025.1.4.
+
+None blocks M1.

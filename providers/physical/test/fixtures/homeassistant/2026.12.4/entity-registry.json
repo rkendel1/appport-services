@@ -1,0 +1,2665 @@
+{
+  "request": {
+    "id": 2,
+    "type": "config/entity_registry/list"
+  },
+  "result": {
+    "id": 2,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": null,
+        "config_subentry_id": null,
+        "created_at": 1798495803.676826,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "input_boolean.bridge_online",
+        "hidden_by": null,
+        "icon": null,
+        "id": "6386e2f38c707b244ac32632d1d90804",
+        "labels": [],
+        "modified_at": 1798495804.147955,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Bridge online",
+        "platform": "input_boolean",
+        "translation_key": null,
+        "unique_id": "bridge_online"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": null,
+        "config_subentry_id": null,
+        "created_at": 1798495803.677286,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "input_number.bounded",
+        "hidden_by": null,
+        "icon": null,
+        "id": "80425da279fca3e29483f159e54f0759",
+        "labels": [],
+        "modified_at": 1798495804.148045,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Bounded",
+        "platform": "input_number",
+        "translation_key": null,
+        "unique_id": "bounded"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": null,
+        "config_subentry_id": null,
+        "created_at": 1798495803.685491,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "person.owner",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ace63631408a19ec7ff28d0feab4d90e",
+        "labels": [],
+        "modified_at": 1798495804.148096,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Owner",
+        "platform": "person",
+        "translation_key": null,
+        "unique_id": "owner"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": null,
+        "config_subentry_id": null,
+        "created_at": 1798495803.898792,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "switch.flaky_outlet",
+        "hidden_by": null,
+        "icon": null,
+        "id": "7c8bf64d0df151ffdd94e2d62a5bb418",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.098303,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Flaky outlet",
+        "platform": "template",
+        "translation_key": null,
+        "unique_id": "flaky_outlet"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.915906,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": "integration",
+        "entity_category": "diagnostic",
+        "entity_id": "binary_sensor.sun_solar_rising",
+        "hidden_by": null,
+        "icon": null,
+        "id": "3dd82127d95f2c68c5c198fa93f27e0d",
+        "labels": [],
+        "modified_at": 1798495803.915966,
+        "name": null,
+        "next_name_part": "device",
+        "options": {},
+        "original_name": "Solar rising",
+        "platform": "sun",
+        "translation_key": "solar_rising",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-solar_rising"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.916521,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_dawn",
+        "hidden_by": null,
+        "icon": null,
+        "id": "973329a1f09e79676dcba751331a02eb",
+        "labels": [],
+        "modified_at": 1798495804.148165,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next dawn",
+        "platform": "sun",
+        "translation_key": "next_dawn",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_dawn"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.916973,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_dusk",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ff48aec8ec48dd46b313a67b6a88dc86",
+        "labels": [],
+        "modified_at": 1798495804.1482,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next dusk",
+        "platform": "sun",
+        "translation_key": "next_dusk",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_dusk"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.917285,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_midnight",
+        "hidden_by": null,
+        "icon": null,
+        "id": "5640e5f6343141a3204a905304f7cdc4",
+        "labels": [],
+        "modified_at": 1798495804.148239,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next midnight",
+        "platform": "sun",
+        "translation_key": "next_midnight",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_midnight"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.917596,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_noon",
+        "hidden_by": null,
+        "icon": null,
+        "id": "baec9cd3ddb85472a95a3e9bb22972b2",
+        "labels": [],
+        "modified_at": 1798495804.148266,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next noon",
+        "platform": "sun",
+        "translation_key": "next_noon",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_noon"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.917855,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_rising",
+        "hidden_by": null,
+        "icon": null,
+        "id": "4c53ca9e5d5dfe6e098c0da81c17b0d5",
+        "labels": [],
+        "modified_at": 1798495804.148295,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next rising",
+        "platform": "sun",
+        "translation_key": "next_rising",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_rising"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.918131,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_next_setting",
+        "hidden_by": null,
+        "icon": null,
+        "id": "09c4a850116b85e3b7c1f230a9620d99",
+        "labels": [],
+        "modified_at": 1798495804.14832,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next setting",
+        "platform": "sun",
+        "translation_key": "next_setting",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-next_setting"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.918428,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": "integration",
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_solar_elevation",
+        "hidden_by": null,
+        "icon": null,
+        "id": "2300ea93354893bc8e9e6634e80dc445",
+        "labels": [],
+        "modified_at": 1798495803.918472,
+        "name": null,
+        "next_name_part": "device",
+        "options": {},
+        "original_name": "Solar elevation",
+        "platform": "sun",
+        "translation_key": "solar_elevation",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-solar_elevation"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86G9CE0RH3G02YM015Z7",
+        "config_subentry_id": null,
+        "created_at": 1798495803.918619,
+        "device_id": "32410aef50b951d4f31c93da5eee0b72",
+        "disabled_by": "integration",
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.sun_solar_azimuth",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ec1e3f30fa06bd3a69f78a55c57c9c4f",
+        "labels": [],
+        "modified_at": 1798495803.918656,
+        "name": null,
+        "next_name_part": "device",
+        "options": {},
+        "original_name": "Solar azimuth",
+        "platform": "sun",
+        "translation_key": "solar_azimuth",
+        "unique_id": "01MAZB86G9CE0RH3G02YM015Z7-solar_azimuth"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.105563,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "alarm_control_panel.security",
+        "hidden_by": null,
+        "icon": null,
+        "id": "4931832510fb3a246f462411201dede8",
+        "labels": [],
+        "modified_at": 1798495804.148412,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Security",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "demo_alarm_control_panel"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.106315,
+        "device_id": "9e14a9509bcc78bf4aa4f1b518c974b2",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "binary_sensor.basement_floor_wet",
+        "hidden_by": null,
+        "icon": null,
+        "id": "f01ce5f46a8134bfb637054f8440f127",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.051692,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "binary_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.106808,
+        "device_id": "b70fd6e34e23af08123d0935686272b1",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "binary_sensor.movement_backyard",
+        "hidden_by": null,
+        "icon": null,
+        "id": "63a2409fe847d146d980af7d8010a471",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.053507,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "binary_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.107147,
+        "device_id": "138e342af9021a9f17e2b9204d1765f0",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "binary_sensor.outside_temperature_battery_charging",
+        "hidden_by": null,
+        "icon": null,
+        "id": "32dd89e38fb3dc247e0f21690444233e",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.055288,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Battery Charging",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "binary_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.107786,
+        "device_id": "7d7709378c42258444640707daa08066",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "button.push",
+        "hidden_by": null,
+        "icon": null,
+        "id": "3de2e6d51a50685aa38c5c59c806753b",
+        "labels": [],
+        "modified_at": 1798495804.148552,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "push"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.111612,
+        "device_id": "c0fcfb0256cf95fe869a788f6f56a21d",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "climate.heatpump",
+        "hidden_by": null,
+        "icon": null,
+        "id": "815e7622c13e1b37cf6e75938479ea0d",
+        "labels": [],
+        "modified_at": 1798495804.148606,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "ubercool",
+        "unique_id": "climate_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.111946,
+        "device_id": "1854c68ad3accfe519661c095d24c158",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "climate.hvac",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ecdd4059a931fa33398a4978cda9545d",
+        "labels": [],
+        "modified_at": 1798495804.148638,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "ubercool",
+        "unique_id": "climate_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.112193,
+        "device_id": "d97e0038981f000c80650299b0370f30",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "climate.ecobee",
+        "hidden_by": null,
+        "icon": null,
+        "id": "f1a4e4f0743fd17895be3cb5014d5723",
+        "labels": [],
+        "modified_at": 1798495804.148666,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "ubercool",
+        "unique_id": "climate_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.112773,
+        "device_id": "f622912efe5789fdbcdd7300e9fe46d9",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.kitchen_window",
+        "hidden_by": null,
+        "icon": null,
+        "id": "6b9cdc8e0b23a756aa91710c0f24a5a8",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.061989,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.113046,
+        "device_id": "4cdd0717fe7c8a1c7e727b5edaba926b",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.hall_window",
+        "hidden_by": null,
+        "icon": null,
+        "id": "35d4f59d009fd02df9230b77c684c559",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.060581,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.113305,
+        "device_id": "ddb5e171702979a3d1d0dd04ed160c0e",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.living_room_window",
+        "hidden_by": null,
+        "icon": null,
+        "id": "1ac7ec8350370fd8ca0bd29fc05643b2",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.063256,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "living_room_window",
+        "unique_id": "cover_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.113563,
+        "device_id": "18f651e5954da0425c3fb16224488287",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.garage_door",
+        "hidden_by": null,
+        "icon": null,
+        "id": "3a6d970da4e93075ce016aa7dd2e3c59",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.059312,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.11376,
+        "device_id": "9a0b766ba8de8d2518fc42dca0fb9c75",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.pergola_roof",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e26ae4e08e67b0f7772c27e4c99de314",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.066133,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_5"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.113951,
+        "device_id": "87d5480193c98c3d1a62201a33763d6a",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.bedroom_curtains",
+        "hidden_by": null,
+        "icon": null,
+        "id": "a96574db22047920d2341bd85e556261",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.056746,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_6"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.114128,
+        "device_id": "5118d0992aac4fcbdbf29d76a91d01dd",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.front_gate",
+        "hidden_by": null,
+        "icon": null,
+        "id": "b16ba0d14cd5a5b170a88beecc2e01c5",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.058003,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_7"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.114334,
+        "device_id": "0476d223dcc645ab8bb8ee8cde3a1ca3",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "cover.office_blind",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e7f89bb4e0d8eb330ab809abe347d373",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.064649,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "cover_8"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.114763,
+        "device_id": "29b9fb0524d26d28440cfe5e65613e02",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "date.date",
+        "hidden_by": null,
+        "icon": null,
+        "id": "fe217e330f2df5725235a4314ead6b53",
+        "labels": [],
+        "modified_at": 1798495804.148908,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "date"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.115094,
+        "device_id": "c309191d93a47fb68aadc16cfc614a4a",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "datetime.date_and_time",
+        "hidden_by": null,
+        "icon": null,
+        "id": "df2cbd411bfbb9b58b72f00cf7cd9714",
+        "labels": [],
+        "modified_at": 1798495804.148937,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "datetime"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.115713,
+        "device_id": "7d7709378c42258444640707daa08066",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "event.push_button_press",
+        "hidden_by": null,
+        "icon": null,
+        "id": "3c6136f450e1c7c7dc37a465a6a14087",
+        "labels": [],
+        "modified_at": 1798495804.148966,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Button press",
+        "platform": "demo",
+        "translation_key": "push",
+        "unique_id": "push"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.11651,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "fan.living_room_fan",
+        "hidden_by": null,
+        "icon": null,
+        "id": "cfd3fb952d1e03f7d0d498b543dd19a7",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.068557,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Living Room Fan",
+        "platform": "demo",
+        "translation_key": "demo",
+        "unique_id": "fan1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.116745,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "fan.ceiling_fan",
+        "hidden_by": null,
+        "icon": null,
+        "id": "175c1437e57b610473e3c95a842e8269",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.067308,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Ceiling Fan",
+        "platform": "demo",
+        "translation_key": "demo",
+        "unique_id": "fan2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.116898,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "fan.percentage_full_fan",
+        "hidden_by": null,
+        "icon": null,
+        "id": "70fd910ac259608b0dda5de180715a53",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.070028,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Percentage Full Fan",
+        "platform": "demo",
+        "translation_key": "demo",
+        "unique_id": "fan3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.117072,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "fan.percentage_limited_fan",
+        "hidden_by": null,
+        "icon": null,
+        "id": "58d95f71634121d995f62ef1208a735e",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.071474,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Percentage Limited Fan",
+        "platform": "demo",
+        "translation_key": "demo",
+        "unique_id": "fan4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.117226,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "fan.preset_only_limited_fan",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e89ef2443d1930b5667f2a47316e0ea4",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.07281,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Preset Only Limited Fan",
+        "platform": "demo",
+        "translation_key": "demo",
+        "unique_id": "fan5"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.118613,
+        "device_id": "81452a38bc3ca60ed9732eb01741c8bb",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "lawn_mower.my_lawn_mower",
+        "hidden_by": null,
+        "icon": null,
+        "id": "726d47a3b2e4d6e27c08fe01d985ca7c",
+        "labels": [],
+        "modified_at": 1798495804.149163,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "lawn_mower_1"
+      },
+      {
+        "area_id": "bedroom",
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.119276,
+        "device_id": "e13bcc125e375f0684d3719b4ae4bf64",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.bed_light",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e56fef7bc3a6d6049db7b935a5c6b350",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.140693,
+        "name": "Reading light",
+        "next_name_part": "area",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "bed_light",
+        "unique_id": "light_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.119679,
+        "device_id": "24b752dca99e04145988d767113ce37b",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.ceiling_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "a39f9a7b8a201c43af7fa4bc11472032",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.075509,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "light_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.120059,
+        "device_id": "ce99528a6ff6077c48df3bb1f5fdb2a2",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.kitchen_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "910755a5a6b54ae49ed2154467d74fc2",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.078086,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "light_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.120408,
+        "device_id": "7ca160d2807680cf657a33bc0af1f098",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.office_rgbw_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "562c7e39f56f39776d1006be948833b9",
+        "labels": [],
+        "modified_at": 1798495804.149275,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "light_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.120784,
+        "device_id": "495366fcb8db5f0b2b07a947d37f85d0",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.living_room_rgbww_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "d1a96f367cebcdf967cf545c6f51137d",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.079242,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "light_5"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.121109,
+        "device_id": "bc5721f08d337fb7bc57fea6f0ec21d8",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "light.entrance_color_white_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "9abe1de78fe0bdebe71a253beb54343b",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.076795,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "light_6"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.123553,
+        "device_id": "7d40426bd37b18e537af746cf60d82cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "notify.notifier",
+        "hidden_by": null,
+        "icon": null,
+        "id": "bb1503dacd6ce1cc95bc80a2a4c81457",
+        "labels": [],
+        "modified_at": 1798495804.149433,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "notify"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.124134,
+        "device_id": "82e3d53e84fae6b71237bfcf99315270",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "number.volume",
+        "hidden_by": null,
+        "icon": null,
+        "id": "bf8cc0aad70792be9f725027d8bdbb75",
+        "labels": [],
+        "modified_at": 1798495804.14947,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "volume",
+        "unique_id": "volume1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.124488,
+        "device_id": "0efdd648edb5f626445fe1d5844bfe67",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "number.pwm_1",
+        "hidden_by": null,
+        "icon": null,
+        "id": "70c29d6cdb215b77ecec904b9e248959",
+        "labels": [],
+        "modified_at": 1798495804.1495,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "pwm",
+        "unique_id": "pwm1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.12478,
+        "device_id": "bde33c25be1565d54a248ab1a7d79168",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "number.large_range",
+        "hidden_by": null,
+        "icon": null,
+        "id": "551e9a68abe0ead8b90d58760157a343",
+        "labels": [],
+        "modified_at": 1798495804.14953,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "range",
+        "unique_id": "large_range"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.125039,
+        "device_id": "d0eba27f82d87becc25b988763827339",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "number.small_range",
+        "hidden_by": null,
+        "icon": null,
+        "id": "574d32dc1c156ea43be8a57fb4ee28b8",
+        "labels": [],
+        "modified_at": 1798495804.149558,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "range",
+        "unique_id": "small_range"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.12529,
+        "device_id": "3ce7b22c09aa85dc2476c9a9c6396c9c",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "number.temperature_setting",
+        "hidden_by": null,
+        "icon": null,
+        "id": "c2511e4125bf7d850b7b60a19e2c08d3",
+        "labels": [],
+        "modified_at": 1798495804.149586,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "temp1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.126011,
+        "device_id": "6c10cac3abcfdbfb11de644c8b962269",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "select.speed",
+        "hidden_by": null,
+        "icon": null,
+        "id": "deebecd5c948c8ccd8697e01e9573a2d",
+        "labels": [],
+        "modified_at": 1798495804.149631,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "speed",
+        "unique_id": "speed"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.12645,
+        "device_id": "138e342af9021a9f17e2b9204d1765f0",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.outside_temperature",
+        "hidden_by": null,
+        "icon": null,
+        "id": "88a8aab093da1d369348a9c28bac5b55",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.086042,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor": {
+            "suggested_display_precision": 1
+          },
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.12716,
+        "device_id": "138e342af9021a9f17e2b9204d1765f0",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.outside_temperature_battery",
+        "hidden_by": null,
+        "icon": null,
+        "id": "1b8860efa41b6bba982e0494264327e1",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.087305,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Battery",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "battery_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.127442,
+        "device_id": "4187bce01f8cbf42739c51b67e9a4920",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.outside_humidity",
+        "hidden_by": null,
+        "icon": null,
+        "id": "0b1513c6480e74f83c777575a4753c19",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.08483,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.127702,
+        "device_id": "4f2a895689910a2371782e4450a0999e",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.carbon_monoxide",
+        "hidden_by": null,
+        "icon": null,
+        "id": "eb712e28a7e74b6b453a4dbce5609f7f",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.083543,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.127936,
+        "device_id": "e84d1b38c84227e6797b7810755b807a",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.carbon_dioxide",
+        "hidden_by": null,
+        "icon": null,
+        "id": "2c739d56ed35798dd9e6bfaa15b7bb24",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.080678,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.128203,
+        "device_id": "e84d1b38c84227e6797b7810755b807a",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "sensor.carbon_dioxide_battery",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e1593058f309576d70d5dad7bd0907df",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.082091,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Battery",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "battery_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.128446,
+        "device_id": "af976c2a1ffb2fb5b2565389c501e3c4",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.power_consumption",
+        "hidden_by": null,
+        "icon": null,
+        "id": "c01e587dec0b9f94e6ad61ce989a942d",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.088609,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor": {
+            "suggested_display_precision": 0
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_5"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.12877,
+        "device_id": "7187732f694b78fff27729d4c622e5c7",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.total_energy_kwh",
+        "hidden_by": null,
+        "icon": null,
+        "id": "539f7cdcc86978d05453dad89c9b5d46",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.090899,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor": {
+            "suggested_display_precision": 2
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_6"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.129133,
+        "device_id": "8756e0330df673136331457779f6e4ac",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.total_energy_mwh",
+        "hidden_by": null,
+        "icon": null,
+        "id": "79cd7337731831de1ff1970bf9eee9c9",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.091993,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor": {
+            "suggested_display_precision": 2
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_7"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.129461,
+        "device_id": "cbea95d7f64aa3a1872ae40df3869d1b",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.total_gas_m3",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ec0d3f6ce3cdb6ac61f8da002a26017d",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.094206,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor": {
+            "suggested_display_precision": 2
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_8"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.129754,
+        "device_id": "3fec89e827d363c94571f715efef313a",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.total_gas_ft3",
+        "hidden_by": null,
+        "icon": null,
+        "id": "63454ce1db4e1fdd876599485f17adea",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.093098,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor.private": {
+            "suggested_unit_of_measurement": "m³"
+          },
+          "sensor": {
+            "suggested_display_precision": 2
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "sensor_9"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.130049,
+        "device_id": "e783812cf531a023b38b4336b368c324",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.thermostat",
+        "hidden_by": null,
+        "icon": null,
+        "id": "13ab58ee3c7097be790f77d95cf80385",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.089719,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "thermostat_mode",
+        "unique_id": "sensor_10"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.130994,
+        "device_id": "49c4f6bbab91d7bf26c37332fe1db476",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "switch.decorative_lights",
+        "hidden_by": null,
+        "icon": null,
+        "id": "d91da46ef52a13e25e18624da80084f8",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.09695,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "switch1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.131216,
+        "device_id": "29f2ba1be61688ec399f06b1dbaaf596",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "switch.ac",
+        "hidden_by": null,
+        "icon": null,
+        "id": "9c66dcb70c3951eb0728083ae1b24c68",
+        "labels": [
+          "appport"
+        ],
+        "modified_at": 1798495810.095592,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "air_conditioner",
+        "unique_id": "switch2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.131593,
+        "device_id": "b736c75fd687bc60ebd94eca53f2c39e",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "text.text",
+        "hidden_by": null,
+        "icon": null,
+        "id": "606b8deeb60efc78e1400a99a3e7e506",
+        "labels": [],
+        "modified_at": 1798495804.150082,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "text"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.13181,
+        "device_id": "1c0eaddeb36aee69a2408f63994afa2c",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "text.password",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ec93945e7b1da634cbe5de084d2aad2c",
+        "labels": [],
+        "modified_at": 1798495804.150109,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "password"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.131998,
+        "device_id": "ed5ad59aaecdb07e1d879b04eabaa048",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "text.text_with_1_to_5_characters",
+        "hidden_by": null,
+        "icon": null,
+        "id": "a3aa9252c71b1dbc3bb54ec5bfe202b9",
+        "labels": [],
+        "modified_at": 1798495804.150135,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "text_1_to_5_char"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.132191,
+        "device_id": "42c768a6ba4335ab3c2936488cf92e9d",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "text.text_with_only_lower_case_characters",
+        "hidden_by": null,
+        "icon": null,
+        "id": "4dbe8b95c00e5d4a9ad73811e840aa0a",
+        "labels": [],
+        "modified_at": 1798495804.150161,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "text_lowercase"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.132629,
+        "device_id": "f7015c467a0ba2f0f3b60e6136a18ce7",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "time.time",
+        "hidden_by": null,
+        "icon": null,
+        "id": "d0b24740fa86eff884f7475877dc73c4",
+        "labels": [],
+        "modified_at": 1798495804.150188,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "time"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.133257,
+        "device_id": "afe1af2e274b7b258af206d52e47df50",
+        "disabled_by": null,
+        "entity_category": "diagnostic",
+        "entity_id": "update.demo_update_no_install",
+        "hidden_by": null,
+        "icon": null,
+        "id": "601fd97dbb9ecc0b080ac96b1d5e817a",
+        "labels": [],
+        "modified_at": 1798495804.150221,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_no_install"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.133625,
+        "device_id": "4ccb44a5b50f847c7c6dbfacdf93f209",
+        "disabled_by": null,
+        "entity_category": "config",
+        "entity_id": "update.demo_no_update",
+        "hidden_by": null,
+        "icon": null,
+        "id": "8c3ec04def6ed220fce774d00d875841",
+        "labels": [],
+        "modified_at": 1798495804.150247,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_2_date"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.133831,
+        "device_id": "d6d22fbed6c7b062128c6f7b94604e74",
+        "disabled_by": null,
+        "entity_category": "config",
+        "entity_id": "update.demo_add_on",
+        "hidden_by": null,
+        "icon": null,
+        "id": "697d17ba557dc3a4837ecada1afd1903",
+        "labels": [],
+        "modified_at": 1798495804.150278,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_addon"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.134017,
+        "device_id": "2017f49ad0102fed438df8a1b2099d63",
+        "disabled_by": null,
+        "entity_category": "config",
+        "entity_id": "update.demo_living_room_bulb_update",
+        "hidden_by": null,
+        "icon": null,
+        "id": "fce842408ef8c181679e0e624dfcfcbe",
+        "labels": [],
+        "modified_at": 1798495804.150305,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_light_bulb"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.134247,
+        "device_id": "1e12bba8673dd2d4bbd61069b4f9d2f8",
+        "disabled_by": null,
+        "entity_category": "config",
+        "entity_id": "update.demo_update_with_progress",
+        "hidden_by": null,
+        "icon": null,
+        "id": "b404bcf1a65a614d9bb5a9d286db2574",
+        "labels": [],
+        "modified_at": 1798495804.15033,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_support_progress"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.134477,
+        "device_id": "75db240ba6b3edd0a377aa9f0a7f4962",
+        "disabled_by": null,
+        "entity_category": "config",
+        "entity_id": "update.demo_update_with_decimal_progress",
+        "hidden_by": null,
+        "icon": null,
+        "id": "97414cd6f49d31b50c7e09ca7b585dc0",
+        "labels": [],
+        "modified_at": 1798495804.150355,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "update_support_decimal_progress"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.135172,
+        "device_id": "7c9ada1faf1431357554c15025ff777d",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "vacuum.demo_vacuum_0_ground_floor",
+        "hidden_by": null,
+        "icon": null,
+        "id": "07328c75e29d0dc984a308502bf72613",
+        "labels": [],
+        "modified_at": 1798495804.150414,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "model_s",
+        "unique_id": "vacuum_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.135469,
+        "device_id": "7f35e744a7c0d3a74c7d1cb552aee7a5",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "vacuum.demo_vacuum_1_first_floor",
+        "hidden_by": null,
+        "icon": null,
+        "id": "084fe152bade36c90b1f5668b6f6dcce",
+        "labels": [],
+        "modified_at": 1798495804.150448,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "model_s",
+        "unique_id": "vacuum_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.135723,
+        "device_id": "99fa157c887f3a9f3c4e0fa04cf7ccae",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "vacuum.demo_vacuum_2_second_floor",
+        "hidden_by": null,
+        "icon": null,
+        "id": "00950f617327c7fc6b660085cf4aa59d",
+        "labels": [],
+        "modified_at": 1798495804.150476,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "model_s",
+        "unique_id": "vacuum_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.13593,
+        "device_id": "bbc3da110ec8923ce7be1e20e0ac8925",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "vacuum.demo_vacuum_3_third_floor",
+        "hidden_by": null,
+        "icon": null,
+        "id": "f888b4ab6a4b89618d063573d69a8266",
+        "labels": [],
+        "modified_at": 1798495804.150503,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "model_s",
+        "unique_id": "vacuum_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.136135,
+        "device_id": "38ada080c9c1714baac514e092253343",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "vacuum.demo_vacuum_4_fourth_floor",
+        "hidden_by": null,
+        "icon": null,
+        "id": "dba9e6de68319f05e7d4ec911df90d42",
+        "labels": [],
+        "modified_at": 1798495804.150531,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": "model_s",
+        "unique_id": "vacuum_5"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.136594,
+        "device_id": "c2e2439ab6dd5e8754ebf848cf87b570",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "valve.front_garden",
+        "hidden_by": null,
+        "icon": null,
+        "id": "e98cbb73347b8a246c1b18ebaec2573a",
+        "labels": [],
+        "modified_at": 1798495804.150558,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "valve_1"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.136829,
+        "device_id": "9e934eb99ce11cafe5e37d95419754aa",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "valve.orchard",
+        "hidden_by": null,
+        "icon": null,
+        "id": "ed02344fa6437d971ca79b233f7f607a",
+        "labels": [],
+        "modified_at": 1798495804.150585,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "valve_2"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.13703,
+        "device_id": "ce0d0a21d880007c8db72b36dae9be61",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "valve.back_garden",
+        "hidden_by": null,
+        "icon": null,
+        "id": "9a0418832a29996ef41e441bae487455",
+        "labels": [],
+        "modified_at": 1798495804.150612,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "valve_3"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.13723,
+        "device_id": "3046fcdcb6f379f003e095fee3796781",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "valve.trees",
+        "hidden_by": null,
+        "icon": null,
+        "id": "131e5092a5ed99280a5c6bd93b4c7d91",
+        "labels": [],
+        "modified_at": 1798495804.150638,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": null,
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "valve_4"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.137589,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "water_heater.demo_water_heater",
+        "hidden_by": null,
+        "icon": null,
+        "id": "f8a6e79935e037b815dc70fc7a7b550b",
+        "labels": [],
+        "modified_at": 1798495804.15071,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Demo Water Heater",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "demo_water_heater"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.137786,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "water_heater.demo_water_heater_celsius",
+        "hidden_by": null,
+        "icon": null,
+        "id": "5b7dd1421fb2212f4dbc0a1c3623cc6b",
+        "labels": [],
+        "modified_at": 1798495804.150752,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": true
+          }
+        },
+        "original_name": "Demo Water Heater Celsius",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "demo_water_heater_celsius"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.138133,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "weather.demo_weather_south",
+        "hidden_by": null,
+        "icon": null,
+        "id": "81f58692539e5f05f115b68597c88bb6",
+        "labels": [],
+        "modified_at": 1798495804.150785,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Demo Weather South",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "demo-weather-south"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86MK1NWC7454YBMK6KZV",
+        "config_subentry_id": null,
+        "created_at": 1798495804.13842,
+        "device_id": null,
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "weather.demo_weather_north",
+        "hidden_by": null,
+        "icon": null,
+        "id": "501ddd04425e620f8c362bb2b37586e2",
+        "labels": [],
+        "modified_at": 1798495804.150817,
+        "name": null,
+        "next_name_part": null,
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Demo Weather North",
+        "platform": "demo",
+        "translation_key": null,
+        "unique_id": "demo-weather-north"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.200301,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "event.backup_automatic_backup",
+        "hidden_by": null,
+        "icon": null,
+        "id": "7cf6f015f6106a3d6a381e046e2fb8b7",
+        "labels": [],
+        "modified_at": 1798495804.200726,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Automatic backup",
+        "platform": "backup",
+        "translation_key": "automatic_backup_event",
+        "unique_id": "automatic_backup_event"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.201329,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.backup_backup_manager_state",
+        "hidden_by": null,
+        "icon": null,
+        "id": "559ff8e33cc407ebad56b79e4c91ff4b",
+        "labels": [],
+        "modified_at": 1798495804.20163,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Backup Manager state",
+        "platform": "backup",
+        "translation_key": "backup_manager_state",
+        "unique_id": "backup_manager_state"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.201853,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.backup_next_scheduled_automatic_backup",
+        "hidden_by": null,
+        "icon": null,
+        "id": "4ab670cb7927abfcc1bf5a083f885dc3",
+        "labels": [],
+        "modified_at": 1798495804.20205,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Next scheduled automatic backup",
+        "platform": "backup",
+        "translation_key": "next_scheduled_automatic_backup",
+        "unique_id": "next_scheduled_automatic_backup"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.202241,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.backup_last_successful_automatic_backup",
+        "hidden_by": null,
+        "icon": null,
+        "id": "25289a04bd4357e57c0269e90187a91e",
+        "labels": [],
+        "modified_at": 1798495804.202453,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Last successful automatic backup",
+        "platform": "backup",
+        "translation_key": "last_successful_automatic_backup",
+        "unique_id": "last_successful_automatic_backup"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.202646,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.backup_last_attempted_automatic_backup",
+        "hidden_by": null,
+        "icon": null,
+        "id": "167bd83004aa0c238828600916d0b286",
+        "labels": [],
+        "modified_at": 1798495804.202858,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Last attempted automatic backup",
+        "platform": "backup",
+        "translation_key": "last_attempted_automatic_backup",
+        "unique_id": "last_attempted_automatic_backup"
+      },
+      {
+        "area_id": null,
+        "categories": {},
+        "config_entry_id": "01MAZB86RAM6CC85B09VG94JXC",
+        "config_subentry_id": null,
+        "created_at": 1798495804.203057,
+        "device_id": "a0c527b8fe6339a3b6f7c4fc9f02a7cf",
+        "disabled_by": null,
+        "entity_category": null,
+        "entity_id": "sensor.backup_last_successful_automatic_backup_size",
+        "hidden_by": null,
+        "icon": null,
+        "id": "50c3d5901bac7048dd7bcc89ea06063c",
+        "labels": [],
+        "modified_at": 1798495804.203325,
+        "name": null,
+        "next_name_part": "device",
+        "options": {
+          "sensor.private": {
+            "suggested_unit_of_measurement": "MiB"
+          },
+          "sensor": {
+            "suggested_display_precision": 0
+          },
+          "conversation": {
+            "should_expose": false
+          }
+        },
+        "original_name": "Last successful automatic backup size",
+        "platform": "backup",
+        "translation_key": "last_successful_automatic_backup_size",
+        "unique_id": "last_successful_automatic_backup_size"
+      }
+    ]
+  }
+}

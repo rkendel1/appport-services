@@ -1,0 +1,152 @@
+[
+  {
+    "request": {
+      "id": 12,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": 40
+      }
+    },
+    "result": {
+      "id": 12,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9F5GYPA8H6FFK59TKM1X",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 13,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_off",
+      "target": {
+        "entity_id": "light.bed_light"
+      }
+    },
+    "result": {
+      "id": 13,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9FNCR1KW619F9RKE51KY",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 14,
+      "type": "call_service",
+      "domain": "switch",
+      "service": "toggle",
+      "target": {
+        "entity_id": "switch.decorative_lights"
+      }
+    },
+    "result": {
+      "id": 14,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9G55BB24KKY0VJR5XJDY",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 15,
+      "type": "call_service",
+      "domain": "fan",
+      "service": "set_percentage",
+      "target": {
+        "entity_id": "fan.living_room_fan"
+      },
+      "service_data": {
+        "percentage": 50
+      }
+    },
+    "result": {
+      "id": 15,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9GMYQ6FNBX7S1HE2NHJE",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 16,
+      "type": "call_service",
+      "domain": "cover",
+      "service": "set_cover_position",
+      "target": {
+        "entity_id": "cover.hall_window"
+      },
+      "service_data": {
+        "position": 30
+      }
+    },
+    "result": {
+      "id": 16,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9H4QYSX9QQEQQZCNTZWV",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "id": 32,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": 10
+      }
+    },
+    "result": {
+      "id": 32,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB9TYA7AF8A8S99C4HXH7N",
+          "parent_id": null,
+          "user_id": "dd884d49edcf4eb3a36e046a8bdc679b"
+        }
+      }
+    }
+  }
+]

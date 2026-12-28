@@ -1,0 +1,52 @@
+{
+  "request": {
+    "id": 4,
+    "type": "config/area_registry/list"
+  },
+  "result": {
+    "id": 4,
+    "type": "result",
+    "success": true,
+    "result": [
+      {
+        "aliases": [],
+        "area_id": "living_room",
+        "floor_id": "ground_floor",
+        "humidity_entity_id": null,
+        "icon": "mdi:sofa",
+        "labels": [],
+        "name": "Living Room",
+        "picture": null,
+        "temperature_entity_id": null,
+        "created_at": 1798495803.685959,
+        "modified_at": 1798495810.10288
+      },
+      {
+        "aliases": [],
+        "area_id": "kitchen",
+        "floor_id": "ground_floor",
+        "humidity_entity_id": null,
+        "icon": "mdi:stove",
+        "labels": [],
+        "name": "Kitchen",
+        "picture": null,
+        "temperature_entity_id": null,
+        "created_at": 1798495803.686036,
+        "modified_at": 1798495810.103905
+      },
+      {
+        "aliases": [],
+        "area_id": "bedroom",
+        "floor_id": "ground_floor",
+        "humidity_entity_id": null,
+        "icon": "mdi:bed",
+        "labels": [],
+        "name": "Bedroom",
+        "picture": null,
+        "temperature_entity_id": null,
+        "created_at": 1798495803.686069,
+        "modified_at": 1798495810.104812
+      }
+    ]
+  }
+}

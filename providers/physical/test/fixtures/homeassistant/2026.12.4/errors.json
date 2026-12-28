@@ -1,0 +1,285 @@
+{
+  "notFound": {
+    "request": {
+      "id": 19,
+      "type": "call_service",
+      "domain": "light",
+      "service": "no_such_service",
+      "target": {
+        "entity_id": "light.bed_light"
+      }
+    },
+    "result": {
+      "id": 19,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "not_found",
+        "message": "Service light.no_such_service not found.",
+        "translation_key": "service_not_found",
+        "translation_placeholders": {
+          "domain": "light",
+          "service": "no_such_service"
+        },
+        "translation_domain": "homeassistant"
+      }
+    }
+  },
+  "invalidFormat": {
+    "request": {
+      "id": 20,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": "bright"
+      }
+    },
+    "result": {
+      "id": 20,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "invalid_format",
+        "message": "expected float at 'brightness_pct'"
+      }
+    }
+  },
+  "outOfRange": {
+    "request": {
+      "id": 21,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.bed_light"
+      },
+      "service_data": {
+        "brightness_pct": 500
+      }
+    },
+    "result": {
+      "id": 21,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "invalid_format",
+        "message": "expected a percentage between 0 and 100 at 'brightness_pct'"
+      }
+    }
+  },
+  "serviceValidation": {
+    "request": {
+      "id": 22,
+      "type": "call_service",
+      "domain": "input_number",
+      "service": "set_value",
+      "target": {
+        "entity_id": "input_number.bounded"
+      },
+      "service_data": {
+        "value": 20
+      }
+    },
+    "result": {
+      "id": 22,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "invalid_format",
+        "message": "Invalid value for input_number.bounded: 20.0 (range 0.0 - 10.0)"
+      }
+    }
+  },
+  "unsupportedFeature": {
+    "request": {
+      "id": 23,
+      "type": "call_service",
+      "domain": "cover",
+      "service": "set_cover_tilt_position",
+      "target": {
+        "entity_id": "cover.kitchen_window"
+      },
+      "service_data": {
+        "tilt_position": 10
+      }
+    },
+    "result": {
+      "id": 23,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "service_validation_error",
+        "message": "Validation error: Entity cover.kitchen_window does not support action cover.set_cover_tilt_position",
+        "translation_key": "service_not_supported",
+        "translation_placeholders": {
+          "domain": "cover",
+          "service": "set_cover_tilt_position",
+          "entity_id": "cover.kitchen_window"
+        },
+        "translation_domain": "homeassistant"
+      }
+    }
+  },
+  "unknownEntity": {
+    "request": {
+      "id": 24,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "light.does_not_exist"
+      }
+    },
+    "result": {
+      "id": 24,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8YJSTDAM1CP2M57JTSBW",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  "adminService": {
+    "request": {
+      "id": 25,
+      "type": "call_service",
+      "domain": "homeassistant",
+      "service": "reload_core_config"
+    },
+    "result": {
+      "id": 25,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "home_assistant_error",
+        "message": "Unauthorized"
+      }
+    }
+  },
+  "crossDomainTarget": null,
+  "crossDomainSwitch": {
+    "request": {
+      "id": 26,
+      "type": "call_service",
+      "domain": "light",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "switch.decorative_lights"
+      }
+    },
+    "result": {
+      "id": 26,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8YJX7SQE6ADC78GSAPRH",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  "missingRequiredField": {
+    "request": {
+      "id": 27,
+      "type": "call_service",
+      "domain": "cover",
+      "service": "set_cover_position",
+      "target": {
+        "entity_id": "cover.hall_window"
+      }
+    },
+    "result": {
+      "id": 27,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "invalid_format",
+        "message": "required key not provided at 'position'"
+      }
+    }
+  },
+  "targetInServiceData": {
+    "request": {
+      "id": 28,
+      "type": "call_service",
+      "domain": "switch",
+      "service": "turn_on",
+      "target": {
+        "entity_id": "switch.decorative_lights"
+      },
+      "service_data": {
+        "entity_id": "switch.does_not_exist"
+      }
+    },
+    "result": {
+      "id": 28,
+      "type": "result",
+      "success": true,
+      "result": {
+        "context": {
+          "id": "01MAZB8YK0E8CHD27T5V99YVGV",
+          "parent_id": null,
+          "user_id": "afa64c5f4e174d88929c6ef2ed5ba8df"
+        }
+      }
+    }
+  },
+  "registryUpdate": {
+    "request": {
+      "id": 29,
+      "type": "config/entity_registry/update",
+      "entity_id": "light.bed_light",
+      "labels": []
+    },
+    "result": {
+      "id": 29,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "unauthorized",
+        "message": "Unauthorized"
+      }
+    }
+  },
+  "exposeList": {
+    "request": {
+      "id": 30,
+      "type": "homeassistant/expose_entity/list"
+    },
+    "result": {
+      "id": 30,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "unauthorized",
+        "message": "Unauthorized"
+      }
+    }
+  },
+  "subscribeNotAllowlisted": {
+    "request": {
+      "id": 31,
+      "type": "subscribe_events",
+      "event_type": "call_service"
+    },
+    "result": {
+      "id": 31,
+      "type": "result",
+      "success": false,
+      "error": {
+        "code": "unauthorized",
+        "message": "Unauthorized"
+      }
+    }
+  }
+}

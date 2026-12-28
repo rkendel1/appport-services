@@ -1,0 +1,183 @@
+{
+  "haVersion": "2026.12.4",
+  "label": {
+    "color": null,
+    "created_at": 1798495810.046303,
+    "description": null,
+    "icon": null,
+    "label_id": "appport",
+    "name": "AppPort",
+    "modified_at": 1798495810.046307
+  },
+  "floor": {
+    "aliases": [],
+    "created_at": 1798495810.099772,
+    "floor_id": "ground_floor",
+    "icon": null,
+    "level": 0,
+    "name": "Ground floor",
+    "modified_at": 1798495810.099774
+  },
+  "labelled": [
+    "binary_sensor.basement_floor_wet",
+    "binary_sensor.movement_backyard",
+    "binary_sensor.outside_temperature_battery_charging",
+    "cover.bedroom_curtains",
+    "cover.front_gate",
+    "cover.garage_door",
+    "cover.hall_window",
+    "cover.kitchen_window",
+    "cover.living_room_window",
+    "cover.office_blind",
+    "cover.pergola_roof",
+    "fan.ceiling_fan",
+    "fan.living_room_fan",
+    "fan.percentage_full_fan",
+    "fan.percentage_limited_fan",
+    "fan.preset_only_limited_fan",
+    "light.bed_light",
+    "light.ceiling_lights",
+    "light.entrance_color_white_lights",
+    "light.kitchen_lights",
+    "light.living_room_rgbww_lights",
+    "sensor.carbon_dioxide",
+    "sensor.carbon_dioxide_battery",
+    "sensor.carbon_monoxide",
+    "sensor.outside_humidity",
+    "sensor.outside_temperature",
+    "sensor.outside_temperature_battery",
+    "sensor.power_consumption",
+    "sensor.thermostat",
+    "sensor.total_energy_kwh",
+    "sensor.total_energy_mwh",
+    "sensor.total_gas_ft3",
+    "sensor.total_gas_m3",
+    "switch.ac",
+    "switch.decorative_lights",
+    "switch.flaky_outlet"
+  ],
+  "unlabelledLight": "light.office_rgbw_lights",
+  "availabilityEntity": "switch.flaky_outlet",
+  "devicesPlaced": [
+    {
+      "device_id": "9e14a9509bcc78bf4aa4f1b518c974b2",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "b70fd6e34e23af08123d0935686272b1",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "138e342af9021a9f17e2b9204d1765f0",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "87d5480193c98c3d1a62201a33763d6a",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "5118d0992aac4fcbdbf29d76a91d01dd",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "18f651e5954da0425c3fb16224488287",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "4cdd0717fe7c8a1c7e727b5edaba926b",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "f622912efe5789fdbcdd7300e9fe46d9",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "ddb5e171702979a3d1d0dd04ed160c0e",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "0476d223dcc645ab8bb8ee8cde3a1ca3",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "9a0b766ba8de8d2518fc42dca0fb9c75",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "e13bcc125e375f0684d3719b4ae4bf64",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "24b752dca99e04145988d767113ce37b",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "bc5721f08d337fb7bc57fea6f0ec21d8",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "ce99528a6ff6077c48df3bb1f5fdb2a2",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "495366fcb8db5f0b2b07a947d37f85d0",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "e84d1b38c84227e6797b7810755b807a",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "4f2a895689910a2371782e4450a0999e",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "4187bce01f8cbf42739c51b67e9a4920",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "af976c2a1ffb2fb5b2565389c501e3c4",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "e783812cf531a023b38b4336b368c324",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "7187732f694b78fff27729d4c622e5c7",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "8756e0330df673136331457779f6e4ac",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "3fec89e827d363c94571f715efef313a",
+      "area_id": "kitchen"
+    },
+    {
+      "device_id": "cbea95d7f64aa3a1872ae40df3869d1b",
+      "area_id": "bedroom"
+    },
+    {
+      "device_id": "29f2ba1be61688ec399f06b1dbaaf596",
+      "area_id": "living_room"
+    },
+    {
+      "device_id": "49c4f6bbab91d7bf26c37332fe1db476",
+      "area_id": "kitchen"
+    }
+  ],
+  "entityAreaOverride": "light.bed_light",
+  "entityAreaOverrideRefusal": {
+    "code": "invalid_info",
+    "message": "An entity without a name of its own cannot have an area of its own, set the area on its device instead"
+  },
+  "user": {
+    "id": "afa64c5f4e174d88929c6ef2ed5ba8df",
+    "name": "appport",
+    "group_ids": [
+      "system-users"
+    ]
+  }
+}
