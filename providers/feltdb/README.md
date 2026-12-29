@@ -4,8 +4,9 @@ Durable state in FeltDB, for an AppPort application that does not name its store
 [`org.appport.durable-state`](https://github.com/rkendel1/appport/tree/main/conformance/contracts/durable-state-1) version 1 with a
 store embedded in the host, or with a FeltDB server.
 
-**Status: not released.** It needs `@appport/testing` 1.8 and `@feltdb/core` 0.29, which are not published yet. Until they are, it has no
-lockfile and no CI job, and is not in the publish script.
+**Status: 0.1.0.** It works with `@feltdb/core` 0.29 and later (tested against 0.31.0 through AppPort Services: that suite and the packed
+package run it end to end). Its own conformance suite needs `@appport/testing` 1.8, which is not published yet, so until it is the package has no
+lockfile and no CI job of its own.
 
 **You may not need it.** An application that is happy to use FeltDB directly should: `npm install @feltdb/core`. This package is for one that must
 run on a store that its operator chooses.

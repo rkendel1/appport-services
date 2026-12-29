@@ -7,8 +7,10 @@ npm run test
 # Provider packages version independently of the chain below. Each installs from its own lockfile and must pass
 # before anything is published. packages/identity-providers versions independently too.
 # physical needs the mosquitto broker (apt-get install mosquitto) for its tests.
-# imessage is tested against a stand-in for Apple, not Apple. feltdb is not listed: it needs @feltdb/core 0.29 and
-# @appport/testing 1.8, which are not on npm, so it cannot install from its manifest. Add it when they are.
+# imessage is tested against a stand-in for Apple, not Apple.
+# feltdb is not in this loop: its own suite imports @appport/testing/durable-state (1.8, not on npm), so it cannot
+# `npm ci && npm test`. It is gated by the root suite instead (tests/durable-state-host.test.ts runs it end to end),
+# and is built from src/ alone when packed (tsconfig.build.json). Move it into the loop when 1.8 is published.
 providers="stripe google-calendar microsoft-calendar slack prodigi physical imessage"
 for provider in $providers; do
   (cd "providers/$provider" && npm ci && npm test)
@@ -78,6 +80,7 @@ publish_package ./packages/identity-providers
 for provider in $providers; do
   publish_package "./providers/$provider"
 done
+publish_package ./providers/feltdb
 if [ -n "$piece" ]; then
   publish_package "./$piece/dist"
 fi

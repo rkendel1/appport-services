@@ -30,7 +30,7 @@ test('the standalone runtime serves the service API and no management pages or U
   const { path, text } = await init();
   const config = join(path, 'appport.toml');
   await writeFile(config, text.replace('port = 4100', 'port = 0').replace('[authorization]\nenabled = true', '[authorization]\nenabled = false'));
-  const application = await appport({ config, path: join(path, '.state'), memory: true });
+  const application = await appport({ config, memory: true });
   try {
     const base = application.http!.url;
     assert.equal((await fetch(`${base}/_appport/health`)).status, 200);

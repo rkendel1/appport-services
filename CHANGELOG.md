@@ -2,6 +2,24 @@
 
 All notable changes to `@appport/services`. Releases before 0.6.0 are described in the git history.
 
+## 0.28.1
+
+Released with `@appport/runtime` 0.27.1, `create-appport` 0.1.41, `@appport/physical` 0.3.0 and the first release of `@appport/feltdb` (0.1.0).
+
+**FeltDB 0.31.** `@feltdb/core` 0.31.0 is the newest published (there is no 0.31.1), and the suite passes against it. It refuses an option
+it would ignore, which exposed one in `createServices`: its own `now` option (the host's clock, 0.28.0) reached `createFeltDB`, which now
+answers `CONTRACT_UNSUPPORTED`. `now` no longer goes there. The peer range is unchanged (`>=0.16.1 <1.0.0`); the fix works on older
+versions too. A host that passes both `memory` and `path` now gets FeltDB's refusal, not a silent choice of memory; pass one.
+
+- `@appport/physical` 0.3.0: a Home Assistant adapter (WebSocket API, as a user who is not an administrator), with snapshot and live tests.
+- Development dependency `@feltdb/core` ^0.31.0; `@appport/feltdb` builds against it (and `@appport/core` ^1.17.0, TypeScript 7.1.2).
+  `tests/durable-state-host.test.ts` now runs its embedded part against 0.31, where it was skipped, and passes.
+- **`@appport/feltdb` 0.1.0 is released** (see the 0.27.0 notes below for what it is). Its own suite imports
+  `@appport/testing/durable-state` (1.8), which is not published (it is on an unmerged branch of `rkendel1/appport`), so the package
+  has no lockfile or CI job, and it is gated by the root suite (`tests/durable-state-host.test.ts`, which runs it against
+  `@feltdb/core` 0.31.0) and by installing its packed tarball into a clean folder and running `examples/durable-state`. It is built
+  from `src/` alone (`tsconfig.build.json`). Move it into the provider loop of the publish script when `@appport/testing` 1.8 is out.
+
 ## 0.28.0
 
 Released with `@appport/runtime` 0.27.0 and `create-appport` 0.1.40, alongside `@appport/imessage` 0.1.0 (first release),
@@ -47,12 +65,12 @@ Released with `@appport/runtime` 0.26.0 and `create-appport` 0.1.39. `@appport/p
 **Upgrading.** An endpoint registered with one of the internal addresses named under *Webhook and outbound destinations* stops
 receiving deliveries, and `appport.toml` is read more strictly (*Reading `appport.toml`*).
 
-### FeltDB (`@appport/feltdb` 0.1.0, not released)
+### FeltDB (`@appport/feltdb` 0.1.0, released with 0.28.1)
 
 New provider package `providers/feltdb`: AppPort's durable-state contract, `org.appport.durable-state`, over a FeltDB store embedded in
 the host or a FeltDB server. An application written to the contract does not know which, and moves from one to the other by
 configuration. Its tests run AppPort's conformance suite for the contract with processes killed and answers lost. It is not published:
-it needs `@appport/testing` 1.8 and `@feltdb/core` 0.29.
+it needs `@feltdb/core` 0.29 or later.
 
 AppPort Services runs it. A provider may now offer a contract's operation under the contract's own name (`state.read`), not only
 under its own prefix (`feltdb.…`), so an application calls the contract and never names the store. Two providers of the same

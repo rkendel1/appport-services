@@ -261,6 +261,8 @@ export function createServices(options: CreateServicesOptions = {}): AppPortServ
   const {
     config: _unused, application, authorizer, credentials, authorizationTimeoutMs, webhookDestinationPolicy, apiKeyVerifierKey, configurationDeclarations, notificationChannels,
     extensions: extensionInput, servicePrincipal, connectors, outboundDestinationPolicy, files: filesOptions, intelligenceProviders, intelligencePrices, trustedLocalJobs: _trustedLocalJobs, integrations: integrationsOptions,
+    // Ours, not FeltDB's: `createFeltDB` refuses an option it would ignore.
+    now: _now,
     ...feltdbOptions
   } = options;
   const outboundPolicy = outboundDestinationPolicy ?? webhookDestinationPolicy;
